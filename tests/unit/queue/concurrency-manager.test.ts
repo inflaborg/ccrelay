@@ -1286,4 +1286,67 @@ describe("ConcurrencyManager", () => {
       await Promise.allSettled([p1, p2]);
     });
   });
+
+  it("releases a finished worker once so queued tasks stay within maxWorkers", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const executor = vi.fn().mockImplementation(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise(r => setTimeout(r, 20));
+      inFlight--;
+      return { statusCode: 200, headers: {} };
+    });
+    manager = new ConcurrencyManager({ ...config, maxWorkers: 1, requestTimeout: 0 }, executor);
+
+    await Promise.all([
+      manager.submit(createMockTask("once-a")),
+      manager.submit(createMockTask("once-b")),
+      manager.submit(createMockTask("once-c")),
+    ]);
+
+    expect(maxInFlight).toBe(1);
+    expect(manager.getStats().activeWorkers).toBe(0);
+    expect(executor).toHaveBeenCalledTimes(3);
+  });
+
+  it("force-releases the worker when cancel never settles the executor", async () => {
+    vi.useFakeTimers();
+    try {
+      const executor = vi.fn().mockImplementation(() => new Promise<ProxyResult>(() => {}));
+      manager = new ConcurrencyManager({ ...config, maxWorkers: 1, requestTimeout: 0 }, executor);
+      const task = createMockTask("stuck");
+      task.abortController = new AbortController();
+      const pending = manager.submit(task);
+
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+      }
+      expect(manager.getStats().activeWorkers).toBe(1);
+
+      expect(manager.cancelTask(task.id, "Client disconnected")).toBe(false);
+      expect(task.abortController.signal.aborted).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await pending;
+      expect(result.statusCode).toBe(499);
+      expect(result.errorMessage).toBe("Client disconnected");
+      expect(manager.getStats().activeWorkers).toBe(0);
+
+      let started = false;
+      executor.mockImplementationOnce(() => {
+        started = true;
+        return Promise.resolve({ statusCode: 200, headers: {} });
+      });
+      const next = manager.submit(createMockTask("next-after-grace"));
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+      }
+      expect(started).toBe(true);
+      await next;
+      expect(manager.getStats().activeWorkers).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
