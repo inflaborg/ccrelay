@@ -43,6 +43,10 @@ Fixes for a gateway that kept its port open but stopped answering ([#152](https:
 
 - The SQLite log file no longer grows without limit. Old rows are removed hourly, deleted space is reclaimed in the background, and the write-ahead log is kept small. Clearing logs no longer blocks the gateway.
 
+## [0.3.5] - 2026-12-08 (pre-release)
+
+Pre-release line for 0.3.5.
+
 ## [0.3.4] - 2026-09-28 (pre-release)
 
 Pre-release line for 0.3.4.
