@@ -17,6 +17,9 @@ import { ScopedLogger } from "../utils/logger";
 
 type TaskExecutor = (task: RequestTask) => Promise<ProxyResult>;
 
+/** After cancel/abort, release the worker if the executor promise is still pending. */
+const CANCEL_RELEASE_GRACE_MS = 5000;
+
 interface QueuedTask {
   task: RequestTask;
   resolve: (result: ProxyResult) => void;
@@ -32,6 +35,8 @@ interface ProcessingTask {
   startedAt: number;
   resolve: (result: ProxyResult) => void;
   reject: (error: Error) => void;
+  /** Armed by {@link ConcurrencyManager.cancelTask} while the executor promise is in flight. */
+  onCancel?: () => void;
 }
 
 export class ConcurrencyManager {
@@ -248,11 +253,12 @@ export class ConcurrencyManager {
   /**
    * Execute a single task with optional 429 retry support
    *
-   * IMPORTANT: The queue applies no execution timeout once a task starts.
+   * IMPORTANT: The queue applies no total execution timeout once a task starts.
    * Running tasks end on:
    * 1. Upstream server response
    * 2. Client disconnection detection
    * 3. The executor's upstream idle timeout (`concurrency.upstreamTimeout`)
+   * 4. Cancel/abort grace ({@link CANCEL_RELEASE_GRACE_MS}) if the executor promise never settles
    *
    * Queue timeout only applies while waiting in queue.
    */
@@ -301,8 +307,9 @@ export class ConcurrencyManager {
           return;
         }
 
-        // Execute the task
-        result = await this.taskExecutor(task);
+        // Execute the task. A cancel/abort that the executor never observes still
+        // returns after CANCEL_RELEASE_GRACE_MS so the worker lease cannot stick.
+        result = await this.runExecutor(task, processingTask);
         attempt++;
 
         // Check if we got a 429 and should retry
@@ -372,6 +379,92 @@ export class ConcurrencyManager {
       // Process next task (fire and forget to avoid error propagation)
       void this.processNext();
     }
+  }
+
+  /**
+   * Run the executor and force-finish if cancellation or abort never settles it.
+   * The original promise is converted to a result so a late rejection is not unhandled.
+   */
+  private runExecutor(task: RequestTask, processingTask: ProcessingTask): Promise<ProxyResult> {
+    let finished = false;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const execution = this.taskExecutor(task).then(
+      result => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error })
+    );
+
+    return new Promise<ProxyResult>((resolve, reject) => {
+      const signal = task.abortController?.signal;
+      let onAbort: () => void = () => {};
+      const stopWatchingAbort = (): void => {
+        signal?.removeEventListener("abort", onAbort);
+      };
+
+      const finishResult = (result: ProxyResult): void => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        stopWatchingAbort();
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = undefined;
+        }
+        resolve(result);
+      };
+      const finishError = (error: unknown): void => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        stopWatchingAbort();
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = undefined;
+        }
+        reject(error instanceof Error ? error : new Error(String(error)));
+      };
+
+      const armGrace = (): void => {
+        if (finished || graceTimer) {
+          return;
+        }
+        graceTimer = setTimeout(() => {
+          if (finished) {
+            return;
+          }
+          this.log.warn(
+            `[Task ${task.id}] Force-released worker after cancel grace (${CANCEL_RELEASE_GRACE_MS}ms)`
+          );
+          finishResult({
+            statusCode: 499,
+            headers: {},
+            duration: Date.now() - (task.startedAt ?? Date.now()),
+            errorMessage: task.cancelledReason ?? "Client disconnected",
+            streamCompleted: false,
+          });
+        }, CANCEL_RELEASE_GRACE_MS);
+      };
+      onAbort = (): void => {
+        armGrace();
+      };
+
+      processingTask.onCancel = armGrace;
+      if (task.cancelled || signal?.aborted) {
+        armGrace();
+      } else if (signal) {
+        signal.addEventListener("abort", onAbort);
+      }
+
+      void execution.then(outcome => {
+        if (outcome.ok) {
+          finishResult(outcome.result);
+        } else {
+          finishError(outcome.error);
+        }
+      });
+    });
   }
 
   /**
@@ -523,9 +616,12 @@ export class ConcurrencyManager {
     // Check if task is currently being processed
     const processingTask = this.processingTasks.get(taskId);
     if (processingTask) {
-      // Task is already running, mark it as cancelled so it can stop gracefully
+      // Mark, abort the upstream socket, then arm the release grace if the
+      // executor promise still does not settle.
       processingTask.task.cancelled = true;
       processingTask.task.cancelledReason = reason;
+      processingTask.task.abortController?.abort();
+      processingTask.onCancel?.();
       this.log.info(`[Task ${taskId}] Marked as cancelled (currently processing): ${reason}`);
       return false;
     }

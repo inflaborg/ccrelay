@@ -254,6 +254,13 @@ interface ExecutionContext {
   upstreamTimeoutMs: number;
   /** Set once the upstream idle timeout fired; later abort/error events must not re-resolve. */
   upstreamTimedOut?: boolean;
+  /**
+   * Set when a connection error scheduled a same-promise retry.
+   * The response-terminal fallback must not settle over that retry.
+   */
+  retryPending?: boolean;
+  /** Set once this attempt's promise has been resolved or rejected. */
+  terminalSettled?: boolean;
 }
 
 /** Client-protocol error frame for an upstream failure after SSE headers were already sent. */
@@ -645,8 +652,10 @@ export class ProxyExecutor {
       }
     }
 
-    // Aborted on client disconnect or upstream idle timeout.
+    // Aborted on client disconnect, upstream idle timeout, or queue cancellation.
+    // Stored on the task so ConcurrencyManager.cancelTask can abort the socket.
     const abortController = task.abortController ?? new AbortController();
+    task.abortController = abortController;
     const abortSignal = abortController.signal;
 
     const options: http.RequestOptions = {
@@ -696,7 +705,28 @@ export class ProxyExecutor {
     );
 
     return new Promise<ProxyResult>((resolve, reject) => {
+      // Every handler and the request error/timeout path share one settle.
+      // A late `error`/`close` must not override `end` or the idle-timeout 504.
+      let settled = false;
+      const settleOnce = (result: ProxyResult): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        ctx.terminalSettled = true;
+        resolve(result);
+      };
+      const rejectOnce = (reason: unknown): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        ctx.terminalSettled = true;
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
+      };
+
       const proxyReq = httpModule.request(options, proxyRes => {
+        this.attachUpstreamTerminalFallback(proxyRes, task, ctx, () => settled, settleOnce);
         this.handleResponse(
           proxyRes,
           task,
@@ -707,8 +737,8 @@ export class ProxyExecutor {
           abortSignal,
           attempt,
           maxRetries,
-          resolve,
-          reject
+          settleOnce,
+          rejectOnce
         );
       });
 
@@ -721,8 +751,8 @@ export class ProxyExecutor {
         abortSignal,
         attempt,
         maxRetries,
-        resolve,
-        reject
+        settleOnce,
+        rejectOnce
       );
 
       // Always set explicitly: some runtimes (e.g. Electron) inherit a ~5s socket default, far
@@ -2976,6 +3006,13 @@ export class ProxyExecutor {
         return;
       }
 
+      // Headers already reached us. Retrying would replay bytes the client has seen,
+      // and a response-only 'aborted' may never hit this handler. Settle the attempt.
+      if (ctx.firstByteTime > 0) {
+        this.finishUpstreamTerminal(undefined, task, ctx, err, resolve);
+        return;
+      }
+
       // Retry on connection-phase errors
       if (attempt < maxRetries && err.code && RETRYABLE_CODES.includes(err.code)) {
         log.warn(
@@ -2987,6 +3024,7 @@ export class ProxyExecutor {
           clientRes.off("close", onClientDisconnect);
         }
 
+        ctx.retryPending = true;
         setTimeout(() => {
           if (this.executeFn) {
             this.executeFn({ ...task, attempt: attempt + 1 })
@@ -3031,6 +3069,130 @@ export class ProxyExecutor {
 
       abortController.abort();
       resolve(this.finishWithUpstreamTimeout(task, ctx, message, duration));
+    });
+  }
+
+  /**
+   * `end` is the only settle point in most response handlers. Abort/destroy emits `error` then
+   * `close` and never `end`, which used to leave the executor promise pending and the queue
+   * worker leased forever. Settle once on a microtask so a synchronous idle-timeout `resolve`
+   * (which aborts first) still wins.
+   */
+  private attachUpstreamTerminalFallback(
+    proxyRes: http.IncomingMessage,
+    task: RequestTask,
+    ctx: ExecutionContext,
+    isSettled: () => boolean,
+    settle: (value: ProxyResult) => void
+  ): void {
+    let terminalError: Error | undefined;
+    const schedule = (err?: Error): void => {
+      if (err) {
+        terminalError = err;
+      }
+      queueMicrotask(() => {
+        if (isSettled() || ctx.upstreamTimedOut || ctx.retryPending || ctx.terminalSettled) {
+          return;
+        }
+        this.finishUpstreamTerminal(proxyRes, task, ctx, terminalError, settle);
+      });
+    };
+    proxyRes.on("error", (err: Error) => schedule(err));
+    proxyRes.on("close", () => schedule());
+  }
+
+  /** Record an upstream terminal event that no response handler settled. */
+  private finishUpstreamTerminal(
+    proxyRes: http.IncomingMessage | undefined,
+    task: RequestTask,
+    ctx: ExecutionContext,
+    err: Error | undefined,
+    settle: (value: ProxyResult) => void
+  ): void {
+    if (ctx.terminalSettled || ctx.upstreamTimedOut) {
+      return;
+    }
+
+    const { clientId, res: clientRes, clientSurface } = task;
+    const clientGone = ctx.clientDisconnected;
+    const status = clientGone ? 499 : 502;
+    const message = clientGone
+      ? "Client disconnected"
+      : `Upstream stream error: ${err?.message ?? "closed"}`;
+    const code = clientGone ? "client_disconnected" : "upstream_error";
+    const duration = Date.now() - ctx.startTime;
+    task.streamCompleted = false;
+
+    const headersSent = Boolean(clientRes?.headersSent);
+    if (clientRes && headersSent && !clientRes.writableEnded) {
+      try {
+        proxyRes?.unpipe(clientRes);
+      } catch {
+        // Not piped, or the destination is already gone.
+      }
+      try {
+        const contentType = String(clientRes.getHeader("content-type") ?? "");
+        if (/text\/event-stream/i.test(contentType)) {
+          this.writeClientStreamForLog(
+            clientRes,
+            formatClientSseError(clientSurface, status, message, code),
+            ctx
+          );
+        }
+        clientRes.end();
+      } catch {
+        // Client socket already closed.
+      }
+    }
+
+    log.error(`[${clientId}] Upstream response closed without a settled result: ${message}`);
+
+    if (headersSent) {
+      this.responseLogger.logResponse(
+        clientId,
+        duration,
+        status,
+        ctx.responseChunks,
+        message,
+        undefined,
+        ttfbForStreamLog(ctx, true),
+        undefined,
+        ctx.responseHeadersMasked,
+        computeTiming(ctx, task)
+      );
+      settle({
+        statusCode: status,
+        headers: {},
+        duration,
+        streamed: true,
+        streamCompleted: false,
+        responseBodyChunks: ctx.responseChunks,
+        errorMessage: message,
+      });
+      return;
+    }
+
+    const body = formatClientJsonError(clientSurface, message, code);
+    const chunks = [Buffer.from(body, "utf-8")];
+    this.responseLogger.logResponse(
+      clientId,
+      duration,
+      status,
+      chunks,
+      message,
+      undefined,
+      undefined,
+      undefined,
+      ctx.responseHeadersMasked,
+      computeTiming(ctx, task)
+    );
+    settle({
+      statusCode: status,
+      headers: { "content-type": "application/json" },
+      body,
+      duration,
+      responseBodyChunks: chunks,
+      errorMessage: message,
     });
   }
 
