@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Fixes for a gateway that kept its port open but stopped answering ([#152](https://github.com/inflaborg/ccrelay/issues/152)). Stalled upstreams now time out, OpenAI-compatible streams reach Claude clients as real streams, and the log database stays bounded.
+## [0.3.5] - 2026-12-08 (pre-release)
+
+Pre-release line for 0.3.5.
+
+## [0.3.4] - 2026-12-08
+
+Fixes for a gateway that kept its port open but stopped answering ([#152](https://github.com/inflaborg/ccrelay/issues/152)). Stalled upstreams now time out, an aborted stream releases its queue worker, and the log database stays bounded. OpenAI-compatible streams reach Claude clients as real streams, and provider presets and model-alias history follow the current catalogs.
 
 ### Added
 
@@ -17,11 +23,19 @@ Fixes for a gateway that kept its port open but stopped answering ([#152](https:
 - `logging.retention` limits stored logs by age (30 days), count (10,000), and SQLite file size (256 MB). `logging.maxBodyBytes` caps each stored body at 1 MB by default.
 - Providers can require one system message at the start of Chat Completions. Turn on `singleLeadingSystem` for gateways that reject system messages unless they are unique and first.
 
+**Logs**
+
+- Older request logs and usage stats still name the upstream model after a provider's model list changes. That history is removed only when statistics are cleared.
+
 **UI**
 
 - The status and queue APIs report event-loop lag. The dashboard queue card shows a warning badge when the gateway is blocked, and task tooltips show the provider and path.
 
 ### Changed
+
+**Config**
+
+- Add-provider presets for Xiaomi MiMo, GLM, DeepSeek, MiniMax, and Gemini offer their current model lists.
 
 **Desktop**
 
@@ -32,26 +46,25 @@ Fixes for a gateway that kept its port open but stopped answering ([#152](https:
 - `concurrency.requestTimeout` only limits time spent waiting in the queue. Use `upstreamTimeout` to bound slow upstreams.
 - A leader whose health check is briefly slow keeps serving; it gives up the port only after three failed checks in a row. If the port is held by an unresponsive process, VS Code and the desktop app show an error naming its PID.
 
+**UI**
+
+- The dashboard footer names the program that started the server (VS Code, Electron, or Tauri) in front of the version.
+
 ### Fixed
 
 **Protocol/Conversion**
 
 - Claude clients on OpenAI-compatible providers no longer get an error event wrapped around a successful streamed reply. Streaming requests are now streamed end to end, except on providers that need the full response first.
 - Multi-byte characters split across stream chunks are no longer corrupted.
+- OpenAI Responses cache usage is reported in Anthropic usage: cached input and cache writes are separate, and input tokens no longer include them.
 
 **Logs**
 
 - The SQLite log file no longer grows without limit. Old rows are removed hourly, deleted space is reclaimed in the background, and the write-ahead log is kept small. Clearing logs no longer blocks the gateway.
 
-## [0.3.4] - 2026-09-28 (pre-release)
+**Server**
 
-Pre-release line for 0.3.4.
-
-### Changed
-
-**UI**
-
-- The dashboard footer names the program that started the server (VS Code, Electron, or Tauri) in front of the version.
+- An upstream stream that aborts no longer keeps its queue worker. The next request runs instead of waiting until the client disconnects.
 
 ## [0.3.3] - 2026-09-28
 

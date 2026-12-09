@@ -67,6 +67,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Check CHANGELOG is finalized
+        if: inputs.is_prod
+        run: node scripts/check-changelog-release.mjs
+
       - name: Resolve version
         id: meta
         env:
