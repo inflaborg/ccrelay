@@ -954,8 +954,7 @@ ccrelay/
 
 ## 致谢
 
-CCRelay 借助 AI 编程助手（[Cursor](https://cursor.com) 与 [Claude Code](https://claude.ai/code)）开发，
-模型后端使用 [GLM](https://z.ai/model-api) 与 [小米 MiMo](https://platform.xiaomimimo.com/token-plan)。
+CCRelay 借助 AI 编程助手（[Cursor](https://cursor.com) 与 [Claude Code](https://claude.ai/code)）开发。
 每个版本都由维护者设计、审查并测试。
 
 ---
