@@ -15,6 +15,8 @@ import type {
   LogQueryResult,
   DatabaseStats,
   ProviderDetailStats,
+  ApiKeyUsageRow,
+  ApiKeyDetailStats,
   LogResponseTiming,
   RequestStatus,
   DatabaseDriverConfig,
@@ -26,7 +28,7 @@ import type {
   ModelAliasRecord,
   LogRetentionPolicy,
 } from "../types";
-import { emptyProviderDetailStats } from "../shared-utils";
+import { emptyProviderDetailStats, emptyApiKeyDetailStats } from "../shared-utils";
 
 // Message types (must match worker)
 type WorkerMessageType =
@@ -47,6 +49,8 @@ type WorkerMessageType =
   | "listModelAliases"
   | "getStats"
   | "getProviderStats"
+  | "getApiKeyUsage"
+  | "getApiKeyStats"
   | "cleanOldLogs"
   | "forceFlush";
 
@@ -477,6 +481,28 @@ export class DatabaseWorkerClient implements DatabaseDriver {
         `[DatabaseWorker] getProviderStats failed, returning empty: ${err instanceof Error ? err.message : String(err)}`
       );
       return emptyProviderDetailStats(providerId);
+    }
+  }
+
+  async getApiKeyUsage(query?: StatsQuery): Promise<ApiKeyUsageRow[]> {
+    try {
+      return await this.send<ApiKeyUsageRow[]>("getApiKeyUsage", { query });
+    } catch (err) {
+      this.log.warn(
+        `[DatabaseWorker] getApiKeyUsage failed, returning empty: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return [];
+    }
+  }
+
+  async getApiKeyStats(apiKeyId: string, query?: StatsQuery): Promise<ApiKeyDetailStats> {
+    try {
+      return await this.send<ApiKeyDetailStats>("getApiKeyStats", { apiKeyId, query });
+    } catch (err) {
+      this.log.warn(
+        `[DatabaseWorker] getApiKeyStats failed, returning empty: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return emptyApiKeyDetailStats(apiKeyId);
     }
   }
 

@@ -38,6 +38,8 @@ import {
   type LogResponseTiming,
   type ProviderStatRow,
   type ProviderDetailStats,
+  type ApiKeyUsageRow,
+  type ApiKeyDetailStats,
   type RequestStatus,
   type StatsQuery,
   type DatabaseInitializeOptions,
@@ -54,6 +56,7 @@ import {
   dbRowToLog,
   filterProviderBreakdownByTokenUsage,
   emptyProviderDetailStats,
+  emptyApiKeyDetailStats,
   mapProviderModelStatRow,
   mapProviderDailyStatRow,
   cacheHitRatePercent,
@@ -1622,6 +1625,154 @@ export class SqliteCliDriver implements DatabaseDriver {
       totalOutputTokens: (base.totalOutputTokens as number) ?? 0,
       totalCacheTokens: totalCache,
       cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+      modelBreakdown: modelRows.map(r =>
+        mapProviderModelStatRow({
+          model: r.model as string,
+          count: r.count as number,
+          totalInputTokens: r.totalInputTokens as number,
+          totalOutputTokens: r.totalOutputTokens as number,
+          totalCacheTokens: r.totalCacheTokens as number,
+        })
+      ),
+      dailyBreakdown: dailyRows.map(r =>
+        mapProviderDailyStatRow({
+          day: r.day as string,
+          count: r.count as number,
+          totalInputTokens: r.totalInputTokens as number,
+          totalOutputTokens: r.totalOutputTokens as number,
+          totalCacheTokens: r.totalCacheTokens as number,
+        })
+      ),
+    };
+  }
+
+  async getApiKeyUsage(query?: StatsQuery): Promise<ApiKeyUsageRow[]> {
+    if (!this.readConn?.started) {
+      return [];
+    }
+    const since = query?.since;
+    const timeFilter = since ? "timestamp >= ?" : "1=1";
+    const timeParams = since ? [since] : [];
+    const rows = await this.readConn.query(
+      `SELECT api_key_id as apiKeyId,
+              COUNT(*) as count,
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successCount,
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as errorCount,
+              COALESCE(SUM(input_tokens), 0) as totalInputTokens,
+              COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
+              COALESCE(SUM(cache_tokens), 0) as totalCacheTokens,
+              MAX(timestamp) as lastUsed
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id IS NOT NULL AND api_key_id != '' AND ${timeFilter}
+       GROUP BY api_key_id
+       ORDER BY lastUsed DESC`,
+      timeParams
+    );
+    return rows.map(r => {
+      const totalInput = (r.totalInputTokens as number) ?? 0;
+      const totalCache = (r.totalCacheTokens as number) ?? 0;
+      return {
+        apiKeyId: String(r.apiKeyId),
+        count: (r.count as number) ?? 0,
+        successCount: (r.successCount as number) ?? 0,
+        errorCount: (r.errorCount as number) ?? 0,
+        totalInputTokens: totalInput,
+        totalOutputTokens: (r.totalOutputTokens as number) ?? 0,
+        totalCacheTokens: totalCache,
+        cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+        lastUsed: typeof r.lastUsed === "number" ? r.lastUsed : null,
+      };
+    });
+  }
+
+  async getApiKeyStats(apiKeyId: string, query?: StatsQuery): Promise<ApiKeyDetailStats> {
+    if (!this.readConn?.started) {
+      return emptyApiKeyDetailStats(apiKeyId);
+    }
+    const since = query?.since;
+    const timeFilter = since ? "timestamp >= ?" : "1=1";
+    const timeParams = since ? [since] : [];
+    const baseRows = await this.readConn.query(
+      `SELECT COUNT(*) as count,
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as successCount,
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as errorCount,
+              AVG(duration) as avgDuration,
+              COALESCE(SUM(input_tokens), 0) as totalInputTokens,
+              COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
+              COALESCE(SUM(cache_tokens), 0) as totalCacheTokens,
+              MAX(timestamp) as lastUsed
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = ? AND ${timeFilter}`,
+      [apiKeyId, ...timeParams]
+    );
+    const base = baseRows[0] ?? {};
+    const count = (base.count as number) ?? 0;
+    if (count === 0) {
+      return emptyApiKeyDetailStats(apiKeyId);
+    }
+    const totalInput = (base.totalInputTokens as number) ?? 0;
+    const totalCache = (base.totalCacheTokens as number) ?? 0;
+    const providerRows = await this.readConn.query(
+      `SELECT provider_id as providerId,
+              COALESCE(MAX(provider_name), provider_id) as providerName,
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as totalInputTokens,
+              COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
+              COALESCE(SUM(cache_tokens), 0) as totalCacheTokens
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = ? AND ${timeFilter}
+       GROUP BY provider_id
+       ORDER BY count DESC`,
+      [apiKeyId, ...timeParams]
+    );
+    const modelRows = await this.readConn.query(
+      `SELECT COALESCE(NULLIF(TRIM(model), ''), ?) as model,
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as totalInputTokens,
+              COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
+              COALESCE(SUM(cache_tokens), 0) as totalCacheTokens
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = ? AND ${timeFilter}
+       GROUP BY COALESCE(NULLIF(TRIM(model), ''), ?)
+       ORDER BY count DESC`,
+      [UNKNOWN_MODEL_LABEL, apiKeyId, ...timeParams, UNKNOWN_MODEL_LABEL]
+    );
+    const dailyRows = await this.readConn.query(
+      `SELECT strftime('%Y-%m-%d', timestamp / 1000, 'unixepoch') as day,
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as totalInputTokens,
+              COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
+              COALESCE(SUM(cache_tokens), 0) as totalCacheTokens
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = ? AND ${timeFilter}
+       GROUP BY day
+       ORDER BY day ASC`,
+      [apiKeyId, ...timeParams]
+    );
+    return {
+      apiKeyId,
+      count,
+      successCount: (base.successCount as number) ?? 0,
+      errorCount: (base.errorCount as number) ?? 0,
+      avgDuration: Math.round((base.avgDuration as number) ?? 0),
+      totalInputTokens: totalInput,
+      totalOutputTokens: (base.totalOutputTokens as number) ?? 0,
+      totalCacheTokens: totalCache,
+      cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+      lastUsed: typeof base.lastUsed === "number" ? base.lastUsed : null,
+      providerBreakdown: providerRows.map(r => {
+        const input = (r.totalInputTokens as number) ?? 0;
+        const cache = (r.totalCacheTokens as number) ?? 0;
+        return {
+          providerId: String(r.providerId),
+          providerName: String(r.providerName || r.providerId),
+          count: (r.count as number) ?? 0,
+          totalInputTokens: input,
+          totalOutputTokens: (r.totalOutputTokens as number) ?? 0,
+          totalCacheTokens: cache,
+          cacheHitRate: cacheHitRatePercent(input, cache),
+        };
+      }),
       modelBreakdown: modelRows.map(r =>
         mapProviderModelStatRow({
           model: r.model as string,

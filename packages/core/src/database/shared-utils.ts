@@ -3,6 +3,7 @@
  */
 
 import type {
+  ApiKeyDetailStats,
   ProviderDailyStatRow,
   ProviderDetailStats,
   ProviderModelStatRow,
@@ -332,6 +333,24 @@ export function filterProviderBreakdownByTokenUsage<
 
 export function cacheHitRatePercent(inputTokens: number, cacheTokens: number): number {
   return inputTokens > 0 ? Math.round((cacheTokens / inputTokens) * 100) : 0;
+}
+
+export function emptyApiKeyDetailStats(apiKeyId: string): ApiKeyDetailStats {
+  return {
+    apiKeyId,
+    count: 0,
+    successCount: 0,
+    errorCount: 0,
+    avgDuration: 0,
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalCacheTokens: 0,
+    cacheHitRate: 0,
+    lastUsed: null,
+    providerBreakdown: [],
+    modelBreakdown: [],
+    dailyBreakdown: [],
+  };
 }
 
 export function emptyProviderDetailStats(

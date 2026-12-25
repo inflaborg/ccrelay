@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+**Config**
+
+- Optional API keys (`apiKeys`, off by default) control who can use the proxy. Each named key can allow all providers or a selected list; the management API keeps using its own token.
+
+**UI**
+
+- A new API Keys tab, left of Logs, creates and manages keys and shows usage for each one. Client configuration writes the chosen key into Claude Code, Claude Desktop, and Codex. Opening a key’s usage shows the same request, token, and breakdown detail as the Dashboard, in a larger window.
+- After API keys are turned on, Client configuration shows an API key section so you can pick a key and write it into each client. Claude Desktop encrypts the saved key, and the page still reports that write as complete. The API Keys page reminds you only when a client is not configured, has no key, or still holds a plaintext key that is no longer valid.
+
 ## [0.3.5] - 2026-12-08 (pre-release)
 
 Pre-release line for 0.3.5.

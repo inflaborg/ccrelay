@@ -12,6 +12,15 @@ import {
   buildClaudeDesktopFields,
   buildCodexFields,
   patchCodexConfigContent,
+  patchCodexBearerTokenOnly,
+  patchClaudeCodeAuthTokenOnly,
+  patchClaudeDesktopApiKeyOnly,
+  claudeCodeReadyForApiKeyWrite,
+  codexReadyForApiKeyWrite,
+  claudeDesktopReadyForApiKeyWrite,
+  classifyClientApiKeySetup,
+  CCRELAY_CLIENT_KEY_PLACEHOLDER,
+  CLAUDE_DESKTOP_SEALED_DISPLAY,
 } from "@/api/clientConfig";
 import { CCRELAY_MODEL_ALIAS_HEADER } from "@/converter/models-fallback";
 
@@ -290,5 +299,234 @@ base_url = "http://127.0.0.1:1/openai"
     expect(patched).toContain('localeOverride = "zh-CN"');
     expect(patched).toContain('notify = ["turn-ended"]');
     expect(patched).not.toContain('model = "old"');
+  });
+
+  it("patchCodexConfigContent writes experimental_bearer_token when a key is provided", () => {
+    const patched = patchCodexConfigContent("", 7575, "gpt-6-sol", "sk-ccrelay-live-key");
+    expect(patched).toContain('experimental_bearer_token = "sk-ccrelay-live-key"');
+  });
+});
+
+describe("Client Config API key checks", () => {
+  const port = 7575;
+  const liveKey = "sk-ccrelay-live-key-value";
+  const ctx = { enabled: true, keys: [{ key: liveKey, enabled: true }] };
+
+  /* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env keys */
+  it("rejects a placeholder or unknown Claude Code token when keys are enabled", () => {
+    const placeholder = buildClaudeCodeFields(
+      {
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+        ANTHROPIC_AUTH_TOKEN: CCRELAY_CLIENT_KEY_PLACEHOLDER,
+        API_TIMEOUT_MS: "600000",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: true,
+      },
+      port,
+      ctx
+    );
+    expect(placeholder.find(f => f.key === "ANTHROPIC_AUTH_TOKEN")?.ok).toBe(false);
+
+    const live = buildClaudeCodeFields(
+      {
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+        ANTHROPIC_AUTH_TOKEN: liveKey,
+        API_TIMEOUT_MS: "600000",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: true,
+      },
+      port,
+      ctx
+    );
+    const tokenField = live.find(f => f.key === "ANTHROPIC_AUTH_TOKEN");
+    expect(tokenField?.ok).toBe(true);
+    expect(tokenField?.current).not.toBe(liveKey);
+  });
+  /* eslint-enable @typescript-eslint/naming-convention */
+
+  it("rejects Claude Desktop placeholder 1 and accepts a live key", () => {
+    const base = {
+      inferenceGatewayBaseUrl: "http://127.0.0.1:7575/anthropic",
+      inferenceProvider: "gateway",
+      coworkEgressAllowedHosts: ["*"],
+      inferenceCustomHeaders: { [CCRELAY_MODEL_ALIAS_HEADER]: "1" },
+    };
+    expect(
+      buildClaudeDesktopFields({ ...base, inferenceGatewayApiKey: "1" }, port, "3p", ctx).find(
+        f => f.key === "inferenceGatewayApiKey"
+      )?.ok
+    ).toBe(false);
+    expect(
+      buildClaudeDesktopFields({ ...base, inferenceGatewayApiKey: liveKey }, port, "3p", ctx).find(
+        f => f.key === "inferenceGatewayApiKey"
+      )?.ok
+    ).toBe(true);
+  });
+
+  it("requires a matching Codex bearer token when keys are enabled", () => {
+    const toml = parseTomlLite(`model = "gpt-6-sol"
+model_provider = "ccrelay"
+model_catalog_json = "ccrelay-model-catalog.json"
+[model_providers.ccrelay]
+base_url = "http://127.0.0.1:7575/openai"
+experimental_bearer_token = "${liveKey}"
+`);
+    const fields = buildCodexFields(toml, port, undefined, ctx);
+    expect(
+      fields.find(f => f.key === "model_providers.ccrelay.experimental_bearer_token")?.ok
+    ).toBe(true);
+  });
+
+  it("accepts a Claude Desktop sealed key when the recorded key is still enabled", () => {
+    const sealed = "__sealed__:v1:desktop-ciphertext";
+    const recorded = {
+      enabled: true,
+      keys: [{ id: "key-1", name: "Laptop", key: liveKey, enabled: true }],
+      claudeDesktopApiKeyId: "key-1",
+    };
+    const fields = buildClaudeDesktopFields(
+      {
+        inferenceGatewayBaseUrl: "http://127.0.0.1:7575/anthropic",
+        inferenceProvider: "gateway",
+        inferenceGatewayApiKey: sealed,
+        coworkEgressAllowedHosts: ["*"],
+        inferenceCustomHeaders: { [CCRELAY_MODEL_ALIAS_HEADER]: "1" },
+      },
+      port,
+      "3p",
+      recorded
+    );
+    const keyField = fields.find(f => f.key === "inferenceGatewayApiKey");
+    expect(keyField?.ok).toBe(true);
+    expect(keyField?.current).toBe(CLAUDE_DESKTOP_SEALED_DISPLAY);
+    expect(keyField?.current).not.toContain("__sealed__");
+  });
+
+  it("rejects a Claude Desktop sealed key after the recorded key is changed or disabled", () => {
+    const sealed = "__sealed__:v1:desktop-ciphertext";
+    const base = {
+      inferenceGatewayBaseUrl: "http://127.0.0.1:7575/anthropic",
+      inferenceProvider: "gateway",
+      inferenceGatewayApiKey: sealed,
+      coworkEgressAllowedHosts: ["*"],
+      inferenceCustomHeaders: { [CCRELAY_MODEL_ALIAS_HEADER]: "1" },
+    };
+    expect(
+      buildClaudeDesktopFields(base, port, "3p", {
+        enabled: true,
+        keys: [
+          { id: "key-1", name: "Laptop", key: liveKey, enabled: false },
+          { id: "key-2", name: "Phone", key: "sk-ccrelay-other", enabled: true },
+        ],
+        claudeDesktopApiKeyId: "key-1",
+      }).find(f => f.key === "inferenceGatewayApiKey")?.ok
+    ).toBe(false);
+    expect(
+      buildClaudeDesktopFields(base, port, "3p", {
+        enabled: true,
+        keys: [{ id: "key-2", name: "Phone", key: "sk-ccrelay-other", enabled: true }],
+        claudeDesktopApiKeyId: "key-1",
+      }).find(f => f.key === "inferenceGatewayApiKey")?.ok
+    ).toBe(false);
+  });
+});
+
+describe("Client Config API key-only writes", () => {
+  const port = 7575;
+  const liveKey = "sk-ccrelay-live-key-value";
+
+  /* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env keys */
+  it("writes only the Claude Code auth token and rejects a client that is not pointed at CCRelay", () => {
+    const root = {
+      env: {
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+        ANTHROPIC_AUTH_TOKEN: CCRELAY_CLIENT_KEY_PLACEHOLDER,
+        API_TIMEOUT_MS: "600000",
+      },
+      theme: "dark",
+    };
+    expect(claudeCodeReadyForApiKeyWrite(root, port)).toBe(true);
+    const next = patchClaudeCodeAuthTokenOnly(root, liveKey);
+    expect(next.theme).toBe("dark");
+    expect(next.env).toEqual({
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+      ANTHROPIC_AUTH_TOKEN: liveKey,
+      API_TIMEOUT_MS: "600000",
+    });
+    expect(
+      claudeCodeReadyForApiKeyWrite(
+        { env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com" } },
+        port
+      )
+    ).toBe(false);
+  });
+  /* eslint-enable @typescript-eslint/naming-convention */
+
+  it("writes only the Codex bearer token and rejects a client that is not pointed at CCRelay", () => {
+    const existing = `model = "gpt-6-sol"
+model_provider = "ccrelay"
+localeOverride = "zh-CN"
+
+[model_providers.ccrelay]
+name = "CCRelay"
+base_url = "http://127.0.0.1:7575/openai"
+`;
+    expect(codexReadyForApiKeyWrite(existing, port)).toBe(true);
+    const patched = patchCodexBearerTokenOnly(existing, liveKey);
+    expect(patched).toContain(`experimental_bearer_token = "${liveKey}"`);
+    expect(patched).toContain('model = "gpt-6-sol"');
+    expect(patched).toContain('localeOverride = "zh-CN"');
+    expect(patched).toContain('base_url = "http://127.0.0.1:7575/openai"');
+    expect(codexReadyForApiKeyWrite('model_provider = "openai"\n', port)).toBe(false);
+    expect(patchCodexBearerTokenOnly('model_provider = "openai"\n', liveKey)).toBeUndefined();
+  });
+
+  it("writes only the Claude Desktop gateway key and rejects a client that is not pointed at CCRelay", () => {
+    const config = {
+      inferenceGatewayBaseUrl: "http://127.0.0.1:7575/anthropic",
+      inferenceProvider: "gateway",
+      inferenceGatewayApiKey: "1",
+      disableEssentialTelemetry: true,
+    };
+    expect(claudeDesktopReadyForApiKeyWrite(config, port)).toBe(true);
+    expect(patchClaudeDesktopApiKeyOnly(config, liveKey)).toEqual({
+      ...config,
+      inferenceGatewayApiKey: liveKey,
+    });
+    expect(
+      claudeDesktopReadyForApiKeyWrite(
+        { inferenceGatewayBaseUrl: "https://api.anthropic.com", inferenceGatewayApiKey: "1" },
+        port
+      )
+    ).toBe(false);
+  });
+});
+
+describe("Client API key setup classification", () => {
+  const liveKey = "sk-ccrelay-live-key-value";
+  const ctx = {
+    enabled: true,
+    keys: [{ id: "key-1", name: "Laptop", key: liveKey, enabled: true }],
+  };
+
+  it("separates unconfigured, missing, valid, invalid, and sealed keys", () => {
+    expect(classifyClientApiKeySetup(false, liveKey, ctx)).toBe("not_configured");
+    expect(classifyClientApiKeySetup(true, undefined, ctx)).toBe("missing_key");
+    expect(classifyClientApiKeySetup(true, CCRELAY_CLIENT_KEY_PLACEHOLDER, ctx)).toBe(
+      "missing_key"
+    );
+    expect(classifyClientApiKeySetup(true, "1", ctx)).toBe("missing_key");
+    expect(classifyClientApiKeySetup(true, liveKey, ctx)).toBe("valid_key");
+    expect(classifyClientApiKeySetup(true, "sk-ccrelay-disabled-or-unknown", ctx)).toBe(
+      "invalid_key"
+    );
+    expect(classifyClientApiKeySetup(true, "__sealed__:v1:desktop-ciphertext", ctx)).toBe("sealed");
+  });
+
+  it("treats a disabled key as invalid when the stored value is still plaintext", () => {
+    expect(
+      classifyClientApiKeySetup(true, liveKey, {
+        enabled: true,
+        keys: [{ id: "key-1", name: "Laptop", key: liveKey, enabled: false }],
+      })
+    ).toBe("invalid_key");
   });
 });

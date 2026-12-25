@@ -33,6 +33,9 @@ import type {
   WebSearchStatusResponse,
   WebSearchResponse,
   WebFetchResponse,
+  ApiKeysListResponse,
+  ApiKeyListItem,
+  ApiKeyDetailStats,
 } from "../types/api";
 import { fetchServerStatus } from "./serverReachability";
 
@@ -105,7 +108,7 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> 
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: "Unknown error" }));
-    throw new Error(error.message || `HTTP ${response.status}`);
+    throw new Error(error.message || error.error || `HTTP ${response.status}`);
   }
 
   return response.json();
@@ -283,6 +286,7 @@ export const api = {
     restore?: boolean;
     patchClaudeModelsOnly?: boolean;
     patchCodexModelOnly?: boolean;
+    patchApiKeyOnly?: boolean;
     claudeDefaultModels?: { opus?: string; sonnet?: string; haiku?: string };
     codexVision?: { all: boolean; modelIds: string[] };
     codexExclude?: {
@@ -290,6 +294,7 @@ export const api = {
       modelIds: string[];
     };
     codexPrimaryModel?: string;
+    apiKeyId?: string;
   }) => {
     const response = await fetch(`${API_BASE}/client-config/apply`, {
       method: "POST",
@@ -354,4 +359,39 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  getApiKeys: (): Promise<ApiKeysListResponse> => fetchAPI("/api-keys"),
+
+  setApiKeysEnabled: (enabled: boolean): Promise<{ enabled: boolean }> =>
+    fetchAPI("/api-keys", { method: "PATCH", body: JSON.stringify({ enabled }) }),
+
+  createApiKey: (body: {
+    name: string;
+    allowAllProviders: boolean;
+    providers: string[];
+  }): Promise<ApiKeyListItem & { key: string }> =>
+    fetchAPI("/api-keys", { method: "POST", body: JSON.stringify(body) }),
+
+  updateApiKey: (
+    id: string,
+    body: {
+      name?: string;
+      enabled?: boolean;
+      allowAllProviders?: boolean;
+      providers?: string[];
+    }
+  ): Promise<ApiKeyListItem> =>
+    fetchAPI(`/api-keys/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  deleteApiKey: (id: string): Promise<{ ok: boolean }> =>
+    fetchAPI(`/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  getApiKeySecret: (id: string): Promise<{ id: string; key: string }> =>
+    fetchAPI(`/api-keys/${encodeURIComponent(id)}/secret`),
+
+  getApiKeyUsage: (id: string, range: StatsRange = "7d"): Promise<ApiKeyDetailStats> =>
+    fetchAPI(`/api-keys/${encodeURIComponent(id)}/usage?range=${range}`),
 };

@@ -37,6 +37,13 @@ export interface RoutingContext {
   clientSurface: ApiSurface;
   /** Client wire model id before smart routing rewrites the request body. */
   smartRoutingClientModel?: string;
+  /** Authenticated ccrelay API key id; omitted for management-token (Chat UI) traffic. */
+  apiKeyId?: string;
+  /**
+   * Provider allow list for the authenticated key. Undefined means unrestricted
+   * (feature off, management token, or `allowAllProviders`).
+   */
+  apiKeyAllowedProviders?: string[];
 }
 
 /**

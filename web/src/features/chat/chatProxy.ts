@@ -13,13 +13,18 @@ export function getProxyOrigin(): string {
 }
 
 function proxyHeaders(protocol: ChatProtocol): Record<string, string> {
+  const managementBearer =
+    typeof window !== "undefined" && typeof window.CCRELAY_API_BEARER === "string"
+      ? window.CCRELAY_API_BEARER.trim()
+      : "";
+  // Management token is accepted by the proxy with access to all providers.
+  const token = managementBearer || "ccrelay-chat";
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    // Inject-mode providers replace this with the real key.
-    Authorization: "Bearer ccrelay-chat",
+    Authorization: `Bearer ${token}`,
   };
   if (protocol === "anthropic") {
-    headers["x-api-key"] = "ccrelay-chat";
+    headers["x-api-key"] = token;
     headers["anthropic-version"] = "2023-06-01";
   }
   return headers;

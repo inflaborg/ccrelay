@@ -15,6 +15,25 @@ const EXPECTED_RULE_SLUGS: Record<string, string> = {
   "x-ccrelay-model-alias: (non-empty, key case-insensitive)": "aliasHeaderNonEmpty",
 };
 
+const CURRENT_VALUE_SLUGS: Record<string, string> = {
+  "(sealed by Claude Desktop)": "sealedByClaudeDesktop",
+};
+
+function currentValueText(
+  value: string | undefined,
+  t: (k: string, options?: Record<string, unknown>) => string
+): string | undefined {
+  if (!value) {
+    return value;
+  }
+  const slug = CURRENT_VALUE_SLUGS[value];
+  if (!slug) {
+    return value;
+  }
+  const translated = t(`clientConfig.rules.${slug}`);
+  return translated === `clientConfig.rules.${slug}` ? value : translated;
+}
+
 function fieldLabel(key: string, t: (k: string) => string): string {
   const translated = t(`clientConfig.fields.${key}`);
   return translated === `clientConfig.fields.${key}` ? key : translated;
@@ -40,7 +59,7 @@ function OkFieldRow({
   t: (k: string, options?: Record<string, unknown>) => string;
 }) {
   const label = fieldLabel(field.key, t);
-  const value = field.current ?? "";
+  const value = currentValueText(field.current, t) ?? "";
 
   return (
     <div className="flex items-start gap-1.5 min-w-0 rounded-md border border-border/40 bg-muted/20 px-2 py-1.5">
@@ -84,7 +103,7 @@ function GapFieldRow({
           {t("clientConfig.diff.currentLabel")}
         </span>{" "}
         <span className="font-mono break-all">
-          {field.current ?? t("clientConfig.diff.notSetCurrent")}
+          {currentValueText(field.current, t) ?? t("clientConfig.diff.notSetCurrent")}
         </span>
       </p>
     </div>

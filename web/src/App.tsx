@@ -11,6 +11,7 @@ import {
   Route,
   MessageSquare,
   ChevronDown,
+  KeyRound,
 } from "lucide-react";
 import { api } from "./api/client";
 import { applyAppLocale, parseAppLocale } from "./i18n";
@@ -20,6 +21,7 @@ import Dashboard from "./features/dashboard/Dashboard";
 import Providers from "./features/providers/Providers";
 import SmartRouting from "./features/smart-routing/SmartRouting";
 import Logs from "./features/logs/Logs";
+import ApiKeys from "./features/api-keys/ApiKeys";
 import Settings from "./features/settings/Settings";
 import Capabilities from "./features/capabilities/Capabilities";
 import { LanguageModal } from "./components/LanguageModal";
@@ -47,6 +49,7 @@ type Tab =
   | "smartRouting"
   | "providers"
   | "capabilities"
+  | "apiKeys"
   | "logs"
   | "settings";
 
@@ -57,6 +60,7 @@ const VALID_TABS: Tab[] = [
   "smartRouting",
   "providers",
   "capabilities",
+  "apiKeys",
   "logs",
   "settings",
 ];
@@ -74,6 +78,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "smartRouting", labelKey: "nav.smartRouting", icon: Route },
   { id: "providers", labelKey: "nav.providers", icon: Activity },
   { id: "capabilities", labelKey: "nav.capabilities", icon: Puzzle },
+  { id: "apiKeys", labelKey: "nav.apiKeys", icon: KeyRound },
   { id: "logs", labelKey: "nav.logs", icon: Database },
   { id: "settings", labelKey: "nav.settings", icon: SettingsIcon },
 ];
@@ -279,6 +284,7 @@ function App() {
         {activeTab === "smartRouting" && <SmartRouting />}
         {activeTab === "providers" && <Providers />}
         {activeTab === "capabilities" && <Capabilities />}
+        {activeTab === "apiKeys" && <ApiKeys />}
         {activeTab === "logs" && <Logs />}
         {activeTab === "settings" && <Settings />}
       </main>

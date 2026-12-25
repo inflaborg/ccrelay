@@ -22,6 +22,8 @@ import {
   type RouteQueueConfig,
   type DatabaseConfig,
   type WebSearchGlobalConfig,
+  type ApiKeyRecord,
+  type ApiKeysConfig,
 } from "../types";
 import type { LogRetentionPolicy } from "../database/types";
 import {
@@ -50,6 +52,7 @@ import { buildDatabaseConfig } from "./builders/database";
 import { buildWebSearchConfig } from "./builders/web-search";
 import { buildSmartRoutingConfig } from "./builders/smart-routing";
 import { buildClientVersionDetectionConfig } from "./builders/client-version-detection";
+import { API_KEY_PREFIX, buildApiKeysConfig, DEFAULT_API_KEYS_CONFIG } from "./builders/api-keys";
 import { resolveLoggingStoreBodies, resolveLogRetention, resolveLogMaxBodyBytes } from "./logging";
 
 export { getDefaultRoutingSettings } from "./defaults";
@@ -63,6 +66,7 @@ export {
   resolveProviderKeyInMap,
 } from "./provider-utils";
 export { buildWebSearchConfig } from "./builders/web-search";
+export { buildApiKeysConfig, maskApiKeyValue, API_KEY_PREFIX } from "./builders/api-keys";
 
 function expandPath(filepath: string): string {
   if (filepath.startsWith("~")) {
@@ -73,6 +77,72 @@ function expandPath(filepath: string): string {
 
 function generateApiBearerToken(): string {
   return crypto.randomBytes(32).toString("base64url");
+}
+
+function generateApiKeyId(): string {
+  return `key_${crypto.randomBytes(4).toString("hex")}`;
+}
+
+function generateApiKeySecret(): string {
+  return `${API_KEY_PREFIX}${crypto.randomBytes(24).toString("base64url")}`;
+}
+
+function readApiKeysSection(raw: Record<string, unknown>): Record<string, unknown> {
+  const section = raw.apiKeys;
+  if (section && typeof section === "object" && !Array.isArray(section)) {
+    return { ...(section as Record<string, unknown>) };
+  }
+  return { enabled: false, keys: [] };
+}
+
+function readApiKeysList(section: Record<string, unknown>): Record<string, unknown>[] {
+  if (!Array.isArray(section.keys)) {
+    return [];
+  }
+  return section.keys.filter(
+    (entry): entry is Record<string, unknown> =>
+      !!entry && typeof entry === "object" && !Array.isArray(entry)
+  );
+}
+
+function rewriteApiKeyProviderIds(
+  rawConfig: Record<string, unknown>,
+  rewrite: (providerId: string) => string | null
+): void {
+  const section = rawConfig.apiKeys;
+  if (!section || typeof section !== "object" || Array.isArray(section)) {
+    return;
+  }
+  const apiKeys = section as Record<string, unknown>;
+  if (!Array.isArray(apiKeys.keys)) {
+    return;
+  }
+  for (const entry of apiKeys.keys) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      continue;
+    }
+    const rec = entry as Record<string, unknown>;
+    if (rec.allowAllProviders === true || rec.allow_all_providers === true) {
+      continue;
+    }
+    if (!Array.isArray(rec.providers)) {
+      continue;
+    }
+    const next: string[] = [];
+    const seen = new Set<string>();
+    for (const id of rec.providers) {
+      if (typeof id !== "string") {
+        continue;
+      }
+      const rewritten = rewrite(id);
+      if (!rewritten || seen.has(rewritten)) {
+        continue;
+      }
+      seen.add(rewritten);
+      next.push(rewritten);
+    }
+    rec.providers = next;
+  }
 }
 
 function dumpConfigYaml(raw: Record<string, unknown>): string {
@@ -298,15 +368,19 @@ export class ConfigManager {
     this.ensureBearerTokenPersisted();
 
     let fileConfig: FileConfigInput = {};
+    let rawApiKeysFromDisk: unknown;
+    let fileParseSucceeded = false;
     try {
       if (fs.existsSync(this.configPath)) {
         const content = fs.readFileSync(this.configPath, "utf-8");
         const rawConfig = yaml.load(content);
         if (rawConfig && typeof rawConfig === "object") {
-          const expanded = expandEnvVarsInObject(rawConfig);
+          const expanded = expandEnvVarsInObject(rawConfig) as Record<string, unknown>;
+          rawApiKeysFromDisk = expanded.apiKeys;
           const result = FileConfigSchema.safeParse(expanded);
           if (result.success) {
             fileConfig = result.data;
+            fileParseSucceeded = true;
           } else {
             console.warn("[ConfigManager] Config validation failed:", result.error.format());
           }
@@ -425,6 +499,11 @@ export class ConfigManager {
     const webSearchConfig = buildWebSearchConfig(rawWebSearch);
     const smartRouting = buildSmartRoutingConfig(merged.smartRouting);
     const clientVersionDetection = buildClientVersionDetectionConfig(merged.clientVersionDetection);
+    // Prefer disk `apiKeys` when the rest of the file failed schema validation, so
+    // `enabled: true` cannot fall back to the default (auth off).
+    const apiKeys = buildApiKeysConfig(
+      fileParseSucceeded ? (merged.apiKeys ?? rawApiKeysFromDisk) : rawApiKeysFromDisk
+    );
 
     return {
       port: merged.server?.port || 7575,
@@ -447,6 +526,7 @@ export class ConfigManager {
       webSearch: webSearchConfig,
       smartRouting,
       clientVersionDetection,
+      apiKeys,
     };
   }
 
@@ -568,6 +648,14 @@ export class ConfigManager {
     return this.config.webSearch;
   }
 
+  get apiKeysConfig(): ApiKeysConfig {
+    return this.config.apiKeys ?? DEFAULT_API_KEYS_CONFIG;
+  }
+
+  getApiKeyById(id: string): ApiKeyRecord | undefined {
+    return this.apiKeysConfig.keys.find(k => k.id === id);
+  }
+
   getCurrentProviderId(): string {
     const persisted = this.configState.readCurrentProviderId();
     if (persisted && this.config.providers[persisted]) {
@@ -578,6 +666,14 @@ export class ConfigManager {
 
   async setCurrentProviderId(id: string): Promise<void> {
     await this.configState.writeCurrentProviderId(id);
+  }
+
+  getClaudeDesktopApiKeyId(): string | undefined {
+    return this.configState.readClaudeDesktopApiKeyId();
+  }
+
+  setClaudeDesktopApiKeyId(id: string | undefined): void {
+    this.configState.writeClaudeDesktopApiKeyId(id);
   }
 
   getConfigPath(): string {
@@ -717,6 +813,7 @@ export class ConfigManager {
       }
 
       rawConfig.providers = sortProviderMapKeys(providers);
+      rewriteApiKeyProviderIds(rawConfig, id => (id === resolved ? null : id));
 
       const yamlContent = yaml.dump(rawConfig, {
         indent: 2,
@@ -819,6 +916,7 @@ export class ConfigManager {
       }
 
       rawConfig.providers = sortProviderMapKeys(providers);
+      rewriteApiKeyProviderIds(rawConfig, id => (id === resolvedOld ? newId : id));
 
       const yamlContent = yaml.dump(rawConfig, {
         indent: 2,
@@ -863,8 +961,10 @@ export class ConfigManager {
       serverClone = {};
     }
 
+    const rest = { ...raw };
+    delete rest.apiKeys;
     return {
-      ...raw,
+      ...rest,
       server: serverClone,
     };
   }
@@ -985,6 +1085,178 @@ export class ConfigManager {
       this.saving = false;
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[ConfigManager] Failed to update ${section}:`, err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  private writeRawConfig(rawConfig: Record<string, unknown>): void {
+    const yamlContent = yaml.dump(rawConfig, {
+      indent: 2,
+      lineWidth: -1,
+      noRefs: true,
+      quotingType: '"',
+      forceQuotes: false,
+    });
+    this.saving = true;
+    fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+    this.saving = false;
+    this.reload();
+  }
+
+  setApiKeysEnabled(enabled: boolean): { ok: boolean; error?: string } {
+    try {
+      const content = fs.readFileSync(this.configPath, "utf-8");
+      const rawConfig = yaml.load(content) as Record<string, unknown>;
+      const section = readApiKeysSection(rawConfig);
+      section.enabled = enabled;
+      if (!Array.isArray(section.keys)) {
+        section.keys = [];
+      }
+      rawConfig.apiKeys = section;
+      this.writeRawConfig(rawConfig);
+      return { ok: true };
+    } catch (err) {
+      this.saving = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[ConfigManager] Failed to set apiKeys.enabled:", err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  createApiKey(input: {
+    name: string;
+    allowAllProviders: boolean;
+    providers?: string[];
+    enabled?: boolean;
+  }): { ok: true; record: ApiKeyRecord } | { ok: false; error: string } {
+    const name = input.name.trim();
+    if (!name) {
+      return { ok: false, error: "Name is required" };
+    }
+    try {
+      const content = fs.readFileSync(this.configPath, "utf-8");
+      const rawConfig = yaml.load(content) as Record<string, unknown>;
+      const section = readApiKeysSection(rawConfig);
+      const keys = readApiKeysList(section);
+      if (
+        keys.some(
+          k => typeof k.name === "string" && k.name.trim().toLowerCase() === name.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: "A key with this name already exists" };
+      }
+      const allowAllProviders = input.allowAllProviders === true;
+      const providers = allowAllProviders
+        ? []
+        : [...new Set((input.providers ?? []).map(p => p.trim()).filter(Boolean))];
+      const record: ApiKeyRecord = {
+        id: generateApiKeyId(),
+        name,
+        key: generateApiKeySecret(),
+        enabled: input.enabled !== false,
+        allowAllProviders,
+        providers,
+        createdAt: Date.now(),
+      };
+      keys.push({ ...record });
+      section.keys = keys;
+      if (typeof section.enabled !== "boolean") {
+        section.enabled = false;
+      }
+      rawConfig.apiKeys = section;
+      this.writeRawConfig(rawConfig);
+      return { ok: true, record };
+    } catch (err) {
+      this.saving = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[ConfigManager] Failed to create API key:", err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  updateApiKey(
+    id: string,
+    patch: {
+      name?: string;
+      enabled?: boolean;
+      allowAllProviders?: boolean;
+      providers?: string[];
+    }
+  ): { ok: true; record: ApiKeyRecord } | { ok: false; error: string } {
+    try {
+      const content = fs.readFileSync(this.configPath, "utf-8");
+      const rawConfig = yaml.load(content) as Record<string, unknown>;
+      const section = readApiKeysSection(rawConfig);
+      const keys = readApiKeysList(section);
+      const idx = keys.findIndex(k => k.id === id);
+      if (idx < 0) {
+        return { ok: false, error: "API key not found" };
+      }
+      const current = keys[idx];
+      if (patch.name !== undefined) {
+        const name = patch.name.trim();
+        if (!name) {
+          return { ok: false, error: "Name is required" };
+        }
+        if (
+          keys.some(
+            (k, i) =>
+              i !== idx &&
+              typeof k.name === "string" &&
+              k.name.trim().toLowerCase() === name.toLowerCase()
+          )
+        ) {
+          return { ok: false, error: "A key with this name already exists" };
+        }
+        current.name = name;
+      }
+      if (patch.enabled !== undefined) {
+        current.enabled = patch.enabled;
+      }
+      if (patch.allowAllProviders !== undefined) {
+        current.allowAllProviders = patch.allowAllProviders;
+        if (patch.allowAllProviders) {
+          current.providers = [];
+        }
+      }
+      if (patch.providers !== undefined && current.allowAllProviders !== true) {
+        current.providers = [...new Set(patch.providers.map(p => p.trim()).filter(Boolean))];
+      }
+      keys[idx] = current;
+      section.keys = keys;
+      rawConfig.apiKeys = section;
+      this.writeRawConfig(rawConfig);
+      const record = this.getApiKeyById(id);
+      if (!record) {
+        return { ok: false, error: "API key not found after update" };
+      }
+      return { ok: true, record };
+    } catch (err) {
+      this.saving = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[ConfigManager] Failed to update API key:", err);
+      return { ok: false, error: msg };
+    }
+  }
+
+  deleteApiKey(id: string): { ok: boolean; error?: string } {
+    try {
+      const content = fs.readFileSync(this.configPath, "utf-8");
+      const rawConfig = yaml.load(content) as Record<string, unknown>;
+      const section = readApiKeysSection(rawConfig);
+      const keys = readApiKeysList(section);
+      const next = keys.filter(k => k.id !== id);
+      if (next.length === keys.length) {
+        return { ok: false, error: "API key not found" };
+      }
+      section.keys = next;
+      rawConfig.apiKeys = section;
+      this.writeRawConfig(rawConfig);
+      return { ok: true };
+    } catch (err) {
+      this.saving = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[ConfigManager] Failed to delete API key:", err);
       return { ok: false, error: msg };
     }
   }

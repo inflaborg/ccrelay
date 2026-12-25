@@ -34,8 +34,9 @@
   - [Claude Desktop / Cowork 模型 ID 限制](#claude-desktop--cowork-模型-id-限制)
   - [OpenAI 格式转换](#openai-格式转换)
   - [Web UI 管理界面](#web-ui-管理界面)
-- [外部联网搜索](#外部联网搜索)
 - [配置](#配置)
+  - [API 密钥](#api-密钥)
+  - [外部联网搜索](#外部联网搜索)
 - [API 端点](#api-端点)
 - [命令](#命令)
 - [开发](#开发)
@@ -84,7 +85,7 @@
 **不用手改配置文件**
 
 - 提供商向导内置常用厂商预设和接口测试。
-- 客户端配置一键写入各客户端的设置，「还原」可撤销。
+- 客户端配置一键写入各客户端的设置，可选写入 API 密钥，「还原」可撤销。
 - 配置修改无需重启即可生效；仍可手动编辑 `~/.ccrelay/config.yaml`。
 - 提供商可导出、导入为 JSON。
 
@@ -92,7 +93,7 @@
 
 - 日志页显示每个请求的请求头和正文，可多选导出为 zip。
 - 仪表盘显示 Token 用量、缓存命中率、首字延迟、输出速度和按提供商的图表。
-- Chat 页可直接测试任意提供商，无需打开其他客户端。
+- 聊天页可直接测试任意提供商，无需打开其他客户端。
 - 可选本地联网搜索（Tavily 或 Parallel），为没有自带搜索的提供商补上。
 
 **在你工作的地方运行**
@@ -122,6 +123,9 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 **对话内容会被保存吗？**
 会，只保存在你的电脑上，并且可以关闭。见[隐私与本机数据](#隐私与本机数据)。
 
+**使用 CCRelay 本身需要 API 密钥吗？**
+不需要，只需要提供商的 Key。如果想限制谁能使用代理，或按人、按工具统计用量，可以开启 [API 密钥](#api-密钥)。
+
 **CCRelay 免费吗？**
 免费。CCRelay 基于 MIT 许可证开源。
 
@@ -137,7 +141,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 | 请求日志     | 默认把请求与响应正文保存在 `~/.ccrelay/logs.db`，便于在日志页查看。旧日志超过 30 天、10,000 条或 256 MB 时会被清理。 |
 | 关闭日志     | 设置 `logging.storeBodies: false`，或在设置页关闭。Token 与速度统计单独保存，不受影响。            |
 | 删除数据     | 日志页的 **清空全部** 删除已保存的正文；仪表盘的 **复位统计** 删除用量数据。                       |
-| API Key      | 保存在 `~/.ccrelay/config.yaml`。可用 `${ENV_VAR}` 引用环境变量，避免明文写入文件。日志中的请求头会隐藏 Key。 |
+| API 密钥     | 提供商的 Key 和 CCRelay 密钥都保存在 `~/.ccrelay/config.yaml`。提供商的 Key 可用 `${ENV_VAR}` 引用环境变量，避免写入文件。日志中的请求头会隐藏密钥。 |
 
 ---
 
@@ -147,11 +151,14 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 
 ### 已验证上游（按主机）
 
-中继按 **provider 的 `baseUrl` 主机名** 选规则。下表中的行是我们在配置为 provider 时**已验证过**的上游端点。各厂商可能同时提供 Anthropic 协议、OpenAI 兼容接口等，但**客户端协议**与**上游协议**常常不一致；不一致时需要**协议转换**，一致时也可能在**工具能力**上不同（例如服务端联网搜索工具、仅 Chat 接受的字段、或仅 Responses 支持的托管工具）。
+下表每一行都是我们测试过的提供商。CCRelay 根据 `baseUrl` 中的主机名识别提供商。
 
-**未出现在表中的主机**只走**通用协议转换**（无额外平台层）。**表中列出的主机**在通用转换之上，还会按主机名叠加**平台对齐**（工具、消息、响应形态及 URL/请求体等）。最后一列表示该厂商**服务端联网搜索工具**在上游侧的接入位置；与如何访问本地中继无关。
+- **表中列出的主机**：转换格式，并针对该厂商修正工具、消息和请求细节。
+- **其他主机**：只转换格式。
+- **客户端不必与提供商使用同一种格式。** 表中列出的是提供商支持的接口；两边不同时由 CCRelay 转换。
+- **服务端联网搜索工具**一列表示提供商自己的哪个接口能联网搜索。
 
-**示例——Azure OpenAI：** 上游侧 **服务端联网搜索工具** 仅存在于 **Responses API**（因此表中「服务端联网搜索工具」列为「仅 Responses API」）。你仍可以让客户端用 **OpenAI Chat Completions** 对接 CCRelay。将 **Azure OpenAI** 配成 provider 的 `baseUrl` 后，含服务端联网搜索工具的 **Chat 形态**请求会在**转换层**被改写为对上游的 **Responses** 调用，从而继续支持搜索——不必要求客户端直接调用 `/v1/responses`。
+**示例：** Azure OpenAI 只能通过 Responses API 联网搜索。使用 Chat Completions 的客户端同样可以搜索，因为 CCRelay 会替你把这类请求发到 Responses API。
 
 | 提供商（目标主机）                                                    | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | 服务端联网搜索工具 |
 | --------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------ |
@@ -271,7 +278,7 @@ defaultProvider: "glm"
 }
 ```
 
-也可以在 Web 面板 **Client configuration** 标签页中设置。
+也可以在 Web 面板 **客户端配置** 页中设置。
 
 ### 3. 切换提供商
 
@@ -292,6 +299,8 @@ CCRelay 在同一端口（默认 **7575**）上提供 **Anthropic** 和 **OpenAI
 | **Codex CLI / ChatGPT 桌面应用**         | OpenAI    | `http://127.0.0.1:7575/openai`    |
 
 直接使用 `http://127.0.0.1:7575` 时，legacy `/v1/...` 路径仍然有效。
+
+如果开启了 [API 密钥](#api-密钥)，每个客户端还需要一个密钥。点击 **应用** 会自动写入。
 
 ### Claude Code
 
@@ -324,7 +333,13 @@ name = "CCRelay"
 base_url = "http://localhost:7575/openai"
 ```
 
-应用配置时会生成 `~/.codex/ccrelay-model-catalog.json`，供 Codex `/model` 列出可选模型。目录来自**当前激活供应商**的自定义模型列表（或精确的 `modelMap` 条目）；开启智能路由时，列出所有提供商中已路由的模型。每个条目会声明推理档位 low、medium、high、xhigh，默认 high。gpt-5.6 和 gpt-6 还会包含 max。将 `model` 设为其中某个 id。Apply 或切换供应商后请重启 Codex CLI 或 ChatGPT 桌面应用以重新加载目录。可在 `config.toml` 用 `model_reasoning_effort` 或在 `/model` 里覆盖档位。Codex 会用目录中的第一个模型处理后台任务（例如生成对话标题），可在 Codex 模型对话框的 **Codex 列表第一个模型** 中指定。
+**应用**还会写入 `~/.codex/ccrelay-model-catalog.json`，也就是 Codex 在 `/model` 中显示的模型列表。
+
+- **列出哪些模型：** 当前提供商的自定义模型（或精确的 `modelMap` 条目）。开启智能路由时，列出所有提供商中已路由的模型。
+- **默认模型：** 将 `model` 设为列表中的某个 id。
+- **推理档位：** low、medium、high（默认）或 xhigh。gpt-5.6 和 gpt-6 还支持 max。可用 `/model` 或 `config.toml` 中的 `model_reasoning_effort` 修改。
+- **后台任务**（例如生成对话标题）使用列表中的第一个模型，可在 Codex 模型对话框的 **Codex 列表第一个模型** 中指定。
+- 点击应用或切换提供商后，请**重启** Codex CLI 或 ChatGPT 桌面应用，以重新加载列表。
 
 ---
 
@@ -374,19 +389,33 @@ vlModelMap:
 
 ### Claude Desktop / Cowork 模型 ID 限制
 
-Claude Desktop 1.7196.0 版本起，客户端会屏蔽包含第三方关键词（如 `qwen`、`glm`、`kimi`、`deepseek` 等）的模型 ID。若使用第三方上游模型，仅在 Cowork 场景下需将其映射为 `claude-` 前缀的别名。
+Claude Desktop 1.7196.0 及以上版本会拒绝包含 `qwen`、`glm`、`kimi`、`deepseek` 等词的模型名。为此，CCRelay 给每个模型一个 Claude 风格的别名，例如 `glm-5.1` 对应 `claude-363a702b`。
 
-别名必须是 `claude-` 加上一段**不含额外连字符**的字符串（如 `claude-a1b2c3d4`，而非 `claude-my-model`），因为多连字符名称会被解析为 Anthropic 模型版本号。
+**大多数人不需要做任何设置。** 提供商向导会生成别名，**客户端配置 → Claude Desktop → 应用** 会启用别名。
 
-规范 alias id（向导、Cowork 快捷填写、Smart Routing）为 `claude-{8 位 hex}`：对 `providerId:protocol:upstreamModelId` 做 SHA1 后取前 8 位 hex，前缀为 `smartRouting.aliasPrefix`（默认 `claude-`）。同一上游模型在不同 provider 或 protocol 下 alias 不同。
+工作方式：
 
-**自定义模型列表**（`customModelsList`）：每行为 `真实模型id;展示名;别名`（展示名与真实 id 相同时可写 `真实id;;别名`）。真实 id 为上游实际模型名；`别名` 为 Cowork 可用的对外 id。
+1. Claude Desktop 在每个请求中带上 `x-ccrelay-model-alias` 请求头，值任意。
+2. CCRelay 在模型列表中返回别名。不带该请求头的客户端看到的是真实名称。
+3. Claude Desktop 请求某个别名时，`modelMap` 把它换回真实名称。
 
-**Cowork**：在 Claude Desktop 中为请求添加自定义头 `x-ccrelay-model-alias`，值任意即可（例如 `1`）。带上该头时，`GET /models` 与 `GET /models/{id}` 的 wire `id` 为**别名**；不带该头时，同一列表返回**真实**模型 id（供其他客户端使用）。
+#### 创建模型列表
 
-**模型映射**（`modelMap`）：自动生成的映射包含 alias 规则、identity 规则（`真实id` → `真实id`）、Claude 系列通配（`claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*`）以及默认的 `claude-*` / `gpt-*` 通配兜底。identity 规则确保客户端直接发送真实模型 id 时不会被通配规则误路由。
+在提供商编辑器中，**自定义模型快捷填写** 会替你生成列表、别名和模型映射。填写模型 ID 与展示名即可。还可以选择由哪个模型响应 Haiku、Sonnet 和 Opus，默认为第一个。
 
-**示例** -- 两个 GLM 模型；Cowork 通过上述请求头启用别名：
+![自定义模型快捷填写](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-2.webp)
+
+![自定义模型列表](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-1.webp)
+
+#### 手动启用别名
+
+如果不使用 **应用**，请在 Claude Desktop 中打开 **Configure third-party inference**，把 `x-ccrelay-model-alias` 添加到 **Gateway extra headers**。
+
+![Cowork gateway extra headers](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/cowork-ccrelay-model-alias.webp)
+
+#### 编辑配置文件
+
+`customModelsList` 的每一行为 `真实模型 ID;展示名;别名`。展示名与 ID 相同时可留空。别名必须是 `claude-` 加一个不含连字符的词：`claude-a1b2c3d4` 可以，`claude-my-model` 不行。
 
 ```yaml
 glm:
@@ -411,51 +440,38 @@ glm:
     - { pattern: "gpt-*", model: "glm-5.1" }
 ```
 
-配置效果：
+| `modelMap` 规则                                      | 作用                                   |
+| ---------------------------------------------------- | -------------------------------------- |
+| `claude-363a702b` → `glm-5.1`                        | 把别名换回真实名称                     |
+| `glm-5.1` → `glm-5.1`                                | 让真实名称继续可用，不被通配规则截走   |
+| `claude-haiku-*`、`claude-sonnet-*`、`claude-opus-*` | 为每个 Claude 系列指定模型             |
+| `claude-*`、`gpt-*`                                  | 把其他名称都发给第一个模型             |
 
-- **未带** `x-ccrelay-model-alias`：`GET /models` 返回 `glm-5.1`、`glm-4.7`（展示名与 id 不同时附带展示名）。
-- **带上** `x-ccrelay-model-alias`：`GET /models` 的 id 为规范 alias；Cowork 选择后由 CCRelay 经 `modelMap` 映射到真实上游 ID。
-- `claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*` 系列通配默认路由到第一个自定义模型（快捷填写中可为每个系列另选目标）。
-- `claude-*` 与 `gpt-*` 通配规则兜底，将客户端可能发送的其他模型名路由到第一个模型。
-
-内置向导与 Cowork 快捷填写会按上述规范 hash 生成 `真实id;展示名;claude-{hash}` 行及对应 `modelMap`。Cowork 请在 Claude Desktop 中配置该请求头；其他环境可不配置。手动编辑 `customModelsList` 后，可在 Provider 编辑器中使用 **重建 modelMap** 从列表全量重建映射表（Claude 系列通配目标在对应模型仍存在时会保留；其他自定义通配规则如 `gpt-*-mini` 需在重建后再次手动添加）。
-
-#### 自定义模型列表配置界面
-
-![自定义模型列表](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-1.webp)
-
-使用**自定义模型快捷填写**，以结构化表单输入上游模型 ID 与展示名，并可选择将 `claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*` 映射到列表中的某个模型（默认第一个）。自动生成自定义模型列表和模型映射。
-
-![自定义模型快捷填写](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-2.webp)
-
-#### 在 Claude Cowork 中启用别名
-
-在 Claude Desktop 的 **Configure third-party inference** 面板中，将 `x-ccrelay-model-alias` 添加到 **Gateway extra headers**，使模型列表返回别名而非真实 ID。
-
-![Cowork gateway extra headers](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/cowork-ccrelay-model-alias.webp)
+手动编辑列表后，请在提供商编辑器中点击 **重建 modelMap**。只要对应模型还在，Haiku、Sonnet 和 Opus 的选择就会保留。你自己添加的其他通配规则（如 `gpt-*-mini`）需要重新添加。
 
 ### OpenAI 格式转换
 
-CCRelay 接受三种入站协议，当上游提供商使用不同协议时自动转换：
+CCRelay 接受三种请求格式，提供商使用另一种格式时会自动转换。格式由路径决定：
 
 | 入站路径                                           | 客户端协议              |
 | -------------------------------------------------- | ----------------------- |
 | `/v1/messages`、`/anthropic/v1/messages`           | Anthropic Messages      |
 | `/v1/chat/completions`、`/openai/chat/completions` | OpenAI Chat Completions |
-| `/v1/responses`                                    | OpenAI Responses API    |
+| `/v1/responses`、`/openai/responses`                | OpenAI Responses API    |
 | `/v1/models`、`/openai/models`                     | OpenAI 模型列表         |
 | `/anthropic/v1/models`                             | Anthropic 模型列表      |
 
-**转换规则**：
+**何时转换**
 
-- 两侧同族（如 Chat + `openai` 提供商）→ 透传（模型映射和鉴权仍生效）
-- 跨族 → 通过 Chat Completions 枢纽转换请求/响应体
-- `GET /models` → 入站路径与 `providerType` 不一致时转换列表格式；上游错误原样转发
+| 情况                                   | 处理方式                                 |
+| -------------------------------------- | ---------------------------------------- |
+| 客户端与提供商格式相同                 | 直接透传，模型映射和认证仍然生效         |
+| 两者格式不同                           | 请求和回复都会转换，包括工具调用         |
+| 模型列表（`GET /models`）格式不同      | 转换列表格式，提供商返回的错误保持原样   |
 
-**流式限制**：
+**流式输出**
 
-- 跨协议路径强制 `stream: false` 进行转换。若客户端发送 `stream: true`，CCRelay 会合成最小 SSE 封装让客户端 SDK 正常结束；模型输出在最终载荷中一次性返回，非逐 token 流式。
-- 同族流式正常透传。
+回复会实时流式返回，大多数经过转换的回复也是如此。以下两种情况，转换后的回复会在最后一次性返回：请求被发往提供商的 Responses API，或 CCRelay 需要先拿到提供商的完整回复才能转换。
 
 **示例：OpenAI 兼容提供商（Gemini）**
 
@@ -475,13 +491,17 @@ gemini:
 
 内置 Web 面板，通过命令面板 → `CCRelay: Open Dashboard`（VS Code）或托盘菜单 → **打开控制台**（桌面应用）访问。
 
-- **Dashboard** — 服务器状态、当前提供商、Token 用量、性能指标（TTFB、P50/P90 延迟、输出 TPS），支持时间范围筛选
-- **Smart Routing（智能路由）** — 聚合所有提供商模型列表；统一 `/v1/models` 返回 `<providerId>:<modelId>`；按 model 自动路由到对应提供商（切换模型无需切换 provider / 重启客户端）
-- **Providers** — 配置上游连接；点击卡片选中后点应用切换；用 **选择** 导出或删除
-- **Capabilities** — 可选联网搜索后端（**Tavily** 与/或 **Parallel**）：API Key、默认后端，以及启用本地代答的提供商列表
-- **Logs** — 请求/响应日志查看器，支持 Token 列、TTFB、输出 TPS 和模型映射；可多选行并导出压缩包（每个 ID 一个目录，含 JSON、请求/响应头和分析 Markdown）。未启用日志时自动隐藏。
-- **Settings** — 在 UI 中管理 YAML 配置；路由和并发保存后即时生效，服务器和日志需重启
-- **Client configuration** — 从 UI 写入 Claude Code 环境变量和 Codex 配置；同时显示 Claude Desktop 已安装的 claude-code bundle 版本与 Claude Code CLI 版本（后台执行 `claude --version`，可在页面上关闭）
+| 页面 | 可以做什么 |
+| --- | --- |
+| **聊天** | 无需打开其他客户端，直接测试任意提供商。 |
+| **客户端配置** | 连接 Claude Code、Claude Desktop 和 Codex，或用 **还原** 撤销。同时显示已安装的 Claude Code 版本。 |
+| **仪表盘** | 按所选时间范围查看服务器状态、当前提供商、Token 用量和速度。 |
+| **智能路由** | 把所有提供商合并成一个模型列表，换模型时无需切换提供商。见[智能路由](#智能路由)。 |
+| **提供商** | 添加和编辑提供商。点击卡片再点 **应用** 即可切换。**选择** 用于导出或删除。 |
+| **能力** | 用 Tavily 或 Parallel 设置本地联网搜索。见[外部联网搜索](#外部联网搜索)。 |
+| **API 密钥** | 创建密钥、限制可用的提供商，并查看每个密钥的用量。默认关闭。见 [API 密钥](#api-密钥)。 |
+| **日志** | 查看每个请求和回复，并把选中的行导出为 zip。日志关闭时隐藏。 |
+| **设置** | 编辑 `config.yaml` 中的设置。路由和并发保存后立即生效，服务器和日志的修改需要重启。 |
 
 > **注意**：直接在浏览器中打开 `http://127.0.0.1:7575/ccrelay/` 无法访问面板。面板仅允许来自 VS Code 扩展或桌面应用内部的请求（通过内部请求头验证）。请通过扩展命令或桌面托盘菜单打开面板。
 
@@ -507,7 +527,10 @@ gemini:
 
 ## 配置
 
-CCRelay 使用 `~/.ccrelay/config.yaml`（首次启动时自动创建）。启动时内置默认模板与你的文件合并——**你已写的值始终以你为准**，缺省的键用默认值补齐。列表类型（`routing.forward`、`routing.block`、`concurrency.routes`）按身份键合并，你的条目在前，新增的默认条目追加在末尾。整节不写则继承完整默认列表；显式设 `[]` 表示刻意为空。
+所有设置都在 `~/.ccrelay/config.yaml` 中，首次启动时自动创建。
+
+- **始终以你写的值为准。** 没写的项使用默认值。
+- **列表**（`routing.forward`、`routing.block`、`concurrency.routes`）会合并：你的条目在前，默认条目在后。想让列表保持为空，请设为 `[]`。
 
 > YAML 配置同时支持 `camelCase` 和 `snake_case` 键名。
 
@@ -519,6 +542,7 @@ CCRelay 使用 `~/.ccrelay/config.yaml`（首次启动时自动创建）。启�
 | `server.host`      | `127.0.0.1` | 绑定地址                                                      |
 | `server.autoStart` | `true`      | 扩展加载时自动启动服务器                                      |
 | `server.locale`    | `""`        | Web UI 语言（`"en"`、`"zh"`、`"ja"` 或 `"ko"`）。未设置时首次访问弹出选择器。 |
+| `server.apiBearerToken` | 自动生成 | `/ccrelay/api/*` 的管理令牌。首次启动时创建，请勿外泄。 |
 
 ### 提供商
 
@@ -546,13 +570,15 @@ CCRelay 使用 `~/.ccrelay/config.yaml`（首次启动时自动创建）。启�
 
 ### 智能路由
 
-在 **供应商** 页面顶部的智能路由卡片中启用。它会聚合所有已启用 provider 的模型列表，并按 model id 将请求路由到对应 provider。智能路由与单个兜底 provider **互斥**：启用智能路由后，供应商卡片不再显示为使用中；选中供应商卡片并点应用会使用该供应商并关闭智能路由。
+智能路由把所有已启用提供商的模型合并成一个列表，并把每个请求发给拥有该模型的提供商。
 
-**智能路由** Tab 用于设置（别名前缀、裸 model id 兜底、排除列表、自定义路由规则、聚合模型表）。
+- **开启：** 使用 **提供商** 页顶部的卡片。
+- **关闭：** 选中某个提供商卡片并点击 **应用**。智能路由与单个提供商只能启用其一。
+- **调整：** 在 **智能路由** 页设置别名前缀、排除的模型、自定义规则，以及如何处理不带提供商前缀的模型。
 
 | 设置                                  | 默认值          | 描述                                                                                 |
 | ------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
-| `smartRouting.enabled`                | `false`         | 在供应商页面启用。聚合各 provider 模型，按 `<providerId>:<modelId>` 路由             |
+| `smartRouting.enabled`                | `false`         | 在提供商页面启用。聚合各 provider 模型，按 `<providerId>:<modelId>` 路由             |
 | `smartRouting.aliasPrefix`            | `"claude-"`     | canonical alias id 前缀（客户端带 `x-ccrelay-model-alias` 时返回 `claude-{8 hex}`）     |
 | `smartRouting.exclude`                | —               | 从 `/v1/models` 隐藏、且不参与路由的 public id 通配符列表。命中被排除的 id 时请求会被拒绝 |
 | `smartRouting.include`                | —               | 白名单（与 exclude 互斥）                                                            |
@@ -579,11 +605,75 @@ CCRelay 使用 `~/.ccrelay/config.yaml`（首次启动时自动创建）。启�
 | `concurrency.upstreamTimeout` | `600` | 上游在响应前或响应中连续这么多秒没有数据就中止，返回 504（0 = 关闭） |
 | `concurrency.routes`         | `[]`   | 按路由的队列配置（按 `pattern`） |
 
+### API 密钥
+
+API 密钥用来决定谁能使用代理、限制每个密钥可用的提供商，并查看每个密钥的用量。该功能可选，默认关闭。关闭时，CCRelay 不检查客户端发送的密钥。
+
+这里指 CCRelay 自己的密钥（`sk-ccrelay-…`），与你从提供商处获得的 API Key 是两回事。
+
+#### 开启 API 密钥
+
+1. 在 **API 密钥** 页点击 **创建密钥**。填写名称，然后允许全部提供商，或只允许选中的提供商。
+2. 打开 **启用 API 密钥认证**。从这时起，没有有效密钥的请求会收到 401 错误，本机发出的请求也不例外。
+3. 在 **客户端配置** 页的 API 密钥区块中选择该密钥，并写入每个客户端。需要重启的客户端请重启。
+
+第 2 步与第 3 步之间客户端无法使用，请连续完成。
+
+#### 密钥用在哪里
+
+| 路径                                 | 用途         | 需要什么                                                       |
+| ------------------------------------ | ------------ | -------------------------------------------------------------- |
+| `/v1/…`、`/openai/…`、`/anthropic/…` | 模型请求     | 功能开启时需要 API 密钥                                        |
+| `/ccrelay/api/…`                     | 管理 API     | 管理令牌（`server.apiBearerToken`），不接受 API 密钥           |
+| `/ccrelay/`                          | 管理界面     | 从桌面应用或 VS Code 打开，不使用 API 密钥                     |
+
+管理令牌也可用于模型请求，并能访问所有提供商。**聊天** 页使用的就是它，因此聊天不计入任何密钥的用量。
+
+#### 在其他工具中使用密钥
+
+| 请求头                        | 适用场景                                               |
+| ----------------------------- | ------------------------------------------------------ |
+| `Authorization: Bearer <密钥>` | OpenAI 风格的客户端、Codex 和 Claude Code              |
+| `x-api-key: <密钥>`           | Anthropic 风格的客户端                                 |
+| `x-ccrelay-api-key: <密钥>`   | `passthrough` 提供商。同时发送多个请求头时最先检查它   |
+
+```bash
+curl http://127.0.0.1:7575/openai/models \
+  -H "Authorization: Bearer sk-ccrelay-your-key"
+```
+
+**透传提供商**（如 `official`）要用 `Authorization` 传递客户端自己的登录信息，因此 CCRelay 密钥需要单独的请求头。对于 Claude Code，请从 `~/.claude/settings.json` 中删除 `ANTHROPIC_AUTH_TOKEN`，并添加：
+
+```json
+{
+  "env": {
+    "ANTHROPIC_CUSTOM_HEADERS": "x-ccrelay-api-key: sk-ccrelay-your-key"
+  }
+}
+```
+
+#### 错误与用量
+
+| 现象                       | 原因                                       |
+| -------------------------- | ------------------------------------------ |
+| 401                        | 密钥缺失、错误或已禁用                     |
+| 403                        | 该密钥无权使用将要响应的提供商             |
+| 开启智能路由后模型变少     | 列表只显示该密钥可用的提供商的模型         |
+
+**API 密钥** 页按提供商、模型和日期显示每个密钥的请求数、错误数和 Token 数。即使不保存日志正文，用量也会记录。仪表盘上的 **复位统计** 会清除用量。
+
+#### 设置项
+
+| 设置              | 默认值  | 描述                                                                                                                         |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apiKeys.enabled` | `false` | 模型请求必须携带有效密钥                                                                                                     |
+| `apiKeys.keys`    | `[]`    | 你的密钥，以明文保存：`id`、`name`、`key`、`enabled`、`allowAllProviders`、`providers`、`createdAt`。请在页面中创建          |
+
 ### 日志
 
 | 设置                     | 默认值     | 描述                                                                 |
 | ------------------------ | ---------- | -------------------------------------------------------------------- |
-| `logging.storeBodies`    | `true`     | 在 Logs 页保存请求/响应正文。Token 与性能指标另行记录，不受此开关影响 |
+| `logging.storeBodies`    | `true`     | 在日志页保存请求/响应正文。Token 与性能指标另行记录，不受此开关影响 |
 | `logging.maxBodyBytes` | `1048576` | 每个正文的最大保存字节数，超出部分截断并加标记（0 = 无限制） |
 | `logging.retention.maxAgeDays` | `30` | 删除早于该天数的日志（0 = 不按时间删除） |
 | `logging.retention.maxRows` | `10000` | 最多保留的日志条数（0 = 无限制） |
@@ -662,7 +752,7 @@ webSearch:
 
 设置 `enabled: false` 可关闭网络搜索，且不会清空 `providers` 预设列表。
 
-控制台 **Capabilities** 标签页可编辑上述字段，无需手改文件。
+控制台 **能力** 页可编辑上述字段，无需手改文件。
 
 ### 完整配置示例
 
@@ -736,6 +826,10 @@ concurrency:
   requestTimeout: 0
   upstreamTimeout: 600
 
+apiKeys:
+  enabled: false
+  keys: []
+
 logging:
   storeBodies: true
   maxBodyBytes: 1048576
@@ -752,7 +846,12 @@ logging:
 
 ## API 端点
 
-管理端点在 `/ccrelay/` 下：
+可以在脚本中用这些端点控制 CCRelay。每个 `/ccrelay/api/…` 请求都需要管理令牌，即 `~/.ccrelay/config.yaml` 中的 `server.apiBearerToken`。[API 密钥](#api-密钥)在这里无效。
+
+```bash
+curl http://127.0.0.1:7575/ccrelay/api/status \
+  -H "Authorization: Bearer <管理令牌>"
+```
 
 | 端点                            | 方法       | 描述                     |
 | ------------------------------- | ---------- | ------------------------ |
@@ -765,10 +864,15 @@ logging:
 | `/ccrelay/api/queue`            | GET        | 队列统计与事件循环延迟 |
 | `/ccrelay/api/logs`             | GET        | 请求日志                 |
 | `/ccrelay/api/config`           | GET、PATCH | 读写配置节               |
+| `/ccrelay/api/api-keys`         | GET、PATCH、POST | 列出密钥、开关功能或创建密钥 |
+| `/ccrelay/api/api-keys/{id}`    | PATCH、DELETE | 编辑或删除密钥        |
+| `/ccrelay/api/api-keys/{id}/secret` | GET    | 查看和复制用的完整密钥值 |
+| `/ccrelay/api/api-keys/usage`   | GET        | 所有密钥的用量汇总       |
+| `/ccrelay/api/api-keys/{id}/usage` | GET     | 单个密钥的用量明细       |
 | `/ccrelay/ws`                   | WebSocket  | Follower 同步            |
 | `/ccrelay/`                     | GET        | Web UI 管理界面          |
 
-所有其他请求将被代理到当前提供商。
+其他路径都是模型请求，按 `routing.forward` 规则转发，没有匹配规则的路径返回 404。支持的路径见 [OpenAI 格式转换](#openai-格式转换)。
 
 ---
 

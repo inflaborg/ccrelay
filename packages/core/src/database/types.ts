@@ -73,6 +73,8 @@ export interface RequestLog {
   requestHeaders?: string;
   /** Masked JSON string of upstream response headers (sensitive values masked). */
   responseHeaders?: string;
+  /** Authenticated ccrelay API key id; omitted for management-token traffic. */
+  apiKeyId?: string;
 }
 
 /** Per-request phase timings (milliseconds). */
@@ -182,6 +184,36 @@ export interface ProviderDetailStats {
   totalOutputTokens: number;
   totalCacheTokens: number;
   cacheHitRate: number;
+  modelBreakdown: ProviderModelStatRow[];
+  dailyBreakdown: ProviderDailyStatRow[];
+}
+
+/** Per-key usage summary row. */
+export interface ApiKeyUsageRow {
+  apiKeyId: string;
+  count: number;
+  successCount: number;
+  errorCount: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheTokens: number;
+  cacheHitRate: number;
+  lastUsed: number | null;
+}
+
+/** Summary + breakdowns for one API key. */
+export interface ApiKeyDetailStats {
+  apiKeyId: string;
+  count: number;
+  successCount: number;
+  errorCount: number;
+  avgDuration: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheTokens: number;
+  cacheHitRate: number;
+  lastUsed: number | null;
+  providerBreakdown: ProviderStatRow[];
   modelBreakdown: ProviderModelStatRow[];
   dailyBreakdown: ProviderDailyStatRow[];
 }
@@ -350,6 +382,12 @@ export interface DatabaseDriver {
    * Get per-provider detail stats (model + daily breakdowns)
    */
   getProviderStats(providerId: string, query?: StatsQuery): Promise<ProviderDetailStats>;
+
+  /** Usage summary for every API key that has metrics rows. */
+  getApiKeyUsage(query?: StatsQuery): Promise<ApiKeyUsageRow[]>;
+
+  /** Detail stats for one API key (provider, model, and daily breakdowns). */
+  getApiKeyStats(apiKeyId: string, query?: StatsQuery): Promise<ApiKeyDetailStats>;
 
   /**
    * Background maintenance: apply the retention policy (age / row count / on-disk size)

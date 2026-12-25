@@ -21,6 +21,7 @@ import { ResponseWriter } from "../response";
 import type { ResponseLogger } from "../responseLogger";
 import type { InterceptorRegistry, InterceptResult } from "../interceptor";
 import { ScopedLogger } from "../../utils/logger";
+import { isProviderAllowed, writeProxyAuthError, type ProxyAuthSuccess } from "../apiKeyAuth";
 
 const log = new ScopedLogger("RequestHandler");
 
@@ -48,6 +49,7 @@ export class RequestHandler {
   private database: LogDatabase;
   private responseLogger: ResponseLogger;
   private interceptorRegistry: InterceptorRegistry;
+  private config: ConfigManager;
 
   constructor(
     router: Router,
@@ -59,6 +61,7 @@ export class RequestHandler {
     responseLogger: ResponseLogger,
     interceptorRegistry: InterceptorRegistry
   ) {
+    this.config = config;
     this.routerStage = new RouterStage(router);
     this.smartRoutingStage = new SmartRoutingStage(config, router, modelCatalog);
     this.bodyProcessor = new BodyProcessor();
@@ -75,12 +78,19 @@ export class RequestHandler {
     req: http.IncomingMessage,
     res: http.ServerResponse,
     path: string,
-    parsedUrl: url.UrlWithParsedQuery
+    parsedUrl: url.UrlWithParsedQuery,
+    proxyAuth: ProxyAuthSuccess = { ok: true }
   ): void {
     const requestReceiveStart = Date.now();
 
     // Stage 1: Router - check blocking and resolve routing
     const routing = this.routerStage.process(req, path, parsedUrl);
+    if (routing && proxyAuth.apiKeyId) {
+      routing.apiKeyId = proxyAuth.apiKeyId;
+    }
+    if (routing && proxyAuth.allowedProviders !== undefined) {
+      routing.apiKeyAllowedProviders = proxyAuth.allowedProviders;
+    }
 
     // Not found — path not in forward rules
     if (routing === null) {
@@ -159,6 +169,24 @@ export class RequestHandler {
         logRoute(smartRouted.routing, "SMART_ROUTE");
       }
       const finalRouting = smartRouted.routing;
+
+      if (
+        this.config.apiKeysConfig.enabled &&
+        finalRouting.provider.id !== SMART_ROUTING_PROVIDER_ID &&
+        !isProviderAllowed(finalRouting.provider.id, finalRouting.apiKeyAllowedProviders)
+      ) {
+        log.info(
+          `${finalRouting.method} ${finalRouting.path} -> [API_KEY] provider ${finalRouting.provider.id} denied`
+        );
+        writeProxyAuthError(
+          res,
+          403,
+          finalRouting.method,
+          finalRouting.path,
+          `API key is not allowed to use provider "${finalRouting.provider.id}"`
+        );
+        return;
+      }
 
       // Stage 2.6: Service interceptors (e.g. web search) — registry is generic; no capability names here
       if (finalRouting.method === "POST" && rawBody.length > 0) {

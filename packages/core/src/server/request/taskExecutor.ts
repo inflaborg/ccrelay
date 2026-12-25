@@ -94,6 +94,10 @@ export class TaskExecutor {
       ...(bodyResult.upstreamResponseFormat !== undefined
         ? { upstreamResponseFormat: bodyResult.upstreamResponseFormat }
         : {}),
+      ...(routing.apiKeyId ? { apiKeyId: routing.apiKeyId } : {}),
+      ...(routing.apiKeyAllowedProviders !== undefined
+        ? { apiKeyAllowedProviders: routing.apiKeyAllowedProviders }
+        : {}),
     };
   }
 
@@ -148,6 +152,7 @@ export class TaskExecutor {
       serviceHandler: options?.serviceHandler,
       serviceMeta: serializeServiceMeta(options?.serviceMeta),
       model: upstreamModel,
+      apiKeyId: routing.apiKeyId,
     });
   }
 
@@ -178,6 +183,7 @@ export class TaskExecutor {
         provider: task.provider,
         targetUrl: task.targetUrl,
         isRouted: true,
+        apiKeyId: task.apiKeyId,
       } as RoutingContext,
       {
         requestBodyLog: task.requestBodyLog,
@@ -261,6 +267,7 @@ export class TaskExecutor {
         provider: task.provider,
         targetUrl: task.targetUrl,
         isRouted: true,
+        apiKeyId: task.apiKeyId,
       } as RoutingContext,
       {
         requestBodyLog: task.requestBodyLog,

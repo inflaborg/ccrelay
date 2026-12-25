@@ -11,6 +11,7 @@ import { createDriver } from "./factory";
 import { isSqliteCliUnavailableError } from "./drivers/sqlite";
 import {
   emptyProviderDetailStats,
+  emptyApiKeyDetailStats,
   truncateLogBody,
   DEFAULT_LOG_MAX_BODY_BYTES,
 } from "./shared-utils";
@@ -38,6 +39,8 @@ export type {
   ProviderDetailStats,
   ProviderModelStatRow,
   ProviderDailyStatRow,
+  ApiKeyUsageRow,
+  ApiKeyDetailStats,
   DatabaseDriverConfig,
   SqliteDriverConfig,
   PostgresDriverConfig,
@@ -340,6 +343,20 @@ export class LogDatabase {
       ...stats,
       modelBreakdown: labelProviderModelStats(providerId, stats.modelBreakdown, aliases),
     };
+  }
+
+  async getApiKeyUsage(query?: import("./types").StatsQuery) {
+    if (!this.driver) {
+      return [];
+    }
+    return this.driver.getApiKeyUsage(query);
+  }
+
+  async getApiKeyStats(apiKeyId: string, query?: import("./types").StatsQuery) {
+    if (!this.driver) {
+      return emptyApiKeyDetailStats(apiKeyId);
+    }
+    return this.driver.getApiKeyStats(apiKeyId, query);
   }
 
   private async loadAliasRecords(): Promise<ModelAliasRecord[]> {

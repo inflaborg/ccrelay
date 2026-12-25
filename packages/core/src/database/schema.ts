@@ -116,7 +116,8 @@ export const SQLITE_CREATE_TABLE_METRICS = `
     gen_ms INTEGER,
     total_ms INTEGER,
     success INTEGER,
-    status_code INTEGER
+    status_code INTEGER,
+    api_key_id TEXT
   )
 `;
 
@@ -124,6 +125,7 @@ export const SQLITE_INDEXES_METRICS = [
   `CREATE INDEX IF NOT EXISTS idx_metrics_timestamp ON ${METRICS_TABLE}(timestamp)`,
   `CREATE INDEX IF NOT EXISTS idx_metrics_provider_id ON ${METRICS_TABLE}(provider_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_metrics_client_id ON ${METRICS_TABLE}(client_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_metrics_api_key_id ON ${METRICS_TABLE}(api_key_id)`,
 ] as const;
 
 export const V2_TOKEN_COLUMNS = ["input_tokens", "output_tokens", "cache_tokens", "ttfb"] as const;
@@ -249,7 +251,8 @@ export const POSTGRES_CREATE_TABLE_METRICS = `
     gen_ms INTEGER,
     total_ms INTEGER,
     success INTEGER,
-    status_code INTEGER
+    status_code INTEGER,
+    api_key_id TEXT
   )
 `;
 
@@ -257,6 +260,7 @@ export const POSTGRES_INDEXES_METRICS = [
   `CREATE INDEX IF NOT EXISTS idx_metrics_timestamp ON ${METRICS_TABLE}(timestamp)`,
   `CREATE INDEX IF NOT EXISTS idx_metrics_provider_id ON ${METRICS_TABLE}(provider_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_metrics_client_id ON ${METRICS_TABLE}(client_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_metrics_api_key_id ON ${METRICS_TABLE}(api_key_id)`,
 ] as const;
 
 export const SQLITE_CREATE_TABLE_ALIAS_REGISTRY = `
