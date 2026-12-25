@@ -271,14 +271,15 @@ Optional per-tier model names — only needed if you want to override Claude Cod
     "ANTHROPIC_BASE_URL": "http://localhost:7575/anthropic",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": 1,
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-7",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-6",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
 
-You can also set these from the Web dashboard: **Client configuration** tab.
+You can also set these from the Web dashboard: **Client configuration** tab. Suggested model IDs follow the detected Claude Code version, falling back to the 2.1.226 defaults shown above. The same dialog can set each model's `/model` picker description and supported capabilities.
 
 ### 3. Switch providers
 
@@ -539,8 +540,8 @@ All settings are in `~/.ccrelay/config.yaml`, which is created on first launch.
 | Setting            | Default     | Description                                                              |
 | ------------------ | ----------- | ------------------------------------------------------------------------ |
 | `server.port`      | `7575`      | Proxy server port                                                        |
-| `server.host`      | `127.0.0.1` | Bind address                                                             |
-| `server.autoStart` | `true`      | Auto-start server on extension load                                      |
+| `server.host`      | `127.0.0.1` | Bind address. `127.0.0.1` is local only; `0.0.0.0` allows other machines. |
+| `server.autoStart` | `true`      | VS Code only: auto-start the proxy when the extension loads. The desktop app always starts the proxy. |
 | `server.locale`    | `""`        | Web UI language (`"en"`, `"zh"`, `"ja"`, or `"ko"`). First visit shows a picker if unset. |
 | `server.apiBearerToken` | generated | Management token for `/ccrelay/api/*`. Created on first launch. Keep it private. |
 

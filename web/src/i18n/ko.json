@@ -384,10 +384,24 @@
     },
     "modelsModal": {
       "title": "Claude Code 기본 모델 이름",
-      "description": "settings.json의 env.ANTHROPIC_DEFAULT_*_MODEL에 기록됩니다. 비운 뒤 저장하면 해당 키가 제거됩니다. 세 칸을 모두 비우면 CCRelay 매핑만 사용합니다.",
+      "description": "settings.json의 env.ANTHROPIC_DEFAULT_*_MODEL, *_DESCRIPTION, *_SUPPORTED_CAPABILITIES에 기록됩니다. 비운 뒤 저장하면 해당 키가 제거됩니다. 설명은 /model 선택기에 표시됩니다. 기능은 Claude Code의 기본 판별을 덮어씁니다.",
+      "fable": "Fable",
       "opus": "Opus",
       "sonnet": "Sonnet",
       "haiku": "Haiku",
+      "modelId": "모델 ID",
+      "modelDescription": "설명",
+      "descriptionPlaceholder": "/model 선택기에 표시됩니다",
+      "capabilities": "지원 기능",
+      "capabilitiesHint": "모두 선택하지 않으면 Claude Code의 기본 판별을 사용합니다. 하나라도 선택하면 선택하지 않은 기능은 꺼집니다.",
+      "capability": {
+        "effort": "Effort 단계 (effort)",
+        "xhigh_effort": "xhigh 단계 (xhigh_effort)",
+        "max_effort": "max 단계 (max_effort)",
+        "thinking": "확장 사고 (thinking)",
+        "adaptive_thinking": "적응형 사고 (adaptive_thinking)",
+        "interleaved_thinking": "교차 사고 (interleaved_thinking)"
+      },
       "useDefaults": "제안된 기본값 사용",
       "clearFields": "필드 지우기",
       "removeAll": "파일에서 모두 제거"
@@ -821,6 +835,8 @@
       "title": "서버",
       "port": "포트",
       "host": "호스트",
+      "hostLocal": "이 기기에서만 접근 (127.0.0.1)",
+      "hostPublic": "공개 접근 (0.0.0.0)",
       "autoStart": "확장 프로그램 활성화 시 서버 자동 시작",
       "language": "언어",
       "languageAutoSave": "바꾸면 즉시 적용됩니다."

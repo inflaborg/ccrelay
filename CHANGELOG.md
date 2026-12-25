@@ -17,6 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A new API Keys tab, left of Logs, creates and manages keys and shows usage for each one. Client configuration writes the chosen key into Claude Code, Claude Desktop, and Codex. Opening a key’s usage shows the same request, token, and breakdown detail as the Dashboard, in a larger window.
 - After API keys are turned on, Client configuration shows an API key section so you can pick a key and write it into each client. Claude Desktop encrypts the saved key, and the page still reports that write as complete. The API Keys page reminds you only when a client is not configured, has no key, or still holds a plaintext key that is no longer valid.
+- Client configuration can pin Claude Code's Fable, Opus, Sonnet, and Haiku models, and can set each model's `/model` picker description and supported capabilities. Suggested model IDs follow the detected Claude Code version, starting from 2.1.226.
+- Settings can switch the server host between local-only access and public access.
+
+### Changed
+
+**Desktop**
+
+- The desktop app always starts the local proxy on launch. Settings no longer shows the VS Code extension auto-start option.
+
+### Fixed
+
+**Desktop**
+
+- The desktop dashboard now talks to the local proxy on `127.0.0.1` when the server binds `0.0.0.0`, so Client configuration and the other pages can load again.
 
 ## [0.3.5] - 2026-12-08 (pre-release)
 

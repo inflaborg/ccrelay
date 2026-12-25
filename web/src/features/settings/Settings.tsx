@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
+import { isElectronDesktop } from "@/lib/desktopShell";
 import { APP_LOCALES, applyAppLocale, parseAppLocale } from "@/i18n";
 import type {
   LoggingSettings,
@@ -353,9 +354,27 @@ function LanguageSettingsSection({ locale }: { locale?: string }) {
 
 // ─── Server section ─────────────────────────────────────────────────────────
 
+const SERVER_HOST_LOCAL = "127.0.0.1";
+const SERVER_HOST_PUBLIC = "0.0.0.0";
+
+function serverHostOptions(
+  current: string,
+  t: (key: string) => string
+): { value: string; label: string }[] {
+  const options = [
+    { value: SERVER_HOST_LOCAL, label: t("settings.server.hostLocal") },
+    { value: SERVER_HOST_PUBLIC, label: t("settings.server.hostPublic") },
+  ];
+  if (current && current !== SERVER_HOST_LOCAL && current !== SERVER_HOST_PUBLIC) {
+    options.push({ value: current, label: current });
+  }
+  return options;
+}
+
 function ServerSection({ data }: { data: ServerSettings }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const electronDesktop = isElectronDesktop();
   const [form, setForm] = useState({
     port: data.port,
     host: data.host,
@@ -371,7 +390,7 @@ function ServerSection({ data }: { data: ServerSettings }) {
     serverMutation.mutate({
       port: form.port,
       host: form.host,
-      autoStart: form.autoStart,
+      ...(electronDesktop ? {} : { autoStart: form.autoStart }),
     });
   };
 
@@ -387,18 +406,21 @@ function ServerSection({ data }: { data: ServerSettings }) {
           />
         </Field>
         <Field label={t("settings.server.host")}>
-          <TextInput
-            value={form.host ?? "127.0.0.1"}
+          <SelectField
+            value={form.host ?? SERVER_HOST_LOCAL}
+            options={serverHostOptions(form.host ?? SERVER_HOST_LOCAL, t)}
             onChange={v => setForm(f => ({ ...f, host: v }))}
-            placeholder="127.0.0.1"
+            className="h-8 text-xs"
           />
         </Field>
       </div>
-      <Toggle
-        checked={form.autoStart ?? true}
-        onChange={v => setForm(f => ({ ...f, autoStart: v }))}
-        label={t("settings.server.autoStart")}
-      />
+      {!electronDesktop && (
+        <Toggle
+          checked={form.autoStart ?? true}
+          onChange={v => setForm(f => ({ ...f, autoStart: v }))}
+          label={t("settings.server.autoStart")}
+        />
+      )}
       <SaveBar mutation={serverMutation} onSave={saveServerSettings} />
     </Section>
   );

@@ -379,9 +379,18 @@ export interface CodexAvailableModel {
 }
 
 export interface ClaudeDefaultModels {
+  fable?: string;
   opus?: string;
   sonnet?: string;
   haiku?: string;
+  fableDescription?: string;
+  opusDescription?: string;
+  sonnetDescription?: string;
+  haikuDescription?: string;
+  fableCapabilities?: string;
+  opusCapabilities?: string;
+  sonnetCapabilities?: string;
+  haikuCapabilities?: string;
 }
 
 export interface CodexVisionConfig {

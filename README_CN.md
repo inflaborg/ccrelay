@@ -271,14 +271,15 @@ defaultProvider: "glm"
     "ANTHROPIC_BASE_URL": "http://localhost:7575/anthropic",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": 1,
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-7",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-6",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
 
-也可以在 Web 面板 **客户端配置** 页中设置。
+也可以在 Web 面板 **客户端配置** 页中设置。建议的模型 ID 会跟随检测到的 Claude Code 版本，检测不到时使用上面这组 2.1.226 默认值。同一对话框还可以填写各模型在 `/model` 选择器中的描述和支持的能力。
 
 ### 3. 切换提供商
 
@@ -539,8 +540,8 @@ gemini:
 | 设置               | 默认值      | 描述                                                          |
 | ------------------ | ----------- | ------------------------------------------------------------- |
 | `server.port`      | `7575`      | 代理服务器端口                                                |
-| `server.host`      | `127.0.0.1` | 绑定地址                                                      |
-| `server.autoStart` | `true`      | 扩展加载时自动启动服务器                                      |
+| `server.host`      | `127.0.0.1` | 绑定地址。`127.0.0.1` 仅本机可访问；`0.0.0.0` 允许其他机器访问。 |
+| `server.autoStart` | `true`      | 仅 VS Code：扩展加载时自动启动代理。桌面应用始终启动代理。 |
 | `server.locale`    | `""`        | Web UI 语言（`"en"`、`"zh"`、`"ja"` 或 `"ko"`）。未设置时首次访问弹出选择器。 |
 | `server.apiBearerToken` | 自动生成 | `/ccrelay/api/*` 的管理令牌。首次启动时创建，请勿外泄。 |
 

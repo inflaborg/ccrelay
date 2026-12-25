@@ -123,12 +123,10 @@ void app.whenReady().then(async () => {
 
   Api.setServer(server);
 
-  if (configManager.autoStart) {
-    try {
-      await server.start();
-    } catch (err: unknown) {
-      logger.error("[Desktop] Failed to auto-start server", err);
-    }
+  try {
+    await server.start();
+  } catch (err: unknown) {
+    logger.error("[Desktop] Failed to start server", err);
   }
 
   initAutoUpdate({

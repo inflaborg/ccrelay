@@ -21,6 +21,10 @@ import {
   classifyClientApiKeySetup,
   CCRELAY_CLIENT_KEY_PLACEHOLDER,
   CLAUDE_DESKTOP_SEALED_DISPLAY,
+  applyClaudeDefaultModelsToEnv,
+  readClaudeDefaultModelsFromEnv,
+  removeClaudeCodeModelEnvKeys,
+  normalizeClaudeModelCapabilities,
 } from "@/api/clientConfig";
 import { CCRELAY_MODEL_ALIAS_HEADER } from "@/converter/models-fallback";
 
@@ -529,4 +533,81 @@ describe("Client API key setup classification", () => {
       })
     ).toBe("invalid_key");
   });
+});
+
+describe("Claude Code default model env", () => {
+  /* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env keys */
+  it("reads Fable, descriptions, and capabilities from settings env", () => {
+    expect(
+      readClaudeDefaultModelsFromEnv({
+        ANTHROPIC_DEFAULT_FABLE_MODEL: "claude-fable-5-2",
+        ANTHROPIC_DEFAULT_OPUS_MODEL: "claude-opus-4-7",
+        ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION: "Long-running tasks",
+        ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking",
+      })
+    ).toEqual({
+      fable: "claude-fable-5-2",
+      opus: "claude-opus-4-7",
+      fableDescription: "Long-running tasks",
+      opusCapabilities: "effort,thinking",
+    });
+  });
+
+  it("writes model ids, descriptions, and normalized capabilities", () => {
+    expect(
+      applyClaudeDefaultModelsToEnv(
+        { ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic" },
+        {
+          fable: "claude-fable-5-2",
+          fableDescription: "Long-running tasks",
+          fableCapabilities: " thinking, effort, unknown, thinking ",
+        }
+      )
+    ).toEqual({
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+      ANTHROPIC_DEFAULT_FABLE_MODEL: "claude-fable-5-2",
+      ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION: "Long-running tasks",
+      ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking",
+    });
+  });
+
+  it("clears description and capability keys when the saved value is empty", () => {
+    expect(
+      applyClaudeDefaultModelsToEnv(
+        {
+          ANTHROPIC_DEFAULT_FABLE_MODEL: "claude-fable-5-2",
+          ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION: "Long-running tasks",
+          ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking",
+        },
+        {
+          fableDescription: "",
+          fableCapabilities: "  ",
+        }
+      )
+    ).toEqual({
+      ANTHROPIC_DEFAULT_FABLE_MODEL: "claude-fable-5-2",
+    });
+  });
+
+  it("removes Fable, description, and capability keys on restore", () => {
+    const env = {
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+      ANTHROPIC_DEFAULT_FABLE_MODEL: "claude-fable-5-2",
+      ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION: "Custom Opus",
+      ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES: "thinking",
+      KEEP_ME: "yes",
+    };
+    expect(removeClaudeCodeModelEnvKeys(env)).toBe(3);
+    expect(env).toEqual({
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:7575/anthropic",
+      KEEP_ME: "yes",
+    });
+  });
+
+  it("keeps documented capability order and drops unknown values", () => {
+    expect(normalizeClaudeModelCapabilities("interleaved_thinking, effort, nope")).toBe(
+      "effort,interleaved_thinking"
+    );
+  });
+  /* eslint-enable @typescript-eslint/naming-convention */
 });

@@ -384,10 +384,24 @@
     },
     "modelsModal": {
       "title": "Claude Code 默认模型名称",
-      "description": "写入 settings.json 中的 env.ANTHROPIC_DEFAULT_*_MODEL。留空并保存可删除对应键。三个都清空则完全依赖 CCRelay 映射。",
+      "description": "写入 settings.json 中的 env.ANTHROPIC_DEFAULT_*_MODEL、*_DESCRIPTION 和 *_SUPPORTED_CAPABILITIES。留空并保存可删除对应键。描述会出现在 /model 选择器中。能力会覆盖 Claude Code 的内置识别。",
+      "fable": "Fable",
       "opus": "Opus",
       "sonnet": "Sonnet",
       "haiku": "Haiku",
+      "modelId": "模型 ID",
+      "modelDescription": "描述",
+      "descriptionPlaceholder": "显示在 /model 选择器中",
+      "capabilities": "支持的能力",
+      "capabilitiesHint": "全部不勾选则沿用 Claude Code 的内置识别。勾选任意能力后，未勾选的能力会被关闭。",
+      "capability": {
+        "effort": "Effort 档位 (effort)",
+        "xhigh_effort": "xhigh 档位 (xhigh_effort)",
+        "max_effort": "max 档位 (max_effort)",
+        "thinking": "扩展思考 (thinking)",
+        "adaptive_thinking": "自适应思考 (adaptive_thinking)",
+        "interleaved_thinking": "交错思考 (interleaved_thinking)"
+      },
       "useDefaults": "使用建议默认值",
       "clearFields": "清空字段",
       "removeAll": "从文件中移除全部"
@@ -821,6 +835,8 @@
       "title": "服务器",
       "port": "端口",
       "host": "主机",
+      "hostLocal": "仅本机可访问 (127.0.0.1)",
+      "hostPublic": "公开访问 (0.0.0.0)",
       "autoStart": "扩展激活时自动启动服务器",
       "language": "语言",
       "languageAutoSave": "切换后立即生效，无需点击保存。"
