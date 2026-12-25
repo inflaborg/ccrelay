@@ -1,0 +1,130 @@
+{
+  "versions": [
+    {
+      "version": "0.3.5",
+      "date": "2026-12-25",
+      "summary": {
+        "en": "Optional API keys for the proxy, Claude Code model pins in client configuration, and a server host you can keep local, open to the network, or set yourself.",
+        "zh": "可选的 API 密钥限制谁能使用代理，客户端配置可固定 Claude Code 的模型，服务器主机可设为仅本机、公开访问或自定义地址。",
+        "ja": "プロキシの利用を制限できる任意の API キー、クライアント設定での Claude Code モデル固定、ローカルのみ、公開、または任意のアドレスに切り替えられるサーバーホストです。",
+        "ko": "프록시 사용을 제한하는 선택적 API 키, 클라이언트 구성의 Claude Code 모델 고정, 로컬 전용·공개·직접 지정으로 바꿀 수 있는 서버 호스트입니다."
+      },
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            {
+              "en": "Optional API keys control who can use the proxy. Each named key can allow every provider or a selected list. A new API Keys tab creates keys and shows usage, and Client configuration writes the chosen key into Claude Code, Claude Desktop, and Codex.",
+              "zh": "可选的 API 密钥控制谁能使用代理。每个命名密钥可以允许全部提供商或指定列表。新的 API 密钥页可创建密钥并查看用量，客户端配置会把所选密钥写入 Claude Code、Claude Desktop 和 Codex。",
+              "ja": "任意の API キーで、プロキシを使える相手を制限できます。名前付きのキーごとに、すべてのプロバイダーまたは選んだ一覧を許可できます。新しい API キーのタブでキーを作成して使用状況を確認し、クライアント設定が選んだキーを Claude Code、Claude Desktop、Codex に書き込みます。",
+              "ko": "선택적 API 키로 프록시를 쓸 수 있는 대상을 제한합니다. 이름 있는 키마다 모든 제공자 또는 선택한 목록을 허용할 수 있습니다. 새 API 키 탭에서 키를 만들고 사용량을 보며, 클라이언트 구성이 선택한 키를 Claude Code, Claude Desktop, Codex에 기록합니다."
+            },
+            {
+              "en": "Client configuration can pin Claude Code's Fable, Opus, Sonnet, and Haiku models, and can set each model's /model picker description and supported capabilities. Suggested model IDs follow the detected Claude Code version, starting from 2.1.226.",
+              "zh": "客户端配置可以固定 Claude Code 的 Fable、Opus、Sonnet 和 Haiku 模型，并设置每个模型在 /model 选择器中的说明和支持的能力。建议的模型 ID 跟随检测到的 Claude Code 版本，从 2.1.226 起。",
+              "ja": "クライアント設定で Claude Code の Fable、Opus、Sonnet、Haiku のモデルを固定し、各モデルの /model ピッカーの説明と対応する機能を設定できます。候補のモデル ID は検出した Claude Code のバージョンに従い、2.1.226 から始まります。",
+              "ko": "클라이언트 구성에서 Claude Code의 Fable, Opus, Sonnet, Haiku 모델을 고정하고, 각 모델의 /model 선택기 설명과 지원 기능을 설정할 수 있습니다. 제안 모델 ID는 감지된 Claude Code 버전을 따르며 2.1.226부터 시작합니다."
+            },
+            {
+              "en": "Settings can switch the server host between local-only access, public access, and a custom bind address.",
+              "zh": "设置可以把服务器主机在仅本机访问、公开访问和自定义绑定地址之间切换。",
+              "ja": "設定で、サーバーホストをローカルのみ、公開アクセス、任意のバインドアドレスに切り替えられます。",
+              "ko": "설정에서 서버 호스트를 로컬 전용, 공개 접근, 직접 지정한 바인드 주소로 바꿀 수 있습니다."
+            }
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            {
+              "en": "The desktop app always starts the local proxy on launch. Settings no longer shows the VS Code extension auto-start option.",
+              "zh": "桌面应用启动时始终拉起本地代理。设置里不再显示 VS Code 扩展的自动启动选项。",
+              "ja": "デスクトップアプリは起動時に常にローカルプロキシを開始します。設定には VS Code 拡張の自動起動オプションは表示されません。",
+              "ko": "데스크톱 앱은 시작할 때 항상 로컬 프록시를 켭니다. 설정에는 VS Code 확장의 자동 시작 옵션이 더 이상 표시되지 않습니다."
+            }
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "The desktop dashboard now talks to the local proxy on 127.0.0.1 when the server binds 0.0.0.0, so Client configuration and the other pages can load again.",
+              "zh": "服务器绑定 0.0.0.0 时，桌面控制台改为连接本地代理的 127.0.0.1，客户端配置和其他页面可以重新加载。",
+              "ja": "サーバーが 0.0.0.0 にバインドしているとき、デスクトップのダッシュボードはローカルプロキシの 127.0.0.1 に接続するので、クライアント設定などのページが再び読み込めます。",
+              "ko": "서버가 0.0.0.0에 바인드되어 있을 때 데스크톱 대시보드는 로컬 프록시의 127.0.0.1에 연결하므로, 클라이언트 구성과 다른 페이지가 다시 열립니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.3.4",
+      "date": "2026-12-08",
+      "summary": {
+        "en": "Stalled upstreams time out, an aborted stream frees its queue worker, and the log database stays bounded. OpenAI-compatible streams reach Claude clients as real streams.",
+        "zh": "上游卡住时会超时，中断的流会释放队列工作线程，日志库保持有上限。OpenAI 兼容的流会以真正的流到达 Claude 客户端。",
+        "ja": "止まった上流はタイムアウトし、中断したストリームはキューのワーカーを解放し、ログのデータベースは上限内に収まります。OpenAI 互換のストリームは、実際のストリームとして Claude クライアントに届きます。",
+        "ko": "멈춘 업스트림은 시간 초과되고, 중단된 스트림은 대기열 작업자를 놓아주며, 로그 데이터베이스는 한도 안에 유지됩니다. OpenAI 호환 스트림은 실제 스트림으로 Claude 클라이언트에 도착합니다."
+      },
+      "sections": [
+        {
+          "type": "added",
+          "items": [
+            {
+              "en": "An upstream that sends nothing for 600 seconds by default is aborted. The timeout can be changed in Settings. Stored logs are limited by age, count, and file size, and each stored body is capped.",
+              "zh": "上游默认 600 秒没有任何数据就会中止请求，超时时间可在设置中修改。已存日志按时间、条数和文件大小限制，每条正文也有上限。",
+              "ja": "上流が既定で 600 秒何も送らないと、リクエストを中止します。タイムアウトは設定で変更できます。保存するログは期間、件数、ファイルサイズで制限し、各本文にも上限があります。",
+              "ko": "업스트림이 기본 600초 동안 아무것도 보내지 않으면 요청을 중단합니다. 시간 제한은 설정에서 바꿀 수 있습니다. 저장된 로그는 기간, 개수, 파일 크기로 제한되고, 각 본문에도 상한이 있습니다."
+            },
+            {
+              "en": "Providers can require one system message at the start of Chat Completions, for gateways that reject any other shape. Older request logs still name the upstream model after a provider's model list changes.",
+              "zh": "提供商可以要求 Chat Completions 开头只有一条系统消息，供拒绝其他写法的网关使用。提供商的模型列表变化后，较早的请求日志仍显示当时的上游模型。",
+              "ja": "プロバイダーは、それ以外の形を拒否するゲートウェイ向けに、Chat Completions の先頭にシステムメッセージを 1 つだけ置くことを要求できます。プロバイダーのモデル一覧が変わったあとも、以前のリクエストログはそのときの上流モデル名を残します。",
+              "ko": "다른 형태를 거부하는 게이트웨이를 위해, 제공자가 Chat Completions 시작에 시스템 메시지 하나만 두도록 요구할 수 있습니다. 제공자의 모델 목록이 바뀐 뒤에도 이전 요청 로그는 그때의 업스트림 모델 이름을 유지합니다."
+            },
+            {
+              "en": "The status and queue APIs report event-loop lag. The dashboard queue card shows a warning when the gateway is blocked, and task tooltips show the provider and path.",
+              "zh": "状态和队列接口会报告事件循环延迟。网关被堵住时，仪表盘队列卡片显示警告，任务提示显示提供商和路径。",
+              "ja": "状態とキューの API はイベントループの遅延を報告します。ゲートウェイが詰まるとダッシュボードのキューカードに警告が出て、タスクのツールチップにプロバイダーとパスが表示されます。",
+              "ko": "상태와 대기열 API는 이벤트 루프 지연을 보고합니다. 게이트웨이가 막히면 대시보드 대기열 카드에 경고가 표시되고, 작업 툴팁에 제공자와 경로가 나옵니다."
+            }
+          ]
+        },
+        {
+          "type": "changed",
+          "items": [
+            {
+              "en": "Add-provider presets for Xiaomi MiMo, GLM, DeepSeek, MiniMax, and Gemini offer their current model lists. The macOS installer window shows the CCRelay name and a drag-to-Applications hint.",
+              "zh": "添加提供商时，小米 MiMo、GLM、DeepSeek、MiniMax 和 Gemini 的预设提供当前模型列表。macOS 安装窗口显示 CCRelay 名称，并提示拖到应用程序。",
+              "ja": "プロバイダー追加のプリセットで、Xiaomi MiMo、GLM、DeepSeek、MiniMax、Gemini は現在のモデル一覧を出します。macOS のインストーラー画面は CCRelay の名前と、アプリケーションへのドラッグの案内を表示します。",
+              "ko": "제공자 추가 사전 설정에서 Xiaomi MiMo, GLM, DeepSeek, MiniMax, Gemini는 현재 모델 목록을 제공합니다. macOS 설치 창은 CCRelay 이름과 응용 프로그램으로 끌어다 놓으라는 안내를 보여 줍니다."
+            },
+            {
+              "en": "The request timeout now only limits time spent waiting in the queue. A leader whose health check is briefly slow keeps serving, and gives up the port only after three failed checks in a row. The dashboard footer names the program that started the server.",
+              "zh": "请求超时现在只限制在队列中等待的时间。健康检查短暂变慢时，主进程会继续服务，连续三次失败才让出端口。仪表盘页脚会写明是哪个程序启动了服务器。",
+              "ja": "リクエストのタイムアウトは、キューで待つ時間だけを制限します。ヘルスチェックが一時的に遅くてもリーダーは提供を続け、3 回続けて失敗したときだけポートを手放します。ダッシュボードのフッターは、サーバーを起動したプログラム名を表示します。",
+              "ko": "요청 시간 제한은 이제 대기열에서 기다리는 시간만 제한합니다. 상태 확인이 잠시 느려도 리더는 계속 서비스하고, 연속 세 번 실패한 뒤에만 포트를 넘깁니다. 대시보드 바닥글은 서버를 시작한 프로그램 이름을 표시합니다."
+            }
+          ]
+        },
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Claude clients on OpenAI-compatible providers no longer get an error event wrapped around a successful streamed reply. Multi-byte characters split across stream chunks are no longer corrupted.",
+              "zh": "使用 OpenAI 兼容提供商时，Claude 客户端不再在成功的流式回复外包一层错误事件。跨数据块切开的多字节字符不再损坏。",
+              "ja": "OpenAI 互換プロバイダーでは、成功したストリーム応答の外側にエラーイベントが付かなくなりました。チャンクの境目で分かれたマルチバイト文字も壊れません。",
+              "ko": "OpenAI 호환 제공자에서 Claude 클라이언트는 성공한 스트림 응답 바깥에 오류 이벤트가 더 이상 붙지 않습니다. 청크 경계에서 잘린 멀티바이트 문자도 깨지지 않습니다."
+            },
+            {
+              "en": "OpenAI Responses cache usage is reported separately as cached input and cache writes. An aborted upstream stream no longer keeps its queue worker, so the next request can run.",
+              "zh": "OpenAI Responses 的缓存用量会分开报告缓存输入和缓存写入。上游流中断后不再占用队列工作线程，下一个请求可以继续执行。",
+              "ja": "OpenAI Responses のキャッシュ使用量は、キャッシュされた入力とキャッシュ書き込みに分けて報告します。中断した上流ストリームがキューのワーカーを占有しなくなり、次のリクエストが実行できます。",
+              "ko": "OpenAI Responses의 캐시 사용량은 캐시된 입력과 캐시 쓰기로 나누어 보고합니다. 중단된 업스트림 스트림이 대기열 작업자를 붙잡지 않으므로 다음 요청이 실행됩니다."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
