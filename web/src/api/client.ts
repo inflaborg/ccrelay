@@ -20,6 +20,7 @@ import type {
   ExportProvidersResponse,
   ImportProvidersResponse,
   ClientConfigGetResponse,
+  ClaudeDefaultModels,
   SettingsConfig,
   PatchConfigResponse,
   StatsRange,
@@ -287,7 +288,7 @@ export const api = {
     patchClaudeModelsOnly?: boolean;
     patchCodexModelOnly?: boolean;
     patchApiKeyOnly?: boolean;
-    claudeDefaultModels?: { opus?: string; sonnet?: string; haiku?: string };
+    claudeDefaultModels?: ClaudeDefaultModels;
     codexVision?: { all: boolean; modelIds: string[] };
     codexExclude?: {
       protocols: Array<"anthropic" | "openai" | "openai_chat">;

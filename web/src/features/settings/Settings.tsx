@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
+import { isElectronDesktop } from "@/lib/desktopShell";
 import { APP_LOCALES, applyAppLocale, parseAppLocale } from "@/i18n";
 import type {
   LoggingSettings,
@@ -353,14 +354,37 @@ function LanguageSettingsSection({ locale }: { locale?: string }) {
 
 // ─── Server section ─────────────────────────────────────────────────────────
 
+const SERVER_HOST_LOCAL = "127.0.0.1";
+const SERVER_HOST_PUBLIC = "0.0.0.0";
+const SERVER_HOST_CUSTOM = "__custom__";
+
+function isPresetServerHost(host: string): boolean {
+  return host === SERVER_HOST_LOCAL || host === SERVER_HOST_PUBLIC;
+}
+
+function serverHostOptions(t: (key: string) => string): { value: string; label: string }[] {
+  return [
+    { value: SERVER_HOST_LOCAL, label: t("settings.server.hostLocal") },
+    { value: SERVER_HOST_PUBLIC, label: t("settings.server.hostPublic") },
+    { value: SERVER_HOST_CUSTOM, label: t("settings.server.hostCustom") },
+  ];
+}
+
 function ServerSection({ data }: { data: ServerSettings }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const electronDesktop = isElectronDesktop();
   const [form, setForm] = useState({
     port: data.port,
     host: data.host,
     autoStart: data.autoStart,
   });
+  const [customHost, setCustomHost] = useState(
+    () => !isPresetServerHost(data.host ?? SERVER_HOST_LOCAL)
+  );
+  const hostValue = form.host ?? SERVER_HOST_LOCAL;
+  const hostSelectValue =
+    customHost || !isPresetServerHost(hostValue) ? SERVER_HOST_CUSTOM : hostValue;
 
   const serverMutation = useMutation({
     mutationFn: (d: Record<string, unknown>) => api.patchConfig({ section: "server", data: d }),
@@ -371,7 +395,7 @@ function ServerSection({ data }: { data: ServerSettings }) {
     serverMutation.mutate({
       port: form.port,
       host: form.host,
-      autoStart: form.autoStart,
+      ...(electronDesktop ? {} : { autoStart: form.autoStart }),
     });
   };
 
@@ -387,18 +411,37 @@ function ServerSection({ data }: { data: ServerSettings }) {
           />
         </Field>
         <Field label={t("settings.server.host")}>
-          <TextInput
-            value={form.host ?? "127.0.0.1"}
-            onChange={v => setForm(f => ({ ...f, host: v }))}
-            placeholder="127.0.0.1"
-          />
+          <div className="space-y-1.5">
+            <SelectField
+              value={hostSelectValue}
+              options={serverHostOptions(t)}
+              onChange={v => {
+                if (v === SERVER_HOST_CUSTOM) {
+                  setCustomHost(true);
+                  return;
+                }
+                setCustomHost(false);
+                setForm(f => ({ ...f, host: v }));
+              }}
+              className="h-8 text-xs"
+            />
+            {hostSelectValue === SERVER_HOST_CUSTOM && (
+              <TextInput
+                value={hostValue}
+                onChange={v => setForm(f => ({ ...f, host: v }))}
+                placeholder="127.0.0.1"
+              />
+            )}
+          </div>
         </Field>
       </div>
-      <Toggle
-        checked={form.autoStart ?? true}
-        onChange={v => setForm(f => ({ ...f, autoStart: v }))}
-        label={t("settings.server.autoStart")}
-      />
+      {!electronDesktop && (
+        <Toggle
+          checked={form.autoStart ?? true}
+          onChange={v => setForm(f => ({ ...f, autoStart: v }))}
+          label={t("settings.server.autoStart")}
+        />
+      )}
       <SaveBar mutation={serverMutation} onSave={saveServerSettings} />
     </Section>
   );

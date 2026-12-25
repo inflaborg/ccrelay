@@ -29,12 +29,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/api/client";
-import { CLAUDE_CODE_DEFAULT_MODELS, CODEX_DEFAULT_MODEL } from "@/constants/claudeCodeDefaults";
+import {
+  CLAUDE_CODE_MODEL_CAPABILITIES,
+  CODEX_DEFAULT_MODEL,
+  claudeCodeDefaultModelsForVersion,
+  type ClaudeCodeDefaultModels,
+  type ClaudeCodeModelCapability,
+} from "@/constants/claudeCodeDefaults";
 import type {
   ClientConfigItem,
   ClientConfigItemStatus,
   ClaudeCliVersionInfo,
+  ClaudeDefaultModels,
   ClaudeDesktopBundleVersions,
 } from "@/types/api";
 import ConfigFieldList from "@/features/client-config/ConfigFieldList";
@@ -331,6 +339,95 @@ function isCodexProtocol(value: string): value is (typeof CODEX_PROTOCOL_OPTIONS
   return (CODEX_PROTOCOL_OPTIONS as readonly string[]).includes(value);
 }
 
+const CLAUDE_MODEL_FAMILIES = [
+  {
+    id: "fable",
+    modelKey: "fable",
+    descriptionKey: "fableDescription",
+    capabilitiesKey: "fableCapabilities",
+  },
+  {
+    id: "opus",
+    modelKey: "opus",
+    descriptionKey: "opusDescription",
+    capabilitiesKey: "opusCapabilities",
+  },
+  {
+    id: "sonnet",
+    modelKey: "sonnet",
+    descriptionKey: "sonnetDescription",
+    capabilitiesKey: "sonnetCapabilities",
+  },
+  {
+    id: "haiku",
+    modelKey: "haiku",
+    descriptionKey: "haikuDescription",
+    capabilitiesKey: "haikuCapabilities",
+  },
+] as const;
+
+type ClaudeModelForm = Required<ClaudeDefaultModels>;
+
+function emptyClaudeModelForm(): ClaudeModelForm {
+  return {
+    fable: "",
+    opus: "",
+    sonnet: "",
+    haiku: "",
+    fableDescription: "",
+    opusDescription: "",
+    sonnetDescription: "",
+    haikuDescription: "",
+    fableCapabilities: "",
+    opusCapabilities: "",
+    sonnetCapabilities: "",
+    haikuCapabilities: "",
+  };
+}
+
+function claudeModelFormFromData(
+  models: ClaudeDefaultModels | undefined,
+  defaults: ClaudeCodeDefaultModels
+): ClaudeModelForm {
+  return {
+    ...emptyClaudeModelForm(),
+    fable: models?.fable ?? defaults.fable,
+    opus: models?.opus ?? defaults.opus,
+    sonnet: models?.sonnet ?? defaults.sonnet,
+    haiku: models?.haiku ?? defaults.haiku,
+    fableDescription: models?.fableDescription ?? "",
+    opusDescription: models?.opusDescription ?? "",
+    sonnetDescription: models?.sonnetDescription ?? "",
+    haikuDescription: models?.haikuDescription ?? "",
+    fableCapabilities: models?.fableCapabilities ?? "",
+    opusCapabilities: models?.opusCapabilities ?? "",
+    sonnetCapabilities: models?.sonnetCapabilities ?? "",
+    haikuCapabilities: models?.haikuCapabilities ?? "",
+  };
+}
+
+function parseCapabilities(value: string): ClaudeCodeModelCapability[] {
+  const selected = new Set(
+    value
+      .split(",")
+      .map(part => part.trim())
+      .filter(Boolean)
+  );
+  return CLAUDE_CODE_MODEL_CAPABILITIES.filter(cap => selected.has(cap));
+}
+
+function claudeModelsConfigured(models?: ClaudeDefaultModels): boolean {
+  if (!models) {
+    return false;
+  }
+  return CLAUDE_MODEL_FAMILIES.some(
+    family =>
+      Boolean(models[family.modelKey]) ||
+      Boolean(models[family.descriptionKey]) ||
+      Boolean(models[family.capabilitiesKey])
+  );
+}
+
 export default function ClientConfigStatus() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -342,9 +439,9 @@ export default function ClientConfigStatus() {
     null
   );
   const [modelModalOpen, setModelModalOpen] = useState(false);
-  const [opus, setOpus] = useState("");
-  const [sonnet, setSonnet] = useState("");
-  const [haiku, setHaiku] = useState("");
+  const [claudeModelTab, setClaudeModelTab] =
+    useState<(typeof CLAUDE_MODEL_FAMILIES)[number]["id"]>("fable");
+  const [claudeModelForm, setClaudeModelForm] = useState<ClaudeModelForm>(emptyClaudeModelForm);
   const [codexModelModalOpen, setCodexModelModalOpen] = useState(false);
   const [codexModalMode, setCodexModalMode] = useState<"apply" | "configure">("apply");
   const [codexModel, setCodexModel] = useState("");
@@ -399,6 +496,9 @@ export default function ClientConfigStatus() {
   });
 
   const detectionEnabled = settingsConfig?.clientVersionDetection?.enabled !== false;
+  const suggestedClaudeModels = claudeCodeDefaultModelsForVersion(
+    data?.claudeCli?.status === "ok" ? data.claudeCli.version : undefined
+  );
 
   const detectionToggleMutation = useMutation({
     mutationFn: (enabled: boolean) =>
@@ -433,7 +533,7 @@ export default function ClientConfigStatus() {
   });
 
   const modelsMutation = useMutation({
-    mutationFn: (m: { opus: string; sonnet: string; haiku: string }) =>
+    mutationFn: (m: ClaudeDefaultModels) =>
       api.applyClientConfig({
         target: "claudeCode",
         patchClaudeModelsOnly: true,
@@ -931,22 +1031,41 @@ export default function ClientConfigStatus() {
                     buttonLabel={t("clientConfig.claudeCode.configureModels")}
                     buttonDisabled={applyMutation.isPending || modelsMutation.isPending}
                     onConfigure={() => {
-                      const m = data.claudeDefaultModels;
-                      setOpus(m?.opus ?? CLAUDE_CODE_DEFAULT_MODELS.opus);
-                      setSonnet(m?.sonnet ?? CLAUDE_CODE_DEFAULT_MODELS.sonnet);
-                      setHaiku(m?.haiku ?? CLAUDE_CODE_DEFAULT_MODELS.haiku);
+                      setClaudeModelForm(
+                        claudeModelFormFromData(data.claudeDefaultModels, suggestedClaudeModels)
+                      );
+                      setClaudeModelTab("fable");
                       setModelModalOpen(true);
                     }}
                   >
-                    {data.claudeDefaultModels &&
-                    (data.claudeDefaultModels.opus ||
-                      data.claudeDefaultModels.sonnet ||
-                      data.claudeDefaultModels.haiku) ? (
-                      <p className={`${monoValue} break-all`}>
-                        Opus: {data.claudeDefaultModels.opus || "—"} · Sonnet:{" "}
-                        {data.claudeDefaultModels.sonnet || "—"} · Haiku:{" "}
-                        {data.claudeDefaultModels.haiku || "—"}
-                      </p>
+                    {claudeModelsConfigured(data.claudeDefaultModels) ? (
+                      <div className="space-y-1">
+                        {CLAUDE_MODEL_FAMILIES.map(family => {
+                          const model = data.claudeDefaultModels?.[family.modelKey];
+                          const description = data.claudeDefaultModels?.[family.descriptionKey];
+                          const capabilities = data.claudeDefaultModels?.[family.capabilitiesKey];
+                          if (!model && !description && !capabilities) {
+                            return null;
+                          }
+                          return (
+                            <p key={family.id} className={`${monoValue} break-all`}>
+                              {t(`clientConfig.modelsModal.${family.id}`)}: {model || "—"}
+                              {description ? (
+                                <span className="font-sans text-muted-foreground">
+                                  {" "}
+                                  · {description}
+                                </span>
+                              ) : null}
+                              {capabilities ? (
+                                <span className="font-sans text-muted-foreground">
+                                  {" "}
+                                  · {capabilities}
+                                </span>
+                              ) : null}
+                            </p>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <p className={metaText}>
                         <span className="italic">
@@ -954,8 +1073,8 @@ export default function ClientConfigStatus() {
                         </span>{" "}
                         {t("clientConfig.claudeCode.optionalModels.suggested")}{" "}
                         <span className="font-mono text-foreground/80">
-                          {CLAUDE_CODE_DEFAULT_MODELS.opus} · {CLAUDE_CODE_DEFAULT_MODELS.sonnet} ·{" "}
-                          {CLAUDE_CODE_DEFAULT_MODELS.haiku}
+                          {suggestedClaudeModels.fable} · {suggestedClaudeModels.opus} ·{" "}
+                          {suggestedClaudeModels.sonnet} · {suggestedClaudeModels.haiku}
                         </span>
                       </p>
                     )}
@@ -1454,7 +1573,7 @@ export default function ClientConfigStatus() {
 
       {modelModalOpen && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-          <Card className="w-full max-w-[420px] flex flex-col">
+          <Card className="flex w-full max-w-xl flex-col">
             <CardHeader className="border-b p-3 flex-shrink-0">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm">{t("clientConfig.modelsModal.title")}</CardTitle>
@@ -1470,39 +1589,100 @@ export default function ClientConfigStatus() {
               </div>
               <p className={`${metaText} pt-1`}>{t("clientConfig.modelsModal.description")}</p>
             </CardHeader>
-            <CardContent className="p-4 space-y-2">
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">{t("clientConfig.modelsModal.opus")}</Label>
-                <Input
-                  type="text"
-                  className="h-8 font-mono text-xs"
-                  value={opus}
-                  onChange={e => setOpus(e.target.value)}
-                  placeholder={CLAUDE_CODE_DEFAULT_MODELS.opus}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">
-                  {t("clientConfig.modelsModal.sonnet")}
-                </Label>
-                <Input
-                  type="text"
-                  className="h-8 font-mono text-xs"
-                  value={sonnet}
-                  onChange={e => setSonnet(e.target.value)}
-                  placeholder={CLAUDE_CODE_DEFAULT_MODELS.sonnet}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">{t("clientConfig.modelsModal.haiku")}</Label>
-                <Input
-                  type="text"
-                  className="h-8 font-mono text-xs"
-                  value={haiku}
-                  onChange={e => setHaiku(e.target.value)}
-                  placeholder={CLAUDE_CODE_DEFAULT_MODELS.haiku}
-                />
-              </div>
+            <CardContent className="space-y-3 p-4">
+              <Tabs
+                value={claudeModelTab}
+                onValueChange={value => {
+                  if (CLAUDE_MODEL_FAMILIES.some(family => family.id === value)) {
+                    setClaudeModelTab(value as (typeof CLAUDE_MODEL_FAMILIES)[number]["id"]);
+                  }
+                }}
+              >
+                <TabsList className="w-full">
+                  {CLAUDE_MODEL_FAMILIES.map(family => (
+                    <TabsTrigger key={family.id} value={family.id}>
+                      {t(`clientConfig.modelsModal.${family.id}`)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {CLAUDE_MODEL_FAMILIES.map(family => {
+                  const selectedCaps = parseCapabilities(claudeModelForm[family.capabilitiesKey]);
+                  return (
+                    <TabsContent key={family.id} value={family.id} className="space-y-2 pt-1">
+                      <div className="space-y-1">
+                        <Label className="text-xs font-medium">
+                          {t("clientConfig.modelsModal.modelId")}
+                        </Label>
+                        <Input
+                          type="text"
+                          className="h-8 font-mono text-xs"
+                          value={claudeModelForm[family.modelKey]}
+                          onChange={e =>
+                            setClaudeModelForm(prev => ({
+                              ...prev,
+                              [family.modelKey]: e.target.value,
+                            }))
+                          }
+                          placeholder={suggestedClaudeModels[family.modelKey]}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs font-medium">
+                          {t("clientConfig.modelsModal.modelDescription")}
+                        </Label>
+                        <Input
+                          type="text"
+                          className="h-8 text-xs"
+                          value={claudeModelForm[family.descriptionKey]}
+                          onChange={e =>
+                            setClaudeModelForm(prev => ({
+                              ...prev,
+                              [family.descriptionKey]: e.target.value,
+                            }))
+                          }
+                          placeholder={t("clientConfig.modelsModal.descriptionPlaceholder")}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-medium">
+                          {t("clientConfig.modelsModal.capabilities")}
+                        </Label>
+                        <p className={metaText}>{t("clientConfig.modelsModal.capabilitiesHint")}</p>
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {CLAUDE_CODE_MODEL_CAPABILITIES.map(cap => {
+                            const checked = selectedCaps.includes(cap);
+                            const checkboxId = `claude-model-${family.id}-${cap}`;
+                            return (
+                              <div key={cap} className="flex items-center gap-2">
+                                <Checkbox
+                                  id={checkboxId}
+                                  checked={checked}
+                                  onCheckedChange={next => {
+                                    const nextCaps =
+                                      next === true
+                                        ? [...selectedCaps, cap]
+                                        : selectedCaps.filter(item => item !== cap);
+                                    setClaudeModelForm(prev => ({
+                                      ...prev,
+                                      [family.capabilitiesKey]:
+                                        CLAUDE_CODE_MODEL_CAPABILITIES.filter(item =>
+                                          nextCaps.includes(item)
+                                        ).join(","),
+                                    }));
+                                  }}
+                                />
+                                <Label htmlFor={checkboxId} className="text-xs font-normal">
+                                  {t(`clientConfig.modelsModal.capability.${cap}`)}
+                                </Label>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
               {modelsMutation.isError && (
                 <p className="text-xs text-destructive">
                   {(modelsMutation.error as Error).message}
@@ -1517,9 +1697,13 @@ export default function ClientConfigStatus() {
                 className={actionButton}
                 disabled={modelsMutation.isPending}
                 onClick={() => {
-                  setOpus(CLAUDE_CODE_DEFAULT_MODELS.opus);
-                  setSonnet(CLAUDE_CODE_DEFAULT_MODELS.sonnet);
-                  setHaiku(CLAUDE_CODE_DEFAULT_MODELS.haiku);
+                  setClaudeModelForm(prev => ({
+                    ...prev,
+                    fable: suggestedClaudeModels.fable,
+                    opus: suggestedClaudeModels.opus,
+                    sonnet: suggestedClaudeModels.sonnet,
+                    haiku: suggestedClaudeModels.haiku,
+                  }));
                 }}
               >
                 {t("clientConfig.modelsModal.useDefaults")}
@@ -1529,11 +1713,7 @@ export default function ClientConfigStatus() {
                 size="sm"
                 variant="outline"
                 className={actionButton}
-                onClick={() => {
-                  setOpus("");
-                  setSonnet("");
-                  setHaiku("");
-                }}
+                onClick={() => setClaudeModelForm(emptyClaudeModelForm())}
                 disabled={modelsMutation.isPending}
               >
                 {t("clientConfig.modelsModal.clearFields")}
@@ -1544,7 +1724,7 @@ export default function ClientConfigStatus() {
                 variant="secondary"
                 className={actionButton}
                 disabled={modelsMutation.isPending}
-                onClick={() => modelsMutation.mutate({ opus: "", sonnet: "", haiku: "" })}
+                onClick={() => modelsMutation.mutate(emptyClaudeModelForm())}
               >
                 {t("clientConfig.modelsModal.removeAll")}
               </Button>
@@ -1553,7 +1733,7 @@ export default function ClientConfigStatus() {
                 size="sm"
                 className={actionButton}
                 disabled={modelsMutation.isPending}
-                onClick={() => modelsMutation.mutate({ opus, sonnet, haiku })}
+                onClick={() => modelsMutation.mutate(claudeModelForm)}
               >
                 {modelsMutation.isPending ? (
                   <Loader2 className={`${actionIcon} animate-spin`} />

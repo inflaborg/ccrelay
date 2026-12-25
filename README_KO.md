@@ -271,14 +271,15 @@ defaultProvider: "glm"
     "ANTHROPIC_BASE_URL": "http://localhost:7575/anthropic",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": 1,
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-7",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-6",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
 
-웹 대시보드의 **클라이언트 구성** 탭에서도 설정할 수 있습니다.
+웹 대시보드의 **클라이언트 구성** 탭에서도 설정할 수 있습니다. 제안 모델 ID는 감지된 Claude Code 버전을 따르며, 감지하지 못하면 위의 2.1.226 기본값을 사용합니다. 같은 대화 상자에서 각 모델의 `/model` 선택기 설명과 지원 기능도 설정할 수 있습니다.
 
 ### 3. 제공자 전환
 
@@ -539,8 +540,8 @@ gemini:
 | 설정               | 기본값      | 설명                                                                 |
 | ------------------ | ----------- | -------------------------------------------------------------------- |
 | `server.port`      | `7575`      | 프록시 서버 포트                                                     |
-| `server.host`      | `127.0.0.1` | 바인드 주소                                                          |
-| `server.autoStart` | `true`      | 확장 로드 시 서버 자동 시작                                          |
+| `server.host`      | `127.0.0.1` | 바인드 주소. `127.0.0.1`은 이 기기에서만, `0.0.0.0`은 다른 기기에서도 접근할 수 있습니다. 다른 주소는 직접 입력할 수 있습니다. |
+| `server.autoStart` | `true`      | VS Code 전용. 확장이 로드될 때 프록시를 자동 시작합니다. 데스크톱 앱은 항상 프록시를 시작합니다. |
 | `server.locale`    | `""`        | Web UI 언어(`"en"`, `"zh"`, `"ja"`, `"ko"`). 설정되지 않으면 첫 방문 시 선택 화면을 표시합니다. |
 | `server.apiBearerToken` | 자동 생성 | `/ccrelay/api/*`용 관리 토큰. 첫 실행 시 만들어집니다. 외부에 공개하지 마십시오. |
 

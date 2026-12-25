@@ -18,12 +18,13 @@ import {
 } from "./dashboardProtocol";
 import { attachExternalLinkHandlers } from "./externalLinks";
 import { attachMaximizedEvents, registerWindowControlIpc } from "./windowControlsIpc";
+import { toRendererApiOrigin } from "./apiOrigin";
 
 let dashboardWin: BrowserWindow | null = null;
 
 function resolveApiOrigin(server: ProxyServer, config: ConfigManager): string {
   const base = server.getLeaderUrl() ?? `http://${config.host}:${config.port}`;
-  return base.endsWith("/") ? base.slice(0, -1) : base;
+  return toRendererApiOrigin(base);
 }
 
 function buildInjectConfig(server: ProxyServer, config: ConfigManager): DashboardInjectConfig {

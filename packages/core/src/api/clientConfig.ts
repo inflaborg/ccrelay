@@ -188,10 +188,65 @@ function itemFromFields(
 
 /** Optional Claude Code env overrides (CCRelay modelMap usually enough). */
 export interface ClaudeDefaultModels {
+  fable?: string;
   opus?: string;
   sonnet?: string;
   haiku?: string;
+  fableDescription?: string;
+  opusDescription?: string;
+  sonnetDescription?: string;
+  haikuDescription?: string;
+  fableCapabilities?: string;
+  opusCapabilities?: string;
+  sonnetCapabilities?: string;
+  haikuCapabilities?: string;
 }
+
+export const CLAUDE_CODE_MODEL_CAPABILITIES = [
+  "effort",
+  "xhigh_effort",
+  "max_effort",
+  "thinking",
+  "adaptive_thinking",
+  "interleaved_thinking",
+] as const;
+
+const CLAUDE_DEFAULT_MODEL_ENV_KEYS: Array<{
+  field: keyof ClaudeDefaultModels;
+  envKey: string;
+  capabilities?: boolean;
+}> = [
+  { field: "fable", envKey: "ANTHROPIC_DEFAULT_FABLE_MODEL" },
+  { field: "opus", envKey: "ANTHROPIC_DEFAULT_OPUS_MODEL" },
+  { field: "sonnet", envKey: "ANTHROPIC_DEFAULT_SONNET_MODEL" },
+  { field: "haiku", envKey: "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
+  { field: "fableDescription", envKey: "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION" },
+  { field: "opusDescription", envKey: "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION" },
+  { field: "sonnetDescription", envKey: "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION" },
+  { field: "haikuDescription", envKey: "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION" },
+  {
+    field: "fableCapabilities",
+    envKey: "ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES",
+    capabilities: true,
+  },
+  {
+    field: "opusCapabilities",
+    envKey: "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES",
+    capabilities: true,
+  },
+  {
+    field: "sonnetCapabilities",
+    envKey: "ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES",
+    capabilities: true,
+  },
+  {
+    field: "haikuCapabilities",
+    envKey: "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES",
+    capabilities: true,
+  },
+];
+
+export const CLAUDE_CODE_MODEL_ENV_KEYS = CLAUDE_DEFAULT_MODEL_ENV_KEYS.map(item => item.envKey);
 
 export interface CodexAvailableModel {
   id: string;
@@ -561,6 +616,70 @@ export function getClaudeCodeEnvGaps(
 }
 /* eslint-enable @typescript-eslint/naming-convention */
 
+function readEnvString(env: Record<string, unknown>, key: string): string | undefined {
+  const v = env[key];
+  if (v === undefined || v === null) {
+    return undefined;
+  }
+  if (typeof v === "string" || typeof v === "number") {
+    return String(v);
+  }
+  return undefined;
+}
+
+export function normalizeClaudeModelCapabilities(value: string): string {
+  const selected = new Set(
+    value
+      .split(",")
+      .map(part => part.trim())
+      .filter(Boolean)
+  );
+  return CLAUDE_CODE_MODEL_CAPABILITIES.filter(cap => selected.has(cap)).join(",");
+}
+
+export function readClaudeDefaultModelsFromEnv(env: Record<string, unknown>): ClaudeDefaultModels {
+  const models: ClaudeDefaultModels = {};
+  for (const item of CLAUDE_DEFAULT_MODEL_ENV_KEYS) {
+    const value = readEnvString(env, item.envKey);
+    if (value !== undefined) {
+      models[item.field] = value;
+    }
+  }
+  return models;
+}
+
+export function applyClaudeDefaultModelsToEnv(
+  env: Record<string, unknown>,
+  models: ClaudeDefaultModels
+): Record<string, unknown> {
+  const next = { ...env };
+  for (const item of CLAUDE_DEFAULT_MODEL_ENV_KEYS) {
+    const value = models[item.field];
+    if (value === undefined) {
+      continue;
+    }
+    const trimmed = String(value).trim();
+    const stored = item.capabilities ? normalizeClaudeModelCapabilities(trimmed) : trimmed;
+    if (stored === "") {
+      delete next[item.envKey];
+    } else {
+      next[item.envKey] = stored;
+    }
+  }
+  return next;
+}
+
+export function removeClaudeCodeModelEnvKeys(env: Record<string, unknown>): number {
+  let removed = 0;
+  for (const key of CLAUDE_CODE_MODEL_ENV_KEYS) {
+    if (key in env) {
+      delete env[key];
+      removed++;
+    }
+  }
+  return removed;
+}
+
 function readClaudeDefaultModelsFromFile(claudePath: string): ClaudeDefaultModels {
   if (!fs.existsSync(claudePath)) {
     return {};
@@ -568,22 +687,7 @@ function readClaudeDefaultModelsFromFile(claudePath: string): ClaudeDefaultModel
   try {
     const raw = fs.readFileSync(claudePath, "utf-8");
     const parsed = JSON.parse(raw) as { env?: Record<string, unknown> };
-    const env = parsed.env || {};
-    const s = (key: string): string | undefined => {
-      const v = env[key];
-      if (v === undefined || v === null) {
-        return undefined;
-      }
-      if (typeof v === "string" || typeof v === "number") {
-        return String(v);
-      }
-      return undefined;
-    };
-    return {
-      opus: s("ANTHROPIC_DEFAULT_OPUS_MODEL"),
-      sonnet: s("ANTHROPIC_DEFAULT_SONNET_MODEL"),
-      haiku: s("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
-    };
+    return readClaudeDefaultModelsFromEnv(parsed.env || {});
   } catch {
     return {};
   }
@@ -1445,7 +1549,7 @@ export async function handleApplyClientConfig(
       patchClaudeModelsOnly?: boolean;
       patchCodexModelOnly?: boolean;
       patchApiKeyOnly?: boolean;
-      claudeDefaultModels?: { opus?: string; sonnet?: string; haiku?: string };
+      claudeDefaultModels?: ClaudeDefaultModels;
       codexVision?: { all?: boolean; modelIds?: string[] };
       codexExclude?: { protocols?: string[]; modelIds?: string[] };
       codexPrimaryModel?: string;
@@ -1504,9 +1608,6 @@ export async function handleApplyClientConfig(
           "ANTHROPIC_AUTH_TOKEN",
           "API_TIMEOUT_MS",
           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
-          "ANTHROPIC_DEFAULT_OPUS_MODEL",
-          "ANTHROPIC_DEFAULT_SONNET_MODEL",
-          "ANTHROPIC_DEFAULT_HAIKU_MODEL",
         ];
         let removed = 0;
         for (const key of keysToRemove) {
@@ -1515,6 +1616,7 @@ export async function handleApplyClientConfig(
             removed++;
           }
         }
+        removed += removeClaudeCodeModelEnvKeys(env);
         root.env = env;
         fs.writeFileSync(claudePath, `${JSON.stringify(root, null, 2)}\n`, "utf-8");
         sendJson(res, 200, {
@@ -1730,28 +1832,10 @@ export async function handleApplyClientConfig(
           root = {};
         }
       }
-      const env = { ...((root.env as Record<string, unknown>) || {}) };
-      const setOrDelete = (envKey: string, value: string | undefined) => {
-        if (value === undefined) {
-          return;
-        }
-        const t = String(value).trim();
-        if (t === "") {
-          delete env[envKey];
-        } else {
-          env[envKey] = t;
-        }
-      };
-      if (m.opus !== undefined) {
-        setOrDelete("ANTHROPIC_DEFAULT_OPUS_MODEL", m.opus);
-      }
-      if (m.sonnet !== undefined) {
-        setOrDelete("ANTHROPIC_DEFAULT_SONNET_MODEL", m.sonnet);
-      }
-      if (m.haiku !== undefined) {
-        setOrDelete("ANTHROPIC_DEFAULT_HAIKU_MODEL", m.haiku);
-      }
-      root.env = env;
+      root.env = applyClaudeDefaultModelsToEnv(
+        { ...((root.env as Record<string, unknown>) || {}) },
+        m
+      );
       fs.writeFileSync(claudePath, `${JSON.stringify(root, null, 2)}\n`, "utf-8");
       sendJson(res, 200, {
         status: "ok",

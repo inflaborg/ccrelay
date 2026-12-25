@@ -384,10 +384,24 @@
     },
     "modelsModal": {
       "title": "Claude Code default model names",
-      "description": "Written to env.ANTHROPIC_DEFAULT_*_MODEL in settings.json. Leave blank and save to remove a key. Empty all three to rely only on CCRelay mapping.",
+      "description": "Written to env.ANTHROPIC_DEFAULT_*_MODEL, *_DESCRIPTION, and *_SUPPORTED_CAPABILITIES in settings.json. Leave a field blank and save to remove that key. Descriptions appear in the /model picker. Capabilities override Claude Code's built-in detection.",
+      "fable": "Fable",
       "opus": "Opus",
       "sonnet": "Sonnet",
       "haiku": "Haiku",
+      "modelId": "Model ID",
+      "modelDescription": "Description",
+      "descriptionPlaceholder": "Shown in the /model picker",
+      "capabilities": "Supported capabilities",
+      "capabilitiesHint": "Leave all unchecked to keep Claude Code's built-in detection. Checking any capability turns off the ones you leave unchecked.",
+      "capability": {
+        "effort": "Effort levels",
+        "xhigh_effort": "xhigh effort",
+        "max_effort": "max effort",
+        "thinking": "Extended thinking",
+        "adaptive_thinking": "Adaptive thinking",
+        "interleaved_thinking": "Interleaved thinking"
+      },
       "useDefaults": "Use suggested defaults",
       "clearFields": "Clear fields",
       "removeAll": "Remove all from file"
@@ -821,6 +835,9 @@
       "title": "Server",
       "port": "Port",
       "host": "Host",
+      "hostLocal": "Local only (127.0.0.1)",
+      "hostPublic": "Public access (0.0.0.0)",
+      "hostCustom": "Custom",
       "autoStart": "Auto-start server on extension activation",
       "language": "Language",
       "languageAutoSave": "Applies immediately when changed."

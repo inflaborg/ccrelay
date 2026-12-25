@@ -384,10 +384,24 @@
     },
     "modelsModal": {
       "title": "Claude Code のデフォルトモデル名",
-      "description": "settings.json の env.ANTHROPIC_DEFAULT_*_MODEL に書き込まれます。空のまま保存するとそのキーを削除します。3つとも空にすると CCRelay のマッピングだけに依存します。",
+      "description": "settings.json の env.ANTHROPIC_DEFAULT_*_MODEL、*_DESCRIPTION、*_SUPPORTED_CAPABILITIES に書き込まれます。空のまま保存するとそのキーを削除します。説明は /model ピッカーに表示されます。能力は Claude Code の組み込み判定を上書きします。",
+      "fable": "Fable",
       "opus": "Opus",
       "sonnet": "Sonnet",
       "haiku": "Haiku",
+      "modelId": "モデル ID",
+      "modelDescription": "説明",
+      "descriptionPlaceholder": "/model ピッカーに表示されます",
+      "capabilities": "対応能力",
+      "capabilitiesHint": "すべて未選択なら Claude Code の組み込み判定を使います。いずれかを選ぶと、未選択の能力は無効になります。",
+      "capability": {
+        "effort": "Effort レベル (effort)",
+        "xhigh_effort": "xhigh レベル (xhigh_effort)",
+        "max_effort": "max レベル (max_effort)",
+        "thinking": "拡張思考 (thinking)",
+        "adaptive_thinking": "適応思考 (adaptive_thinking)",
+        "interleaved_thinking": "インターリーブ思考 (interleaved_thinking)"
+      },
       "useDefaults": "推奨デフォルトを使う",
       "clearFields": "項目をクリア",
       "removeAll": "ファイルからすべて削除"
@@ -821,6 +835,9 @@
       "title": "サーバー",
       "port": "ポート",
       "host": "ホスト",
+      "hostLocal": "このマシンのみ (127.0.0.1)",
+      "hostPublic": "公開アクセス (0.0.0.0)",
+      "hostCustom": "カスタム",
       "autoStart": "拡張機能の有効化時にサーバーを自動起動",
       "language": "言語",
       "languageAutoSave": "変更するとすぐに適用されます。"

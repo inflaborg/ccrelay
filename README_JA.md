@@ -271,14 +271,15 @@ defaultProvider: "glm"
     "ANTHROPIC_BASE_URL": "http://localhost:7575/anthropic",
     "API_TIMEOUT_MS": "3000000",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": 1,
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-7",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-6",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5"
   }
 }
 ```
 
-Web ダッシュボードの **クライアント設定** タブからも設定できます。
+Web ダッシュボードの **クライアント設定** タブからも設定できます。推奨モデル ID は検出した Claude Code のバージョンに合わせ、検出できない場合は上の 2.1.226 の既定値を使います。同じダイアログで、各モデルの `/model` ピッカー用の説明と対応能力も設定できます。
 
 ### 3. プロバイダーを切り替える
 
@@ -539,8 +540,8 @@ gemini:
 | 設定               | デフォルト  | 説明                                                                 |
 | ------------------ | ----------- | -------------------------------------------------------------------- |
 | `server.port`      | `7575`      | プロキシサーバーのポート                                             |
-| `server.host`      | `127.0.0.1` | バインドアドレス                                                     |
-| `server.autoStart` | `true`      | 拡張機能の読み込み時にサーバーを自動起動する                         |
+| `server.host`      | `127.0.0.1` | バインドアドレス。`127.0.0.1` はこのマシンのみ、`0.0.0.0` は他のマシンからもアクセスできます。それ以外のアドレスはカスタムで入力できます。 |
+| `server.autoStart` | `true`      | VS Code のみ。拡張機能の読み込み時にプロキシを自動起動します。デスクトップアプリは常にプロキシを起動します。 |
 | `server.locale`    | `""`        | Web UI の言語（`"en"`、`"zh"`、`"ja"`、`"ko"`）。未設定の場合、初回アクセス時に選択画面を表示します。 |
 | `server.apiBearerToken` | 自動生成 | `/ccrelay/api/*` 用の管理トークン。初回起動時に作成されます。他人に見せないでください。 |
 
