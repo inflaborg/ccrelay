@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-25 (pre-release)
+
+Pre-release line for 0.3.6.
+
 ## [0.3.5] - 2026-12-25
 
 Optional API keys can restrict who uses the proxy, with a dashboard tab to create keys and inspect usage. Client configuration can pin Claude Code's Fable, Opus, Sonnet, and Haiku models, including `/model` picker descriptions and capabilities. Settings can bind the server for local-only, public, or custom access, and the desktop app always starts the proxy on launch.
