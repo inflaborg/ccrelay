@@ -45,6 +45,8 @@ type WorkerMessageType =
   | "listModelAliases"
   | "getStats"
   | "getProviderStats"
+  | "getApiKeyUsage"
+  | "getApiKeyStats"
   | "cleanOldLogs"
   | "forceFlush";
 
@@ -220,6 +222,19 @@ async function handleMessage(message: WorkerMessage): Promise<WorkerResponse> {
         const p = payload as { providerId?: string; query?: StatsQuery } | undefined;
         const providerId = p?.providerId ?? "";
         const result = await driver?.getProviderStats(providerId, p?.query);
+        return { id, success: true, data: result };
+      }
+
+      case "getApiKeyUsage": {
+        const q = (payload as { query?: StatsQuery })?.query;
+        const result = await driver?.getApiKeyUsage(q);
+        return { id, success: true, data: result ?? [] };
+      }
+
+      case "getApiKeyStats": {
+        const p = payload as { apiKeyId?: string; query?: StatsQuery } | undefined;
+        const apiKeyId = p?.apiKeyId ?? "";
+        const result = await driver?.getApiKeyStats(apiKeyId, p?.query);
         return { id, success: true, data: result };
       }
 

@@ -29,14 +29,15 @@ export function buildMetricsPendingInsertSql(log: RequestLog): {
       timestamp, provider_id, provider_name, model, client_id,
       input_tokens, output_tokens, cache_tokens, ttfb, duration,
       queue_wait_ms, upstream_ttfb_ms, gen_ms, total_ms,
-      success, status_code
-    ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
+      success, status_code, api_key_id
+    ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?)`,
     params: [
       log.timestamp,
       log.providerId,
       log.providerName,
       log.model ?? null,
       log.clientId ?? null,
+      log.apiKeyId ?? null,
     ],
   };
 }
@@ -51,8 +52,8 @@ export function buildMetricsCompletedInsertSql(log: RequestLog): {
       timestamp, provider_id, provider_name, model, client_id,
       input_tokens, output_tokens, cache_tokens, ttfb, duration,
       queue_wait_ms, upstream_ttfb_ms, gen_ms, total_ms,
-      success, status_code
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      success, status_code, api_key_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(client_id) DO UPDATE SET
       input_tokens=excluded.input_tokens,
       output_tokens=excluded.output_tokens,
@@ -64,7 +65,8 @@ export function buildMetricsCompletedInsertSql(log: RequestLog): {
       gen_ms=excluded.gen_ms,
       total_ms=excluded.total_ms,
       success=excluded.success,
-      status_code=excluded.status_code`,
+      status_code=excluded.status_code,
+      api_key_id=COALESCE(excluded.api_key_id, api_key_id)`,
     params: [
       log.timestamp,
       log.providerId,
@@ -82,6 +84,7 @@ export function buildMetricsCompletedInsertSql(log: RequestLog): {
       log.totalMs ?? null,
       log.success ? 1 : 0,
       log.statusCode ?? null,
+      log.apiKeyId ?? null,
     ],
   };
 }

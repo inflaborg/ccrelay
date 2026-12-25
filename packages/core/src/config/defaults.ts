@@ -206,6 +206,12 @@ logging:
     # user: ""
     # password: "\${POSTGRES_PASSWORD}"
     # ssl: false
+
+# ==================== API Keys ====================
+# Off by default. When enabled, every proxy request needs a valid key.
+apiKeys:
+  enabled: false
+  keys: []
 `;
 
 /**

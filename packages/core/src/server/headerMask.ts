@@ -11,6 +11,7 @@
 export const SENSITIVE_HEADER_NAMES = new Set([
   "authorization",
   "x-api-key",
+  "x-ccrelay-api-key",
   "proxy-authorization",
   "acl-token",
 ]);

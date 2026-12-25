@@ -48,6 +48,13 @@ import {
   sendJsonUnauthorized,
   corsExtraAllowedHeadersCsv,
 } from "./httpAccessGate";
+import {
+  authenticateProxyRequest,
+  collectCcrelaySecrets,
+  stripCcrelaySecretsFromHeaders,
+  writeProxyAuthError,
+  type ProxyAuthSuccess,
+} from "./apiKeyAuth";
 
 export class ProxyServer {
   private server: http.Server | null = null;
@@ -769,7 +776,21 @@ export class ProxyServer {
     }
 
     // Proxy request to target provider
-    this.proxyRequest(req, res, path, parsedUrl);
+    const apiKeys = this.config.apiKeysConfig;
+    let proxyAuth: ProxyAuthSuccess = { ok: true };
+    if (apiKeys.enabled) {
+      const auth = authenticateProxyRequest(req.headers, apiKeys, this.config.getApiBearerToken());
+      if (!auth.ok) {
+        writeProxyAuthError(res, 401, method, path, "Valid CCRelay API key required");
+        return;
+      }
+      proxyAuth = auth;
+      stripCcrelaySecretsFromHeaders(
+        req.headers,
+        collectCcrelaySecrets(apiKeys, this.config.getApiBearerToken())
+      );
+    }
+    this.proxyRequest(req, res, path, parsedUrl, proxyAuth);
   }
 
   /**
@@ -788,10 +809,11 @@ export class ProxyServer {
     req: http.IncomingMessage,
     res: http.ServerResponse,
     path: string,
-    parsedUrl: url.UrlWithParsedQuery
+    parsedUrl: url.UrlWithParsedQuery,
+    proxyAuth: ProxyAuthSuccess
   ): void {
     // Delegate to RequestHandler
-    this.requestHandler.handle(req, res, path, parsedUrl);
+    this.requestHandler.handle(req, res, path, parsedUrl, proxyAuth);
   }
 
   // Request handler instance (lazy initialized)

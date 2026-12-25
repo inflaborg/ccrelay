@@ -1,73 +1,40 @@
-# React + TypeScript + Vite
+# CCRelay Web UI
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The dashboard shown in the CCRelay desktop app and VS Code extension. Built with React, TypeScript, Vite, Tailwind CSS, and shadcn/ui.
 
-Currently, two official plugins are available:
+For what each tab does, see [Web UI Dashboard](../README.md#web-ui-dashboard). For layout and form rules, see [DESIGN.md](DESIGN.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Run it locally
 
-## React Compiler
+1. Start CCRelay (desktop app or VS Code extension) so the proxy is running on port 7575.
+2. Copy the value of `server.apiBearerToken` from `~/.ccrelay/config.yaml`.
+3. From this folder, run:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   ```bash
+   npm install
+   CCRELAY_DEV_API_BEARER="<management token>" npm run dev
+   ```
 
-## Expanding the ESLint configuration
+4. Open the address Vite prints, followed by `/ccrelay/`.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+The dev server forwards `/ccrelay/api`, `/openai`, and `/anthropic` to `http://127.0.0.1:7575`. Without the token, the management API returns 401.
 
-```js
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
+## Commands
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+| Command          | What it does                   |
+| ---------------- | ------------------------------ |
+| `npm run dev`    | Start the dev server           |
+| `npm run build`  | Type-check and build to `dist` |
+| `npm run lint`   | Run ESLint                     |
+| `npm run format` | Format with Prettier           |
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
-```
+## Folders
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+| Folder               | Contents                                          |
+| -------------------- | ------------------------------------------------- |
+| `src/features/`      | One folder per tab                                |
+| `src/components/ui/` | shadcn/ui components. Add new ones with the CLI   |
+| `src/api/`           | Calls to the management API                       |
+| `src/i18n/`          | UI text in English, Chinese, Japanese, and Korean |
 
-```js
-// eslint.config.js
-import reactX from "eslint-plugin-react-x";
-import reactDom from "eslint-plugin-react-dom";
-
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs["recommended-typescript"],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
-```
+When you add UI text, add it to all four language files.

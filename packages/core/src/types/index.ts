@@ -325,6 +325,27 @@ export const SmartRoutingConfigSchema = z.object({
 
 export type SmartRoutingConfigInput = z.infer<typeof SmartRoutingConfigSchema>;
 
+/**
+ * Loose file schema: malformed `apiKeys` must not fail the whole file parse
+ * (that would drop to defaults and turn auth off). The builder validates entries.
+ */
+export const ApiKeysFileSchema = z.unknown().optional();
+
+export interface ApiKeyRecord {
+  id: string;
+  name: string;
+  key: string;
+  enabled: boolean;
+  allowAllProviders: boolean;
+  providers: string[];
+  createdAt: number;
+}
+
+export interface ApiKeysConfig {
+  enabled: boolean;
+  keys: ApiKeyRecord[];
+}
+
 export interface SmartRoutingModelsCacheConfig {
   ttlSeconds: number;
   refreshOnStart: boolean;
@@ -406,6 +427,7 @@ export const FileConfigSchema = z.object({
   web_search: WebSearchConfigSchema.optional(),
   smartRouting: SmartRoutingConfigSchema.optional(),
   clientVersionDetection: ClientVersionDetectionConfigSchema.optional(),
+  apiKeys: ApiKeysFileSchema,
 });
 
 export type FileConfigInput = z.infer<typeof FileConfigSchema>;
@@ -541,6 +563,8 @@ export interface RouterConfig {
   smartRouting?: SmartRoutingConfig;
   /** Claude CLI version detection for Client Config dashboard. */
   clientVersionDetection?: ClientVersionDetectionConfig;
+  /** Optional proxy API keys. Off by default; when enabled, proxy requests need a valid key. */
+  apiKeys?: ApiKeysConfig;
 }
 
 export interface EventLoopLagSnapshot {
@@ -889,6 +913,13 @@ export interface RequestTask {
   hasHostedWebSearch?: boolean;
   /** Upstream JSON wire shape for conversion (e.g. OpenAI Responses after platform request override). */
   upstreamResponseFormat?: string;
+  /** Authenticated ccrelay API key id; omitted for management-token (Chat UI) traffic. */
+  apiKeyId?: string;
+  /**
+   * Provider allow list for the authenticated key. Undefined means unrestricted
+   * (feature off, management token, or `allowAllProviders`).
+   */
+  apiKeyAllowedProviders?: string[];
 }
 
 /**

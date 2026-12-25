@@ -39,6 +39,17 @@ import {
 } from "./clientConfig";
 import { handleGetConfig, handlePatchConfig, setServer as setSettingsServer } from "./settings";
 import {
+  handleListApiKeys,
+  handlePatchApiKeys,
+  handleCreateApiKey,
+  handlePatchApiKey,
+  handleDeleteApiKey,
+  handleGetApiKeySecret,
+  handleApiKeyUsageList,
+  handleApiKeyUsageDetail,
+  setServer as setApiKeysServer,
+} from "./apiKeys";
+import {
   handleSmartRoutingCatalog,
   handleSmartRoutingRefresh,
   handleSmartRoutingAliasDrift,
@@ -74,6 +85,7 @@ export function setServer(server: ProxyServer): void {
   setQueueServer(server);
   setClientConfigServer(server);
   setSettingsServer(server);
+  setApiKeysServer(server);
   setSmartRoutingServer(server);
   setWizardUpstreamServer(server);
   setWebSearchServer(server);
@@ -285,6 +297,79 @@ export function handleApiRequest(req: http.IncomingMessage, res: http.ServerResp
         sendJson(res, 500, { error: "Internal server error" });
       }
     });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/api-keys" && method === "GET") {
+    handleListApiKeys(req, res).catch(err => {
+      log.error("Error handling GET /api-keys", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/api-keys" && method === "PATCH") {
+    handlePatchApiKeys(req, res).catch(err => {
+      log.error("Error handling PATCH /api-keys", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/api-keys" && method === "POST") {
+    handleCreateApiKey(req, res).catch(err => {
+      log.error("Error handling POST /api-keys", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/api-keys/usage" && method === "GET") {
+    handleApiKeyUsageList(req, res).catch(err => {
+      log.error("Error handling GET /api-keys/usage", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  const apiKeySecretMatch = reqPath.match(/^\/ccrelay\/api\/api-keys\/([^/]+)\/secret$/);
+  if (apiKeySecretMatch && method === "GET") {
+    handleGetApiKeySecret(req, res, decodeURIComponent(apiKeySecretMatch[1]));
+    return true;
+  }
+
+  const apiKeyUsageMatch = reqPath.match(/^\/ccrelay\/api\/api-keys\/([^/]+)\/usage$/);
+  if (apiKeyUsageMatch && method === "GET") {
+    handleApiKeyUsageDetail(req, res, decodeURIComponent(apiKeyUsageMatch[1])).catch(err => {
+      log.error("Error handling GET /api-keys/:id/usage", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  const apiKeyIdMatch = reqPath.match(/^\/ccrelay\/api\/api-keys\/([^/]+)$/);
+  if (apiKeyIdMatch && method === "PATCH") {
+    handlePatchApiKey(req, res, decodeURIComponent(apiKeyIdMatch[1])).catch(err => {
+      log.error("Error handling PATCH /api-keys/:id", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (apiKeyIdMatch && method === "DELETE") {
+    handleDeleteApiKey(req, res, decodeURIComponent(apiKeyIdMatch[1]));
     return true;
   }
 

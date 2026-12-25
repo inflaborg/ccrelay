@@ -32,6 +32,8 @@ import {
   type LogResponseTiming,
   type ProviderStatRow,
   type ProviderDetailStats,
+  type ApiKeyUsageRow,
+  type ApiKeyDetailStats,
   type RequestStatus,
   type StatsQuery,
   type DatabaseInitializeOptions,
@@ -48,6 +50,7 @@ import {
   dbRowToLogWithoutBody,
   filterProviderBreakdownByTokenUsage,
   emptyProviderDetailStats,
+  emptyApiKeyDetailStats,
   mapProviderModelStatRow,
   mapProviderDailyStatRow,
   cacheHitRatePercent,
@@ -189,9 +192,16 @@ export class PostgresDriver implements DatabaseDriver {
     await this.pool.query(
       `INSERT INTO ${METRICS_TABLE} (
         timestamp, provider_id, provider_name, model, client_id,
-        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code
-      ) VALUES ($1, $2, $3, $4, $5, NULL, NULL, NULL, NULL, NULL, NULL, NULL)`,
-      [log.timestamp, log.providerId, log.providerName, log.model ?? null, log.clientId ?? null]
+        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code, api_key_id
+      ) VALUES ($1, $2, $3, $4, $5, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6)`,
+      [
+        log.timestamp,
+        log.providerId,
+        log.providerName,
+        log.model ?? null,
+        log.clientId ?? null,
+        log.apiKeyId ?? null,
+      ]
     );
   }
 
@@ -202,8 +212,8 @@ export class PostgresDriver implements DatabaseDriver {
     await this.pool.query(
       `INSERT INTO ${METRICS_TABLE} (
         timestamp, provider_id, provider_name, model, client_id,
-        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code, api_key_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       ON CONFLICT (client_id) DO UPDATE SET
         input_tokens = EXCLUDED.input_tokens,
         output_tokens = EXCLUDED.output_tokens,
@@ -211,7 +221,8 @@ export class PostgresDriver implements DatabaseDriver {
         ttfb = EXCLUDED.ttfb,
         duration = EXCLUDED.duration,
         success = EXCLUDED.success,
-        status_code = EXCLUDED.status_code`,
+        status_code = EXCLUDED.status_code,
+        api_key_id = COALESCE(EXCLUDED.api_key_id, ${METRICS_TABLE}.api_key_id)`,
       [
         log.timestamp,
         log.providerId,
@@ -225,6 +236,7 @@ export class PostgresDriver implements DatabaseDriver {
         log.duration,
         log.success,
         log.statusCode ?? null,
+        log.apiKeyId ?? null,
       ]
     );
   }
@@ -848,6 +860,165 @@ export class PostgresDriver implements DatabaseDriver {
       totalOutputTokens: num(base.totalOutputTokens),
       totalCacheTokens: totalCache,
       cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+      modelBreakdown: modelResult.rows.map(raw => {
+        const row = raw as Record<string, string | number | null>;
+        return mapProviderModelStatRow({
+          model: String(row.model ?? UNKNOWN_MODEL_LABEL),
+          count: num(row.count),
+          totalInputTokens: num(row.totalInputTokens),
+          totalOutputTokens: num(row.totalOutputTokens),
+          totalCacheTokens: num(row.totalCacheTokens),
+        });
+      }),
+      dailyBreakdown: dailyResult.rows.map(raw => {
+        const row = raw as Record<string, string | number | null>;
+        return mapProviderDailyStatRow({
+          day: String(row.day),
+          count: num(row.count),
+          totalInputTokens: num(row.totalInputTokens),
+          totalOutputTokens: num(row.totalOutputTokens),
+          totalCacheTokens: num(row.totalCacheTokens),
+        });
+      }),
+    };
+  }
+
+  async getApiKeyUsage(query?: StatsQuery): Promise<ApiKeyUsageRow[]> {
+    if (!this.pool) {
+      return [];
+    }
+    const since = query?.since ?? null;
+    const timeFilter = since ? "timestamp >= $1" : "1=1";
+    const timeParams = since ? [since] : [];
+    const num = (v: string | number | null | undefined): number =>
+      parseInt(String(v ?? "0"), 10) || 0;
+    const result = await this.pool.query(
+      `SELECT api_key_id as "apiKeyId",
+              COUNT(*) as count,
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as "successCount",
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as "errorCount",
+              COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
+              COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
+              COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens",
+              MAX(timestamp) as "lastUsed"
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id IS NOT NULL AND api_key_id != '' AND ${timeFilter}
+       GROUP BY api_key_id
+       ORDER BY "lastUsed" DESC`,
+      timeParams
+    );
+    return result.rows.map(raw => {
+      const r = raw as Record<string, string | number | null>;
+      const totalInput = num(r.totalInputTokens);
+      const totalCache = num(r.totalCacheTokens);
+      return {
+        apiKeyId: String(r.apiKeyId),
+        count: num(r.count),
+        successCount: num(r.successCount),
+        errorCount: num(r.errorCount),
+        totalInputTokens: totalInput,
+        totalOutputTokens: num(r.totalOutputTokens),
+        totalCacheTokens: totalCache,
+        cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+        lastUsed: r.lastUsed === null || r.lastUsed === undefined ? null : num(r.lastUsed),
+      };
+    });
+  }
+
+  async getApiKeyStats(apiKeyId: string, query?: StatsQuery): Promise<ApiKeyDetailStats> {
+    if (!this.pool) {
+      return emptyApiKeyDetailStats(apiKeyId);
+    }
+    const since = query?.since ?? null;
+    const timeFilter = since ? "timestamp >= $2" : "1=1";
+    const timeParams = since ? [since] : [];
+    const num = (v: string | number | null | undefined): number =>
+      parseInt(String(v ?? "0"), 10) || 0;
+    const fnum = (v: string | number | null | undefined): number =>
+      parseFloat(String(v ?? "0")) || 0;
+    const baseResult = await this.pool.query(
+      `SELECT COUNT(*) as count,
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as "successCount",
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as "errorCount",
+              AVG(duration) as "avgDuration",
+              COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
+              COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
+              COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens",
+              MAX(timestamp) as "lastUsed"
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = $1 AND ${timeFilter}`,
+      [apiKeyId, ...timeParams]
+    );
+    const base = (baseResult.rows[0] as Record<string, string | number | null> | undefined) ?? {};
+    const count = num(base.count);
+    if (count === 0) {
+      return emptyApiKeyDetailStats(apiKeyId);
+    }
+    const totalInput = num(base.totalInputTokens);
+    const totalCache = num(base.totalCacheTokens);
+    const providerResult = await this.pool.query(
+      `SELECT provider_id as "providerId",
+              COALESCE(MAX(provider_name), provider_id) as "providerName",
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
+              COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
+              COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens"
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = $1 AND ${timeFilter}
+       GROUP BY provider_id
+       ORDER BY count DESC`,
+      [apiKeyId, ...timeParams]
+    );
+    const modelTimeFilter = since ? "timestamp >= $3" : "1=1";
+    const modelResult = await this.pool.query(
+      `SELECT COALESCE(NULLIF(TRIM(model), ''), $1) as model,
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
+              COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
+              COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens"
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = $2 AND ${modelTimeFilter}
+       GROUP BY COALESCE(NULLIF(TRIM(model), ''), $1)
+       ORDER BY count DESC`,
+      [UNKNOWN_MODEL_LABEL, apiKeyId, ...timeParams]
+    );
+    const dailyResult = await this.pool.query(
+      `SELECT to_char(to_timestamp(timestamp / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD') as day,
+              COUNT(*) as count,
+              COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
+              COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
+              COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens"
+       FROM ${METRICS_TABLE}
+       WHERE api_key_id = $1 AND ${timeFilter}
+       GROUP BY day
+       ORDER BY day ASC`,
+      [apiKeyId, ...timeParams]
+    );
+    return {
+      apiKeyId,
+      count,
+      successCount: num(base.successCount),
+      errorCount: num(base.errorCount),
+      avgDuration: Math.round(fnum(base.avgDuration)),
+      totalInputTokens: totalInput,
+      totalOutputTokens: num(base.totalOutputTokens),
+      totalCacheTokens: totalCache,
+      cacheHitRate: cacheHitRatePercent(totalInput, totalCache),
+      lastUsed: base.lastUsed === null || base.lastUsed === undefined ? null : num(base.lastUsed),
+      providerBreakdown: providerResult.rows.map(raw => {
+        const r = raw as Record<string, string | number | null>;
+        const input = num(r.totalInputTokens);
+        const cache = num(r.totalCacheTokens);
+        return {
+          providerId: String(r.providerId),
+          providerName: String(r.providerName || r.providerId),
+          count: num(r.count),
+          totalInputTokens: input,
+          totalOutputTokens: num(r.totalOutputTokens),
+          totalCacheTokens: cache,
+          cacheHitRate: cacheHitRatePercent(input, cache),
+        };
+      }),
       modelBreakdown: modelResult.rows.map(raw => {
         const row = raw as Record<string, string | number | null>;
         return mapProviderModelStatRow({

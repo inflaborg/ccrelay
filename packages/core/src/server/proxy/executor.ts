@@ -82,6 +82,17 @@ import {
 
 const log = new ScopedLogger("ProxyExecutor");
 
+function filterCatalogEntriesForApiKey<T extends { providerId: string }>(
+  entries: T[],
+  allowedProviders: string[] | undefined
+): T[] {
+  if (allowedProviders === undefined) {
+    return entries;
+  }
+  const allowed = new Set(allowedProviders);
+  return entries.filter(entry => allowed.has(entry.providerId));
+}
+
 /** Replace Content-Type and drop hop-by-hop / body-size headers for synthesized Responses API SSE. */
 function headersForResponsesSse(
   base: Record<string, string | string[]>
@@ -444,7 +455,10 @@ export class ProxyExecutor {
       await this.modelCatalog.ensureReady();
       const synthStart = Date.now();
       const useAlias = readUseModelAliasFromHeaders(taskHeaders);
-      const entries = this.modelCatalog.getAll();
+      const entries = filterCatalogEntriesForApiKey(
+        this.modelCatalog.getAll(),
+        task.apiKeyAllowedProviders
+      );
       const includeProviderPrefix = this.modelCatalog.smartRouting.catalogProviderPrefix !== false;
       const bodyText = synthesizeSmartRoutingModelsListBody({
         clientSurface: task.clientSurface,
@@ -482,7 +496,10 @@ export class ProxyExecutor {
       const synthStart = Date.now();
       const suffix = extractSmartRoutingDetailSuffix(task.requestPath);
       const modelId = suffix ? decodeSmartRoutingModelDetailId(suffix) : null;
-      const entries = this.modelCatalog.getAll();
+      const entries = filterCatalogEntriesForApiKey(
+        this.modelCatalog.getAll(),
+        task.apiKeyAllowedProviders
+      );
       const detailBody =
         modelId !== null
           ? synthesizeSmartRoutingModelDetailBody({

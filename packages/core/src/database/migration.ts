@@ -467,6 +467,38 @@ async function runMigrationV7ModelAliasPostgres(
   });
 }
 
+function runMigrationV8ApiKeyIdSqlite(ctx: SqliteMigrationContext): void {
+  if (!sqliteColumnExists(ctx.queryScalar, METRICS_TABLE, "api_key_id")) {
+    ctx.exec(`ALTER TABLE ${METRICS_TABLE} ADD COLUMN api_key_id TEXT`);
+  }
+  ctx.exec(`CREATE INDEX IF NOT EXISTS idx_metrics_api_key_id ON ${METRICS_TABLE}(api_key_id)`);
+}
+
+async function runMigrationV8ApiKeyIdSqliteAsync(ctx: {
+  exec: (sql: string) => void | Promise<void>;
+  queryScalar: (sql: string) => number | null | undefined | Promise<number | null | undefined>;
+}): Promise<void> {
+  const exists =
+    (await Promise.resolve(
+      ctx.queryScalar(
+        `SELECT COUNT(*) as c FROM pragma_table_info('${METRICS_TABLE}') WHERE name='api_key_id'`
+      )
+    )) ?? 0;
+  if (exists === 0) {
+    await ctx.exec(`ALTER TABLE ${METRICS_TABLE} ADD COLUMN api_key_id TEXT`);
+  }
+  await ctx.exec(
+    `CREATE INDEX IF NOT EXISTS idx_metrics_api_key_id ON ${METRICS_TABLE}(api_key_id)`
+  );
+}
+
+async function runMigrationV8ApiKeyIdPostgres(
+  query: (sql: string, params?: unknown[]) => Promise<unknown>
+): Promise<void> {
+  await query(`ALTER TABLE ${METRICS_TABLE} ADD COLUMN IF NOT EXISTS api_key_id TEXT`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_metrics_api_key_id ON ${METRICS_TABLE}(api_key_id)`);
+}
+
 function sqliteRecordMigration(exec: (sql: string) => void, version: number, name: string): void {
   exec(
     `INSERT OR REPLACE INTO ${MIGRATIONS_TABLE} (version, name, applied_at) VALUES (${version}, '${name}', ${Date.now()})`
@@ -664,6 +696,14 @@ export function runSqliteMigrations(ctx: SqliteMigrationContext): void {
     applied = true;
   }
 
+  if (maxVersion < 8) {
+    logMigration(`Applying v8 api_key_id${suffix}`);
+    runMigrationV8ApiKeyIdSqlite(ctx);
+    sqliteRecordMigration(ctx.exec, 8, "api_key_id");
+    logMigration(`v8 api_key_id applied${suffix}`);
+    applied = true;
+  }
+
   if (!applied) {
     logMigration(`Schema up to date (version ${maxVersion})${suffix}`);
   } else {
@@ -803,6 +843,16 @@ export async function runSqliteMigrationsAsync(ctx: SqliteMigrationAsyncContext)
       `INSERT OR REPLACE INTO ${MIGRATIONS_TABLE} (version, name, applied_at) VALUES (7, 'model_alias_registry', ${Date.now()})`
     );
     logMigration(`v7 model_alias_registry applied${suffix}`);
+    applied = true;
+  }
+
+  if (maxVersion < 8) {
+    logMigration(`Applying v8 api_key_id${suffix}`);
+    await runMigrationV8ApiKeyIdSqliteAsync(ctx);
+    await ctx.exec(
+      `INSERT OR REPLACE INTO ${MIGRATIONS_TABLE} (version, name, applied_at) VALUES (8, 'api_key_id', ${Date.now()})`
+    );
+    logMigration(`v8 api_key_id applied${suffix}`);
     applied = true;
   }
 
@@ -961,6 +1011,14 @@ export async function runPostgresMigrations(ctx: PostgresMigrationContext): Prom
     await runMigrationV7ModelAliasPostgres(ctx.query);
     await postgresRecordMigration(ctx.query, 7, "model_alias_registry");
     logMigration(`v7 model_alias_registry applied${suffix}`);
+    applied = true;
+  }
+
+  if (maxVersion < 8) {
+    logMigration(`Applying v8 api_key_id${suffix}`);
+    await runMigrationV8ApiKeyIdPostgres(ctx.query);
+    await postgresRecordMigration(ctx.query, 8, "api_key_id");
+    logMigration(`v8 api_key_id applied${suffix}`);
     applied = true;
   }
 

@@ -9,6 +9,8 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import type { ProxyServer } from "../server/handler";
+import type { ApiKeysConfig } from "../types";
+import { maskApiKeyValue } from "../config/builders/api-keys";
 import { CCRELAY_MODEL_ALIAS_HEADER } from "../converter/models-fallback";
 import { redactHomeInPath } from "../utils/path-display";
 import {
@@ -96,7 +98,23 @@ export interface ClientConfigItem {
   /** For Codex, the current model value from config.toml */
   model?: string;
   message?: string;
+  /** Name of the CCRelay API key currently written into this client. */
+  apiKeyName?: string;
+  /** Claude Desktop encrypted the stored key, so CCRelay cannot read it back. */
+  apiKeySealed?: boolean;
+  /**
+   * How this client's API key stands when API keys are enabled.
+   * `sealed` means Claude Desktop encrypted the value and CCRelay cannot read it back.
+   */
+  apiKeySetup?: ClientApiKeySetup;
 }
+
+export type ClientApiKeySetup =
+  | "not_configured"
+  | "missing_key"
+  | "invalid_key"
+  | "valid_key"
+  | "sealed";
 
 function formatScalarFieldValue(value: unknown): string | undefined {
   if (value === undefined || value === null) {
@@ -143,6 +161,8 @@ function itemFromFields(
     expectedCustomHeaders?: Record<string, string>;
     modelProvider?: string;
     model?: string;
+    apiKeyName?: string;
+    apiKeySealed?: boolean;
   }
 ): ClientConfigItem {
   const status = resolveStatusFromFields(fields, {
@@ -161,6 +181,8 @@ function itemFromFields(
     ...(options?.modelProvider !== undefined ? { modelProvider: options.modelProvider } : {}),
     ...(options?.model !== undefined ? { model: options.model } : {}),
     ...(options?.message !== undefined ? { message: options.message } : {}),
+    ...(options?.apiKeyName ? { apiKeyName: options.apiKeyName } : {}),
+    ...(options?.apiKeySealed ? { apiKeySealed: true } : {}),
   };
 }
 
@@ -191,6 +213,14 @@ export interface ClientConfigGetResponse {
   expectedAnthropicBase: string;
   expectedCodexBaseUrl: string;
   port: number;
+  apiKeysEnabled: boolean;
+  apiKeys: Array<{
+    id: string;
+    name: string;
+    enabled: boolean;
+    allowAllProviders: boolean;
+    providers: string[];
+  }>;
   claudeDesktop: ClientConfigItem | null;
   claudeCode: ClientConfigItem;
   codex: ClientConfigItem;
@@ -254,10 +284,180 @@ export function isLocalProxyCodexBase(urlStr: string, port: number): boolean {
   return u.pathname === "/openai" || u.pathname === "/openai/";
 }
 
-/* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env object keys */
-function buildClaudeDefaultEnv(port: number): Record<string, string | number> {
+export const CCRELAY_CLIENT_KEY_PLACEHOLDER = "ccrelay_apikey_placehold_do_not_need_to_setup_here";
+
+export const CLAUDE_DESKTOP_SEALED_PREFIX = "__sealed__:v1:";
+/** Shown instead of the ciphertext Claude Desktop writes over the gateway key. */
+export const CLAUDE_DESKTOP_SEALED_DISPLAY = "(sealed by Claude Desktop)";
+
+export interface ClientConfigApiKeyContext {
+  enabled: boolean;
+  keys: Array<{ id?: string; name?: string; key: string; enabled: boolean }>;
+  /** Key id CCRelay last wrote into Claude Desktop. Used when Desktop has sealed the value. */
+  claudeDesktopApiKeyId?: string;
+}
+
+function clientApiKeyContextFromConfig(
+  apiKeys: ApiKeysConfig | undefined,
+  claudeDesktopApiKeyId?: string
+): ClientConfigApiKeyContext {
   return {
-    ANTHROPIC_AUTH_TOKEN: "ccrelay_apikey_placehold_do_not_need_to_setup_here",
+    enabled: apiKeys?.enabled === true,
+    keys: (apiKeys?.keys ?? []).map(k => ({
+      id: k.id,
+      name: k.name,
+      key: k.key,
+      enabled: k.enabled,
+    })),
+    ...(claudeDesktopApiKeyId ? { claudeDesktopApiKeyId } : {}),
+  };
+}
+
+export function isClaudeDesktopSealedApiKey(value: unknown): boolean {
+  return typeof value === "string" && value.trimStart().startsWith(CLAUDE_DESKTOP_SEALED_PREFIX);
+}
+
+function enabledKeyById(
+  ctx: ClientConfigApiKeyContext | undefined,
+  id: string | undefined
+): { id?: string; name?: string; key: string; enabled: boolean } | undefined {
+  if (!ctx || !id) {
+    return undefined;
+  }
+  return ctx.keys.find(k => k.id === id && k.enabled);
+}
+
+function enabledKeyBySecret(
+  ctx: ClientConfigApiKeyContext | undefined,
+  token: unknown
+): { id?: string; name?: string; key: string; enabled: boolean } | undefined {
+  if (!ctx || typeof token !== "string") {
+    return undefined;
+  }
+  const trimmed = token.trim();
+  return ctx.keys.find(k => k.enabled && k.key === trimmed);
+}
+
+function plaintextApiKeyInfo(
+  token: unknown,
+  ctx: ClientConfigApiKeyContext | undefined
+): { apiKeyName?: string } {
+  if (!ctx?.enabled) {
+    return {};
+  }
+  const match = enabledKeyBySecret(ctx, token);
+  return match?.name ? { apiKeyName: match.name } : {};
+}
+
+function desktopApiKeyDisplay(
+  value: unknown,
+  ctx: ClientConfigApiKeyContext | undefined
+): string | undefined {
+  if (ctx?.enabled && isClaudeDesktopSealedApiKey(value)) {
+    return CLAUDE_DESKTOP_SEALED_DISPLAY;
+  }
+  return ctx?.enabled ? maskedClientSecret(value) : formatScalarFieldValue(value);
+}
+
+function desktopApiKeyOk(value: unknown, ctx: ClientConfigApiKeyContext | undefined): boolean {
+  if (!ctx?.enabled) {
+    return tokenMatchesEnabledApiKey(value, ctx);
+  }
+  if (isClaudeDesktopSealedApiKey(value)) {
+    return Boolean(enabledKeyById(ctx, ctx.claudeDesktopApiKeyId));
+  }
+  return tokenMatchesEnabledApiKey(value, ctx);
+}
+
+function desktopApiKeyInfo(
+  value: unknown,
+  ctx: ClientConfigApiKeyContext | undefined
+): { apiKeyName?: string; apiKeySealed?: boolean } {
+  if (!ctx?.enabled) {
+    return {};
+  }
+  if (isClaudeDesktopSealedApiKey(value)) {
+    const recorded = enabledKeyById(ctx, ctx.claudeDesktopApiKeyId);
+    return {
+      apiKeySealed: true,
+      ...(recorded?.name ? { apiKeyName: recorded.name } : {}),
+    };
+  }
+  return plaintextApiKeyInfo(value, ctx);
+}
+
+const CLIENT_KEY_PLACEHOLDERS = new Set<string>([CCRELAY_CLIENT_KEY_PLACEHOLDER, "1"]);
+
+/** Classify a client config for the API-key reminder. Sealed values are not judged. */
+export function classifyClientApiKeySetup(
+  configured: boolean,
+  token: unknown,
+  ctx: ClientConfigApiKeyContext | undefined
+): ClientApiKeySetup | undefined {
+  if (!ctx?.enabled) {
+    return undefined;
+  }
+  if (!configured) {
+    return "not_configured";
+  }
+  if (isClaudeDesktopSealedApiKey(token)) {
+    return "sealed";
+  }
+  if (typeof token !== "string" || !token.trim() || CLIENT_KEY_PLACEHOLDERS.has(token.trim())) {
+    return "missing_key";
+  }
+  if (ctx.keys.some(key => key.enabled && key.key === token.trim())) {
+    return "valid_key";
+  }
+  return "invalid_key";
+}
+
+function withApiKeySetup(
+  item: ClientConfigItem,
+  ctx: ClientConfigApiKeyContext | undefined,
+  baseUrlKey: string,
+  token: unknown
+): ClientConfigItem {
+  const setup = classifyClientApiKeySetup(
+    Boolean(item.fields.find(field => field.key === baseUrlKey)?.ok),
+    token,
+    ctx
+  );
+  return setup ? { ...item, apiKeySetup: setup } : item;
+}
+
+function tokenMatchesEnabledApiKey(
+  token: unknown,
+  ctx: ClientConfigApiKeyContext | undefined
+): boolean {
+  if (!ctx?.enabled) {
+    return isNonEmptyScalar(token);
+  }
+  if (typeof token !== "string") {
+    return false;
+  }
+  const trimmed = token.trim();
+  if (!trimmed || trimmed === CCRELAY_CLIENT_KEY_PLACEHOLDER || trimmed === "1") {
+    return false;
+  }
+  return ctx.keys.some(k => k.enabled && k.key === trimmed);
+}
+
+function maskedClientSecret(value: unknown): string | undefined {
+  const raw = formatScalarFieldValue(value);
+  if (raw === undefined) {
+    return undefined;
+  }
+  return maskApiKeyValue(raw);
+}
+
+/* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env object keys */
+function buildClaudeDefaultEnv(
+  port: number,
+  authToken: string = CCRELAY_CLIENT_KEY_PLACEHOLDER
+): Record<string, string | number> {
+  return {
+    ANTHROPIC_AUTH_TOKEN: authToken,
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}/anthropic`,
     API_TIMEOUT_MS: "3000000",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1,
@@ -311,7 +511,8 @@ function findHeaderValueCaseInsensitive(
 
 export function buildClaudeCodeFields(
   env: Record<string, unknown> | undefined,
-  port: number
+  port: number,
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): ClientConfigField[] {
   const baseUrlRaw = env?.ANTHROPIC_BASE_URL;
   const baseUrlStr = formatScalarFieldValue(baseUrlRaw)?.trim();
@@ -319,6 +520,7 @@ export function buildClaudeCodeFields(
   const authToken = env?.ANTHROPIC_AUTH_TOKEN;
   const timeout = env?.API_TIMEOUT_MS;
   const disableTraffic = env?.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC;
+  const keysOn = apiKeyCtx?.enabled === true;
 
   return [
     {
@@ -329,9 +531,9 @@ export function buildClaudeCodeFields(
     },
     {
       key: "ANTHROPIC_AUTH_TOKEN",
-      expected: "(non-empty)",
-      current: formatScalarFieldValue(authToken),
-      ok: isNonEmptyScalar(authToken),
+      expected: keysOn ? "(active CCRelay API key)" : "(non-empty)",
+      current: keysOn ? maskedClientSecret(authToken) : formatScalarFieldValue(authToken),
+      ok: tokenMatchesEnabledApiKey(authToken, apiKeyCtx),
     },
     {
       key: "API_TIMEOUT_MS",
@@ -350,9 +552,10 @@ export function buildClaudeCodeFields(
 
 export function getClaudeCodeEnvGaps(
   env: Record<string, unknown> | undefined,
-  port: number
+  port: number,
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): string[] {
-  return buildClaudeCodeFields(env, port)
+  return buildClaudeCodeFields(env, port, apiKeyCtx)
     .filter(f => !f.ok)
     .map(f => f.key);
 }
@@ -388,7 +591,8 @@ function readClaudeDefaultModelsFromFile(claudePath: string): ClaudeDefaultModel
 
 export const CODEX_DEFAULT_MODEL = "gpt-5.4-mini";
 
-function buildCodexTemplate(port: number, model: string): string {
+function buildCodexTemplate(port: number, model: string, apiKey?: string): string {
+  const bearerLine = apiKey ? `experimental_bearer_token = "${apiKey}"\n` : "";
   return `# Generated by CCRelay dashboard — Codex -> local proxy
 model = "${model}"
 model_provider = "ccrelay"
@@ -397,16 +601,21 @@ model_catalog_json = "${CCRELAY_CODEX_MODEL_CATALOG_FILENAME}"
 [model_providers.ccrelay]
 name = "CCRelay"
 base_url = "http://127.0.0.1:${port}/openai"
-`;
+${bearerLine}`;
 }
 
 /**
  * Point Codex at CCRelay without replacing the rest of config.toml.
  * Updates model, model_provider, model_catalog_json, and [model_providers.ccrelay].
  */
-export function patchCodexConfigContent(existing: string, port: number, model: string): string {
+export function patchCodexConfigContent(
+  existing: string,
+  port: number,
+  model: string,
+  apiKey?: string
+): string {
   if (!existing.trim()) {
-    return buildCodexTemplate(port, model);
+    return buildCodexTemplate(port, model, apiKey);
   }
   const baseUrl = `http://127.0.0.1:${port}/openai`;
   const lines = existing.split(/\r?\n/);
@@ -417,6 +626,7 @@ export function patchCodexConfigContent(existing: string, port: number, model: s
   let sawCcrelaySection = false;
   let sawName = false;
   let sawBase = false;
+  let sawBearer = false;
   const out = lines.map(line => {
     const trimmed = line.trim();
     const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
@@ -451,6 +661,10 @@ export function patchCodexConfigContent(existing: string, port: number, model: s
         sawBase = true;
         return `base_url = "${baseUrl}"`;
       }
+      if (apiKey && /^\s*experimental_bearer_token\s*=/.test(line)) {
+        sawBearer = true;
+        return `experimental_bearer_token = "${apiKey}"`;
+      }
     }
     return line;
   });
@@ -477,7 +691,10 @@ export function patchCodexConfigContent(existing: string, port: number, model: s
       out.push("");
     }
     out.push("[model_providers.ccrelay]", `name = "CCRelay"`, `base_url = "${baseUrl}"`);
-  } else if (!sawName || !sawBase) {
+    if (apiKey) {
+      out.push(`experimental_bearer_token = "${apiKey}"`);
+    }
+  } else if (!sawName || !sawBase || (apiKey && !sawBearer)) {
     const header = out.findIndex(line => /^\s*\[model_providers\.ccrelay\]\s*$/.test(line));
     const inserts: string[] = [];
     if (!sawName) {
@@ -486,11 +703,102 @@ export function patchCodexConfigContent(existing: string, port: number, model: s
     if (!sawBase) {
       inserts.push(`base_url = "${baseUrl}"`);
     }
+    if (apiKey && !sawBearer) {
+      inserts.push(`experimental_bearer_token = "${apiKey}"`);
+    }
     out.splice(header + 1, 0, ...inserts);
   }
 
   const joined = out.join("\n");
   return existing.endsWith("\n") || existing.endsWith("\r\n") ? `${joined}\n` : joined;
+}
+
+/**
+ * Replace only experimental_bearer_token inside [model_providers.ccrelay].
+ * Returns undefined when that section is missing.
+ */
+export function patchCodexBearerTokenOnly(existing: string, apiKey: string): string | undefined {
+  if (!existing.trim()) {
+    return undefined;
+  }
+  const lines = existing.split(/\r?\n/);
+  let section = "";
+  let sawCcrelaySection = false;
+  let sawBearer = false;
+  const out = lines.map(line => {
+    const trimmed = line.trim();
+    const sectionMatch = trimmed.match(/^\[([^\]]+)\]$/);
+    if (sectionMatch) {
+      section = sectionMatch[1];
+      if (section === "model_providers.ccrelay") {
+        sawCcrelaySection = true;
+      }
+      return line;
+    }
+    if (section === "model_providers.ccrelay" && /^\s*experimental_bearer_token\s*=/.test(line)) {
+      sawBearer = true;
+      return `experimental_bearer_token = "${apiKey}"`;
+    }
+    return line;
+  });
+  if (!sawCcrelaySection) {
+    return undefined;
+  }
+  if (!sawBearer) {
+    const header = out.findIndex(line => /^\s*\[model_providers\.ccrelay\]\s*$/.test(line));
+    out.splice(header + 1, 0, `experimental_bearer_token = "${apiKey}"`);
+  }
+  const joined = out.join("\n");
+  return existing.endsWith("\n") || existing.endsWith("\r\n") ? `${joined}\n` : joined;
+}
+
+/* eslint-disable @typescript-eslint/naming-convention -- Claude Code settings.json env keys */
+export function claudeCodeReadyForApiKeyWrite(
+  root: Record<string, unknown> | undefined,
+  port: number
+): boolean {
+  const env = root?.env;
+  if (!env || typeof env !== "object" || Array.isArray(env)) {
+    return false;
+  }
+  const base = (env as Record<string, unknown>).ANTHROPIC_BASE_URL;
+  return typeof base === "string" && isLocalProxyAnthropicBase(base, port);
+}
+
+export function patchClaudeCodeAuthTokenOnly(
+  root: Record<string, unknown>,
+  apiKey: string
+): Record<string, unknown> {
+  const env =
+    root.env && typeof root.env === "object" && !Array.isArray(root.env)
+      ? (root.env as Record<string, unknown>)
+      : {};
+  return { ...root, env: { ...env, ANTHROPIC_AUTH_TOKEN: apiKey } };
+}
+/* eslint-enable @typescript-eslint/naming-convention */
+
+export function codexReadyForApiKeyWrite(raw: string, port: number): boolean {
+  if (!raw.trim()) {
+    return false;
+  }
+  const toml = parseTomlLite(raw);
+  const baseUrl = toml.sections["model_providers.ccrelay"]?.base_url;
+  return toml.top.model_provider === "ccrelay" && isLocalProxyCodexBase(baseUrl ?? "", port);
+}
+
+export function claudeDesktopReadyForApiKeyWrite(
+  config: Record<string, unknown> | undefined,
+  port: number
+): boolean {
+  const base = config?.inferenceGatewayBaseUrl;
+  return typeof base === "string" && isLocalProxyAnthropicBase(base, port);
+}
+
+export function patchClaudeDesktopApiKeyOnly(
+  config: Record<string, unknown>,
+  apiKey: string
+): Record<string, unknown> {
+  return { ...config, inferenceGatewayApiKey: apiKey };
 }
 
 async function resolveCurrentProviderModels(
@@ -562,24 +870,38 @@ export function parseTomlLite(content: string): ParsedTomlLite {
   return { top, sections };
 }
 
-function detectClaude(claudePath: string, port: number): ClientConfigItem {
+function detectClaude(
+  claudePath: string,
+  port: number,
+  apiKeyCtx?: ClientConfigApiKeyContext
+): ClientConfigItem {
   const filePath = claudePath;
   if (!fs.existsSync(claudePath)) {
-    return itemFromFields(filePath, buildClaudeCodeFields(undefined, port), {
-      baseUrlKey: "ANTHROPIC_BASE_URL",
-    });
+    return withApiKeySetup(
+      itemFromFields(filePath, buildClaudeCodeFields(undefined, port, apiKeyCtx), {
+        baseUrlKey: "ANTHROPIC_BASE_URL",
+      }),
+      apiKeyCtx,
+      "ANTHROPIC_BASE_URL",
+      undefined
+    );
   }
   const raw = fs.readFileSync(claudePath, "utf-8");
   let parsed: { env?: Record<string, unknown> };
   try {
     parsed = JSON.parse(raw) as { env?: Record<string, unknown> };
   } catch {
-    return {
-      status: "invalid",
-      filePath: redactHomeInPath(filePath),
-      fields: [],
-      message: "Invalid JSON",
-    };
+    return withApiKeySetup(
+      {
+        status: "invalid",
+        filePath: redactHomeInPath(filePath),
+        fields: [],
+        message: "Invalid JSON",
+      },
+      apiKeyCtx,
+      "ANTHROPIC_BASE_URL",
+      undefined
+    );
   }
 
   const env = parsed.env;
@@ -591,40 +913,58 @@ function detectClaude(claudePath: string, port: number): ClientConfigItem {
         ? String(base).trim()
         : undefined;
 
-  const fields = buildClaudeCodeFields(env, port);
+  const fields = buildClaudeCodeFields(env, port, apiKeyCtx);
+  const keyInfo = plaintextApiKeyInfo(env?.ANTHROPIC_AUTH_TOKEN, apiKeyCtx);
+
+  const token = env?.ANTHROPIC_AUTH_TOKEN;
+  const finish = (item: ClientConfigItem) =>
+    withApiKeySetup(item, apiKeyCtx, "ANTHROPIC_BASE_URL", token);
 
   if (baseStr === undefined) {
     if (base !== undefined && base !== null) {
-      return itemFromFields(filePath, fields, {
-        baseUrlKey: "ANTHROPIC_BASE_URL",
-        hasInvalidBaseType: true,
-        currentValue: JSON.stringify(base),
-        message: "ANTHROPIC_BASE_URL must be a string",
-      });
+      return finish(
+        itemFromFields(filePath, fields, {
+          baseUrlKey: "ANTHROPIC_BASE_URL",
+          hasInvalidBaseType: true,
+          currentValue: JSON.stringify(base),
+          message: "ANTHROPIC_BASE_URL must be a string",
+          ...keyInfo,
+        })
+      );
     }
-    return itemFromFields(filePath, fields, {
-      baseUrlKey: "ANTHROPIC_BASE_URL",
-      message: "ANTHROPIC_BASE_URL not set in env",
-    });
+    return finish(
+      itemFromFields(filePath, fields, {
+        baseUrlKey: "ANTHROPIC_BASE_URL",
+        message: "ANTHROPIC_BASE_URL not set in env",
+        ...keyInfo,
+      })
+    );
   }
 
   if (baseStr === "") {
-    return itemFromFields(filePath, fields, {
-      baseUrlKey: "ANTHROPIC_BASE_URL",
-      message: "ANTHROPIC_BASE_URL not set in env",
-    });
+    return finish(
+      itemFromFields(filePath, fields, {
+        baseUrlKey: "ANTHROPIC_BASE_URL",
+        message: "ANTHROPIC_BASE_URL not set in env",
+        ...keyInfo,
+      })
+    );
   }
 
-  return itemFromFields(filePath, fields, {
-    baseUrlKey: "ANTHROPIC_BASE_URL",
-    currentValue: baseStr,
-  });
+  return finish(
+    itemFromFields(filePath, fields, {
+      baseUrlKey: "ANTHROPIC_BASE_URL",
+      currentValue: baseStr,
+      ...keyInfo,
+    })
+  );
 }
 
 export function buildCodexFields(
   toml: ParsedTomlLite,
   port: number,
-  availableModelIds?: readonly string[]
+  availableModelIds?: readonly string[],
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): ClientConfigField[] {
   const expectedBase = `http://127.0.0.1:${port}/openai`;
   const modelProvider = toml.top.model_provider;
@@ -635,6 +975,10 @@ export function buildCodexFields(
   const catalogJson = toml.top.model_catalog_json;
   const catalogOk =
     isCcrelayCatalogPointer(catalogJson) && catalogFileExists(path.dirname(CODEX_CONFIG()));
+  const bearer = modelProvider
+    ? toml.sections[`model_providers.${modelProvider}`]?.experimental_bearer_token
+    : undefined;
+  const keysOn = apiKeyCtx?.enabled === true;
 
   const available =
     availableModelIds && availableModelIds.length > 0
@@ -668,39 +1012,64 @@ export function buildCodexFields(
       current: catalogJson,
       ok: catalogOk,
     },
+    ...(keysOn
+      ? [
+          {
+            key: "model_providers.ccrelay.experimental_bearer_token",
+            expected: "(active CCRelay API key)",
+            current: maskedClientSecret(bearer),
+            ok: tokenMatchesEnabledApiKey(bearer, apiKeyCtx),
+          },
+        ]
+      : []),
   ];
 }
 
 function detectCodex(
   codexPath: string,
   port: number,
-  availableModelIds?: readonly string[]
+  availableModelIds?: readonly string[],
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): ClientConfigItem {
   const filePath = codexPath;
   if (!fs.existsSync(codexPath)) {
-    return itemFromFields(
-      filePath,
-      buildCodexFields({ top: {}, sections: {} }, port, availableModelIds),
-      {
-        baseUrlKey: "model_providers.ccrelay.base_url",
-      }
+    return withApiKeySetup(
+      itemFromFields(
+        filePath,
+        buildCodexFields({ top: {}, sections: {} }, port, availableModelIds, apiKeyCtx),
+        {
+          baseUrlKey: "model_providers.ccrelay.base_url",
+        }
+      ),
+      apiKeyCtx,
+      "model_providers.ccrelay.base_url",
+      undefined
     );
   }
   const raw = fs.readFileSync(codexPath, "utf-8");
   const toml = parseTomlLite(raw);
   const modelProvider = toml.top.model_provider;
   const model = toml.top.model;
-  const fields = buildCodexFields(toml, port, availableModelIds);
+  const fields = buildCodexFields(toml, port, availableModelIds, apiKeyCtx);
   const baseUrl = modelProvider
     ? toml.sections[`model_providers.${modelProvider}`]?.base_url
     : undefined;
+  const bearer = modelProvider
+    ? toml.sections[`model_providers.${modelProvider}`]?.experimental_bearer_token
+    : undefined;
 
-  return itemFromFields(filePath, fields, {
-    baseUrlKey: "model_providers.ccrelay.base_url",
-    currentValue: baseUrl,
-    modelProvider,
-    model,
-  });
+  return withApiKeySetup(
+    itemFromFields(filePath, fields, {
+      baseUrlKey: "model_providers.ccrelay.base_url",
+      currentValue: baseUrl,
+      modelProvider,
+      model,
+      ...plaintextApiKeyInfo(bearer, apiKeyCtx),
+    }),
+    apiKeyCtx,
+    "model_providers.ccrelay.base_url",
+    bearer
+  );
 }
 
 interface ClaudeDesktopMeta {
@@ -762,7 +1131,8 @@ export function isCoworkEgressAllowed(hosts: unknown): boolean {
 export function buildClaudeDesktopFields(
   parsed: Record<string, unknown>,
   port: number,
-  deploymentMode?: string
+  deploymentMode?: string,
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): ClientConfigField[] {
   const customHeaders = readClaudeDesktopCustomHeaders(parsed);
 
@@ -789,11 +1159,9 @@ export function buildClaudeDesktopFields(
     },
     {
       key: "inferenceGatewayApiKey",
-      expected: "(non-empty)",
-      current: formatScalarFieldValue(parsed.inferenceGatewayApiKey),
-      ok:
-        typeof parsed.inferenceGatewayApiKey === "string" &&
-        String(parsed.inferenceGatewayApiKey).trim() !== "",
+      expected: apiKeyCtx?.enabled ? "(active CCRelay API key)" : "(non-empty)",
+      current: desktopApiKeyDisplay(parsed.inferenceGatewayApiKey, apiKeyCtx),
+      ok: desktopApiKeyOk(parsed.inferenceGatewayApiKey, apiKeyCtx),
     },
     {
       key: "coworkEgressAllowedHosts",
@@ -842,9 +1210,10 @@ export function buildClaudeDesktopFields(
 export function getClaudeDesktopConfigGaps(
   parsed: Record<string, unknown>,
   port: number,
-  deploymentMode?: string
+  deploymentMode?: string,
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): { baseOk: boolean; trimmedBase?: string; gaps: string[] } {
-  const fields = buildClaudeDesktopFields(parsed, port, deploymentMode);
+  const fields = buildClaudeDesktopFields(parsed, port, deploymentMode, apiKeyCtx);
   const baseField = fields.find(f => f.key === "inferenceGatewayBaseUrl");
   return {
     baseOk: baseField?.ok ?? false,
@@ -873,55 +1242,74 @@ function evaluateClaudeDesktopConfig(
   configPath: string,
   parsed: Record<string, unknown>,
   port: number,
-  deploymentMode?: string
+  deploymentMode?: string,
+  apiKeyCtx?: ClientConfigApiKeyContext
 ): ClientConfigItem {
   const expectedCustomHeaders = expectedClaudeDesktopCustomHeaders();
   const customHeaders = readClaudeDesktopCustomHeaders(parsed);
-  const fields = buildClaudeDesktopFields(parsed, port, deploymentMode);
+  const fields = buildClaudeDesktopFields(parsed, port, deploymentMode, apiKeyCtx);
   const baseField = fields.find(f => f.key === "inferenceGatewayBaseUrl");
 
-  return itemFromFields(configPath, fields, {
-    baseUrlKey: "inferenceGatewayBaseUrl",
-    currentValue: baseField?.current,
-    customHeaders,
-    expectedCustomHeaders,
-  });
+  return withApiKeySetup(
+    itemFromFields(configPath, fields, {
+      baseUrlKey: "inferenceGatewayBaseUrl",
+      currentValue: baseField?.current,
+      customHeaders,
+      expectedCustomHeaders,
+      ...desktopApiKeyInfo(parsed.inferenceGatewayApiKey, apiKeyCtx),
+    }),
+    apiKeyCtx,
+    "inferenceGatewayBaseUrl",
+    parsed.inferenceGatewayApiKey
+  );
 }
 
-function detectClaudeDesktop(dir: string | null, port: number): ClientConfigItem | null {
+function detectClaudeDesktop(
+  dir: string | null,
+  port: number,
+  apiKeyCtx?: ClientConfigApiKeyContext
+): ClientConfigItem | null {
   if (!dir) {
     return null;
   }
   const filePath = path.join(dir, "configLibrary");
+  const unfinished = (configPath: string) =>
+    withApiKeySetup(
+      itemFromFields(configPath, buildClaudeDesktopFields({}, port, undefined, apiKeyCtx), {
+        baseUrlKey: "inferenceGatewayBaseUrl",
+      }),
+      apiKeyCtx,
+      "inferenceGatewayBaseUrl",
+      undefined
+    );
   if (!fs.existsSync(dir)) {
-    return itemFromFields(filePath, buildClaudeDesktopFields({}, port), {
-      baseUrlKey: "inferenceGatewayBaseUrl",
-    });
+    return unfinished(filePath);
   }
   const meta = readClaudeDesktopMeta(dir);
   if (!meta) {
-    return itemFromFields(path.join(filePath, "_meta.json"), buildClaudeDesktopFields({}, port), {
-      baseUrlKey: "inferenceGatewayBaseUrl",
-    });
+    return unfinished(path.join(filePath, "_meta.json"));
   }
   const configPath = path.join(filePath, `${meta.appliedId}.json`);
   if (!fs.existsSync(configPath)) {
-    return itemFromFields(configPath, buildClaudeDesktopFields({}, port), {
-      baseUrlKey: "inferenceGatewayBaseUrl",
-    });
+    return unfinished(configPath);
   }
   try {
     const raw = fs.readFileSync(configPath, "utf-8");
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const deploymentMode = readClaudeDesktopDeploymentMode(dir);
-    return evaluateClaudeDesktopConfig(configPath, parsed, port, deploymentMode);
+    return evaluateClaudeDesktopConfig(configPath, parsed, port, deploymentMode, apiKeyCtx);
   } catch {
-    return {
-      status: "invalid",
-      filePath: redactHomeInPath(configPath),
-      fields: [],
-      message: "Invalid JSON",
-    };
+    return withApiKeySetup(
+      {
+        status: "invalid",
+        filePath: redactHomeInPath(configPath),
+        fields: [],
+        message: "Invalid JSON",
+      },
+      apiKeyCtx,
+      "inferenceGatewayBaseUrl",
+      undefined
+    );
   }
 }
 
@@ -945,13 +1333,26 @@ export async function handleGetClientConfig(
   const claudeCli = await detectClaudeCliVersion({ enabled: detectionEnabled });
   const availableModels = await resolveCurrentProviderModels();
   const availableModelIds = availableModels.map(m => m.slug);
+  const apiKeys = serverInstance.getConfig().apiKeysConfig;
+  const apiKeyCtx = clientApiKeyContextFromConfig(
+    apiKeys,
+    serverInstance.getConfig().getClaudeDesktopApiKeyId()
+  );
   const body: ClientConfigGetResponse = {
     expectedAnthropicBase,
     expectedCodexBaseUrl,
     port,
-    claudeCode: detectClaude(claudePath, port),
-    codex: detectCodex(CODEX_CONFIG(), port, availableModelIds),
-    claudeDesktop: detectClaudeDesktop(claudeDesktopDir(), port),
+    apiKeysEnabled: apiKeys.enabled,
+    apiKeys: apiKeys.keys.map(k => ({
+      id: k.id,
+      name: k.name,
+      enabled: k.enabled,
+      allowAllProviders: k.allowAllProviders,
+      providers: k.providers,
+    })),
+    claudeCode: detectClaude(claudePath, port, apiKeyCtx),
+    codex: detectCodex(CODEX_CONFIG(), port, availableModelIds, apiKeyCtx),
+    claudeDesktop: detectClaudeDesktop(claudeDesktopDir(), port, apiKeyCtx),
     codexAvailableModels: availableModels.map(m => ({
       id: m.slug,
       displayName: m.displayName,
@@ -1029,9 +1430,11 @@ export async function handleApplyClientConfig(
   const port = serverInstance.getConfig().port;
   const claudePath = CLAUDE_SETTINGS();
   const codexPath = CODEX_CONFIG();
-  const existingClaude = detectClaude(claudePath, port);
+  const apiKeys = serverInstance.getConfig().apiKeysConfig;
+  const apiKeyCtx = clientApiKeyContextFromConfig(apiKeys);
+  const existingClaude = detectClaude(claudePath, port, apiKeyCtx);
   const availableModelIds = (await resolveCurrentProviderModels()).map(m => m.slug);
-  const existingCodex = detectCodex(codexPath, port, availableModelIds);
+  const existingCodex = detectCodex(codexPath, port, availableModelIds, apiKeyCtx);
 
   try {
     const body = await parseJsonBody<{
@@ -1041,10 +1444,12 @@ export async function handleApplyClientConfig(
       restore?: boolean;
       patchClaudeModelsOnly?: boolean;
       patchCodexModelOnly?: boolean;
+      patchApiKeyOnly?: boolean;
       claudeDefaultModels?: { opus?: string; sonnet?: string; haiku?: string };
       codexVision?: { all?: boolean; modelIds?: string[] };
       codexExclude?: { protocols?: string[]; modelIds?: string[] };
       codexPrimaryModel?: string;
+      apiKeyId?: string;
     }>(req);
     const target = body.target;
     const overwrite = Boolean(body.overwrite);
@@ -1055,6 +1460,29 @@ export async function handleApplyClientConfig(
       });
       return;
     }
+
+    const resolveApplyApiKey = (): string | undefined => {
+      if (!apiKeys.enabled) {
+        return undefined;
+      }
+      const id = typeof body.apiKeyId === "string" ? body.apiKeyId.trim() : "";
+      if (!id) {
+        sendJson(res, 400, {
+          status: "error",
+          message: "apiKeyId is required when API keys are enabled",
+        });
+        return undefined;
+      }
+      const record = apiKeys.keys.find(k => k.id === id);
+      if (!record || !record.enabled) {
+        sendJson(res, 400, {
+          status: "error",
+          message: "Selected API key is missing or disabled",
+        });
+        return undefined;
+      }
+      return record.key;
+    };
 
     // ── Restore mode: remove CCRelay-injected settings ──
     if (body.restore) {
@@ -1145,6 +1573,7 @@ export async function handleApplyClientConfig(
       if (target === "claudeDesktop") {
         const dir = claudeDesktopDir();
         if (!dir || !fs.existsSync(dir)) {
+          serverInstance.getConfig().setClaudeDesktopApiKeyId(undefined);
           sendJson(res, 200, { status: "ok", message: "No Claude-3p directory to clean up" });
           return;
         }
@@ -1178,12 +1607,109 @@ export async function handleApplyClientConfig(
         if (fs.existsSync(devSettingsPath)) {
           fs.unlinkSync(devSettingsPath);
         }
+        serverInstance.getConfig().setClaudeDesktopApiKeyId(undefined);
         sendJson(res, 200, {
           status: "ok",
           message: `Removed CCRelay config from ${dir}`,
         });
         return;
       }
+    }
+
+    if (body.patchApiKeyOnly) {
+      if (!apiKeys.enabled) {
+        sendJson(res, 400, {
+          status: "error",
+          message: "API keys are not enabled",
+        });
+        return;
+      }
+      const applyApiKey = resolveApplyApiKey();
+      if (applyApiKey === undefined) {
+        return;
+      }
+      const apiKeyId = typeof body.apiKeyId === "string" ? body.apiKeyId.trim() : "";
+      const notConfigured = {
+        status: "error" as const,
+        message: "Client is not pointed at CCRelay. Apply CCRelay settings first.",
+      };
+
+      if (target === "claudeCode") {
+        if (!fs.existsSync(claudePath)) {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        let root: Record<string, unknown>;
+        try {
+          root = JSON.parse(fs.readFileSync(claudePath, "utf-8")) as Record<string, unknown>;
+        } catch {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        if (!claudeCodeReadyForApiKeyWrite(root, port)) {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        const next = patchClaudeCodeAuthTokenOnly(root, applyApiKey);
+        fs.writeFileSync(claudePath, `${JSON.stringify(next, null, 2)}\n`, "utf-8");
+        sendJson(res, 200, { status: "ok", message: `Updated API key in ${claudePath}` });
+        return;
+      }
+
+      if (target === "codex") {
+        if (!fs.existsSync(codexPath)) {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        const raw = fs.readFileSync(codexPath, "utf-8");
+        if (!codexReadyForApiKeyWrite(raw, port)) {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        const updated = patchCodexBearerTokenOnly(raw, applyApiKey);
+        if (!updated) {
+          sendJson(res, 400, notConfigured);
+          return;
+        }
+        fs.writeFileSync(codexPath, updated, "utf-8");
+        sendJson(res, 200, { status: "ok", message: `Updated API key in ${codexPath}` });
+        return;
+      }
+
+      const dir = claudeDesktopDir();
+      if (!dir) {
+        sendJson(res, 400, {
+          status: "error",
+          message: "Claude Desktop configuration is not supported on this platform.",
+        });
+        return;
+      }
+      const meta = readClaudeDesktopMeta(dir);
+      if (!meta) {
+        sendJson(res, 400, notConfigured);
+        return;
+      }
+      const configPath = path.join(dir, "configLibrary", `${meta.appliedId}.json`);
+      if (!fs.existsSync(configPath)) {
+        sendJson(res, 400, notConfigured);
+        return;
+      }
+      let ccConfig: Record<string, unknown>;
+      try {
+        ccConfig = JSON.parse(fs.readFileSync(configPath, "utf-8")) as Record<string, unknown>;
+      } catch {
+        sendJson(res, 400, notConfigured);
+        return;
+      }
+      if (!claudeDesktopReadyForApiKeyWrite(ccConfig, port)) {
+        sendJson(res, 400, notConfigured);
+        return;
+      }
+      const nextDesktop = patchClaudeDesktopApiKeyOnly(ccConfig, applyApiKey);
+      fs.writeFileSync(configPath, `${JSON.stringify(nextDesktop, null, 2)}\n`, "utf-8");
+      serverInstance.getConfig().setClaudeDesktopApiKeyId(apiKeyId);
+      sendJson(res, 200, { status: "ok", message: `Updated API key in ${configPath}` });
+      return;
     }
 
     if (target === "claudeCode" && body.patchClaudeModelsOnly) {
@@ -1258,6 +1784,11 @@ export async function handleApplyClientConfig(
       return;
     }
 
+    const applyApiKey = resolveApplyApiKey();
+    if (apiKeys.enabled && applyApiKey === undefined) {
+      return;
+    }
+
     if (target === "claudeCode") {
       if (existingClaude.status === "wrong_target" && !overwrite) {
         sendJson(res, 409, {
@@ -1290,7 +1821,10 @@ export async function handleApplyClientConfig(
         }
       }
       const oldEnv = (root.env as Record<string, unknown>) || {};
-      const merged = { ...oldEnv, ...buildClaudeDefaultEnv(port) };
+      const merged = {
+        ...oldEnv,
+        ...buildClaudeDefaultEnv(port, applyApiKey ?? CCRELAY_CLIENT_KEY_PLACEHOLDER),
+      };
       root.env = merged;
       fs.writeFileSync(claudePath, `${JSON.stringify(root, null, 2)}\n`, "utf-8");
       sendJson(res, 200, { status: "ok", message: `Updated ${claudePath}` });
@@ -1322,7 +1856,11 @@ export async function handleApplyClientConfig(
         codexPrimaryModelFromBody(body.codexPrimaryModel)
       );
       const existing = fs.existsSync(codexPath) ? fs.readFileSync(codexPath, "utf-8") : "";
-      fs.writeFileSync(codexPath, patchCodexConfigContent(existing, port, codexModel), "utf-8");
+      fs.writeFileSync(
+        codexPath,
+        patchCodexConfigContent(existing, port, codexModel, applyApiKey),
+        "utf-8"
+      );
       sendJson(res, 200, { status: "ok", message: `Updated ${codexPath}` });
       return;
     }
@@ -1336,7 +1874,7 @@ export async function handleApplyClientConfig(
         });
         return;
       }
-      const existing = detectClaudeDesktop(dir, port);
+      const existing = detectClaudeDesktop(dir, port, apiKeyCtx);
       if (
         existing &&
         (existing.status === "wrong_target" || existing.status === "invalid") &&
@@ -1419,7 +1957,7 @@ export async function handleApplyClientConfig(
       ccConfig.disableDeploymentModeChooser = true;
       ccConfig.inferenceProvider = "gateway";
       ccConfig.inferenceGatewayBaseUrl = `http://127.0.0.1:${port}/anthropic`;
-      ccConfig.inferenceGatewayApiKey = "1";
+      ccConfig.inferenceGatewayApiKey = applyApiKey ?? "1";
       const existingHeaders = readClaudeDesktopCustomHeaders(ccConfig) ?? {};
       ccConfig.inferenceCustomHeaders = {
         ...existingHeaders,
@@ -1429,6 +1967,10 @@ export async function handleApplyClientConfig(
       ccConfig.disableEssentialTelemetry = true;
       ccConfig.disableNonessentialTelemetry = true;
       fs.writeFileSync(configPath, `${JSON.stringify(ccConfig, null, 2)}\n`, "utf-8");
+      const writtenKeyId = typeof body.apiKeyId === "string" ? body.apiKeyId.trim() : "";
+      serverInstance
+        .getConfig()
+        .setClaudeDesktopApiKeyId(apiKeys.enabled && writtenKeyId ? writtenKeyId : undefined);
 
       sendJson(res, 200, { status: "ok", message: `Updated Claude Desktop config in ${dir}` });
     }

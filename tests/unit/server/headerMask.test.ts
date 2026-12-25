@@ -77,6 +77,7 @@ describe("server: headerMask", () => {
       expect(SENSITIVE_HEADER_NAMES.has("x-api-key")).toBe(true);
       expect(SENSITIVE_HEADER_NAMES.has("proxy-authorization")).toBe(true);
       expect(SENSITIVE_HEADER_NAMES.has("acl-token")).toBe(true);
+      expect(SENSITIVE_HEADER_NAMES.has("x-ccrelay-api-key")).toBe(true);
       expect(SENSITIVE_HEADER_NAMES.has("content-type")).toBe(false);
     });
 

@@ -38,6 +38,10 @@ import type {
   ClaudeDesktopBundleVersions,
 } from "@/types/api";
 import ConfigFieldList from "@/features/client-config/ConfigFieldList";
+import ClientApiKeySection, {
+  CLIENT_API_KEY_SECTION_ID,
+  clientApiKeySectionNeeded,
+} from "@/features/client-config/ClientApiKeySection";
 
 const metaText = "text-xs text-muted-foreground";
 const sectionTitle = "text-sm font-medium";
@@ -368,12 +372,26 @@ export default function ClientConfigStatus() {
     "claudeCode" | "codex" | "claudeDesktop" | null
   >(null);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [selectedApiKeyId, setSelectedApiKeyId] = useState("");
+  const [apiKeySelectHint, setApiKeySelectHint] = useState(false);
+  const [writingApiKeyTo, setWritingApiKeyTo] = useState<
+    "claudeCode" | "codex" | "claudeDesktop" | "all" | null
+  >(null);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["clientConfig"],
     queryFn: () => api.getClientConfig(),
     refetchInterval: 60_000,
   });
+
+  const apiKeysEnabled = data?.apiKeysEnabled === true;
+  const enabledApiKeys = (data?.apiKeys ?? []).filter(k => k.enabled);
+  const effectiveApiKeyId =
+    selectedApiKeyId && enabledApiKeys.some(key => key.id === selectedApiKeyId)
+      ? selectedApiKeyId
+      : enabledApiKeys.length === 1
+        ? enabledApiKeys[0].id
+        : "";
 
   const { data: settingsConfig } = useQuery({
     queryKey: ["config"],
@@ -402,6 +420,7 @@ export default function ClientConfigStatus() {
         modelIds: string[];
       };
       codexPrimaryModel?: string;
+      apiKeyId?: string;
     }) => api.applyClientConfig(args),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clientConfig"] });
@@ -450,6 +469,27 @@ export default function ClientConfigStatus() {
     },
   });
 
+  const writeApiKeyMutation = useMutation({
+    mutationFn: async (args: {
+      targets: Array<"claudeCode" | "codex" | "claudeDesktop">;
+      apiKeyId: string;
+    }) => {
+      for (const target of args.targets) {
+        await api.applyClientConfig({
+          target,
+          patchApiKeyOnly: true,
+          apiKeyId: args.apiKeyId,
+        });
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["clientConfig"] });
+    },
+    onSettled: () => {
+      setWritingApiKeyTo(null);
+    },
+  });
+
   const restoreMutation = useMutation({
     mutationFn: (target: "claudeCode" | "codex" | "claudeDesktop") =>
       api.applyClientConfig({ target, restore: true }),
@@ -482,6 +522,7 @@ export default function ClientConfigStatus() {
       ...(codexVision ? { codexVision } : {}),
       ...(codexExclude ? { codexExclude } : {}),
       ...(codexPrimaryModel !== undefined ? { codexPrimaryModel } : {}),
+      ...(data?.apiKeysEnabled && effectiveApiKeyId ? { apiKeyId: effectiveApiKeyId } : {}),
     });
   };
 
@@ -527,6 +568,9 @@ export default function ClientConfigStatus() {
       });
       return;
     }
+    if (!requireSelectedApiKey()) {
+      return;
+    }
     const codexItem = data?.codex;
     setCodexModelModalOpen(false);
     if (codexItem && needsOverwriteBeforeApply(codexItem)) {
@@ -541,7 +585,30 @@ export default function ClientConfigStatus() {
     runApply("codex", false, effectiveModel, vision, exclude, primary);
   };
 
+  const promptSelectApiKey = () => {
+    setApiKeySelectHint(true);
+    document.getElementById(CLIENT_API_KEY_SECTION_ID)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  const requireSelectedApiKey = (): boolean => {
+    if (!apiKeysEnabled) {
+      return true;
+    }
+    if (effectiveApiKeyId) {
+      setApiKeySelectHint(false);
+      return true;
+    }
+    promptSelectApiKey();
+    return false;
+  };
+
   const onConfigureClick = (target: "claudeCode" | "codex" | "claudeDesktop") => {
+    if (!requireSelectedApiKey()) {
+      return;
+    }
     const item =
       target === "claudeCode"
         ? data?.claudeCode
@@ -570,6 +637,9 @@ export default function ClientConfigStatus() {
   };
 
   const onConfirmOverwrite = () => {
+    if (!requireSelectedApiKey()) {
+      return;
+    }
     if (pendingTarget) {
       const model = pendingTarget === "codex" ? pendingCodexModel : undefined;
       const vision = pendingTarget === "codex" ? pendingVision : undefined;
@@ -612,6 +682,61 @@ export default function ClientConfigStatus() {
     <>
       <Card className="p-0">
         <CardHeader className="p-4 pb-3 space-y-3">
+          {apiKeysEnabled && data && clientApiKeySectionNeeded(data) && (
+            <ClientApiKeySection
+              data={data}
+              selectedApiKeyId={effectiveApiKeyId}
+              onSelectApiKeyId={id => {
+                setSelectedApiKeyId(id);
+                setApiKeySelectHint(false);
+              }}
+              writingTarget={writingApiKeyTo}
+              writeAllPending={writingApiKeyTo === "all"}
+              writeError={
+                writeApiKeyMutation.isError ? (writeApiKeyMutation.error as Error).message : null
+              }
+              selectHint={apiKeySelectHint}
+              onWrite={target => {
+                if (!requireSelectedApiKey()) {
+                  return;
+                }
+                setWritingApiKeyTo(target);
+                writeApiKeyMutation.mutate({ targets: [target], apiKeyId: effectiveApiKeyId });
+              }}
+              onWriteAll={() => {
+                if (!requireSelectedApiKey() || !data) {
+                  return;
+                }
+                const targets: Array<"claudeCode" | "codex" | "claudeDesktop"> = [];
+                if (
+                  data.claudeDesktop?.fields?.some(
+                    field => field.key === "inferenceGatewayBaseUrl" && field.ok
+                  )
+                ) {
+                  targets.push("claudeDesktop");
+                }
+                if (
+                  data.claudeCode.fields?.some(
+                    field => field.key === "ANTHROPIC_BASE_URL" && field.ok
+                  )
+                ) {
+                  targets.push("claudeCode");
+                }
+                if (
+                  data.codex.fields?.some(
+                    field => field.key === "model_providers.ccrelay.base_url" && field.ok
+                  )
+                ) {
+                  targets.push("codex");
+                }
+                if (targets.length === 0) {
+                  return;
+                }
+                setWritingApiKeyTo("all");
+                writeApiKeyMutation.mutate({ targets, apiKeyId: effectiveApiKeyId });
+              }}
+            />
+          )}
           <p className={`${metaText} leading-relaxed`}>
             {t("clientConfig.description", {
               port: data?.port ?? "—",

@@ -34,8 +34,9 @@
   - [Claude Desktop / Cowork Model ID Restrictions](#claude-desktop--cowork-model-id-restrictions)
   - [OpenAI Format Conversion](#openai-format-conversion)
   - [Web UI Dashboard](#web-ui-dashboard)
-- [External web search](#external-web-search)
 - [Configuration](#configuration)
+  - [API keys](#api-keys)
+  - [External web search](#external-web-search)
 - [API Endpoints](#api-endpoints)
 - [Commands](#commands)
 - [Development](#development)
@@ -84,7 +85,7 @@ Prefer editing files? See [Manual configuration](#manual-configuration).
 **Set up without editing files**
 
 - The provider wizard has presets for popular vendors and a built-in endpoint test.
-- Client configuration writes each client's settings in one click, and Restore undoes it.
+- Client configuration writes each client's settings in one click, optionally with an API key, and Restore undoes it.
 - Config changes apply without a restart; `~/.ccrelay/config.yaml` stays available for manual edits.
 - Providers can be exported and imported as JSON.
 
@@ -122,6 +123,9 @@ Claude Code uses the new provider on its next request. Codex CLI and the ChatGPT
 **Are my conversations stored?**
 Yes, on your computer only, and you can turn it off. See [Privacy and local data](#privacy-and-local-data).
 
+**Do I need an API key for CCRelay itself?**
+No. You only need your provider's key. If you want to limit who can use the proxy or track usage per person or tool, turn on [API keys](#api-keys).
+
 **Is CCRelay free?**
 Yes. CCRelay is open source under the MIT License.
 
@@ -137,7 +141,7 @@ Yes. CCRelay is open source under the MIT License.
 | Request logs         | Request and response bodies are saved by default in `~/.ccrelay/logs.db` so you can inspect them in Logs. Old logs are removed after 30 days, 10,000 rows, or 256 MB. |
 | Turning logs off     | Set `logging.storeBodies: false` or switch it off in Settings. Token and speed stats are kept separately.                                   |
 | Deleting data        | **Clear All** on the Logs tab removes saved bodies; **Reset stats** on the Dashboard removes usage numbers.                                  |
-| API keys             | Stored in `~/.ccrelay/config.yaml`. Use `${ENV_VAR}` to keep keys out of the file. Keys are masked in logged headers.                        |
+| API keys             | Provider keys and CCRelay keys are stored in `~/.ccrelay/config.yaml`. For provider keys, use `${ENV_VAR}` to keep them out of the file. Keys are masked in logged headers. |
 
 ---
 
@@ -147,11 +151,14 @@ The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMa
 
 ### Verified upstreams (by host)
 
-Relaying uses the **provider `baseUrl` hostname**. The rows below are **upstream endpoints we have validated** when you add them as a provider. Vendors may offer Anthropic APIs, OpenAI-compatible APIs, or both — but your **client protocol** and the **upstream protocol** are often not the same. When they differ, CCRelay applies **generic protocol conversion** first, then **hostname-specific alignment** where we maintain it. When the wire looks the same on both sides, **tooling still differs** by vendor (for example Web Search Server Tools, strict Chat schemas, or Responses-only tools).
+Each row below is a provider we have tested. CCRelay recognizes a provider by the hostname in its `baseUrl`.
 
-**Hosts not listed** get **generic conversion only** (no extra platform layer). **Listed hosts** get **generic conversion plus** platform rules for tools, messages, responses, and request URL/body quirks. The last column is where **Web Search Server Tools** are supported for that vendor; it does not depend on how you reach the relay.
+- **Listed hosts** get format conversion plus vendor-specific fixes for tools, messages, and request details.
+- **Other hosts** get format conversion only.
+- **Your client does not need to use the same format as the provider.** The table shows what the provider offers; CCRelay converts when the two differ.
+- **Web Search Server Tools** shows which of the provider's own APIs can search the web.
 
-**Example — Azure OpenAI:** Upstream **Web Search Server Tools** exist **only** on the **Responses API** (hence “Responses API only” in the Web Search Server Tools column). You can still point clients at CCRelay using the **OpenAI Chat Completions** surface. After you set **Azure OpenAI** as the provider `baseUrl`, Chat-shaped calls that include Web Search Server Tools are **rewritten in the conversion layer** into upstream **Responses** requests so search keeps working—you do not need the client to call `/v1/responses` itself.
+**Example:** Azure OpenAI can search the web only through its Responses API. A client that uses Chat Completions can still search, because CCRelay sends those requests to the Responses API for you.
 
 | Provider (target host)                                                     | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | Web Search Server Tools |
 | -------------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ----------------------- |
@@ -293,6 +300,8 @@ CCRelay exposes both **Anthropic** and **OpenAI** compatible routes on the same 
 
 Legacy `/v1/...` paths still work when pointed at `http://127.0.0.1:7575` directly.
 
+If you turned on [API keys](#api-keys), every client also needs a key. **Apply** adds it for you.
+
 ### Claude Code
 
 Use **Client configuration → Claude Code → Apply**, or see [Manual configuration](#manual-configuration) for the `~/.claude/settings.json` entries.
@@ -324,7 +333,13 @@ name = "CCRelay"
 base_url = "http://localhost:7575/openai"
 ```
 
-Apply writes `~/.codex/ccrelay-model-catalog.json` so Codex `/model` can list your models. The catalog comes from the **active provider’s** custom models (or exact `modelMap` entries); with Smart Routing on, it lists routed models from every provider. Each entry advertises reasoning levels low, medium, high, and xhigh, with high as the default. gpt-5.6 and gpt-6 entries also include max. Set `model` to one of those ids. Restart Codex CLI or the ChatGPT desktop app after Apply or a provider switch so the catalog reloads. Override the level with `model_reasoning_effort` in `config.toml` or `/model`. Codex uses the first catalog model for background work such as thread titles; pick it with **First model in the Codex list** in the Codex model dialog.
+**Apply** also writes `~/.codex/ccrelay-model-catalog.json`, the model list that Codex shows in `/model`.
+
+- **Which models are listed:** the active provider's custom models (or exact `modelMap` entries). With Smart Routing on, routed models from every provider.
+- **Default model:** set `model` to one of the listed ids.
+- **Reasoning level:** low, medium, high (default), or xhigh. gpt-5.6 and gpt-6 also offer max. Change it with `/model`, or with `model_reasoning_effort` in `config.toml`.
+- **Background work**, such as thread titles, uses the first model in the list. Choose it with **First model in the Codex list** in the Codex model dialog.
+- **Restart** Codex CLI or the ChatGPT desktop app after you click Apply or switch providers, so the list reloads.
 
 ---
 
@@ -374,19 +389,33 @@ vlModelMap:
 
 ### Claude Desktop / Cowork Model ID Restrictions
 
-Starting from Claude Desktop 1.7196.0, the client rejects model IDs that contain third-party keywords such as `qwen`, `glm`, `kimi`, `deepseek`, etc. If you use third-party upstream models, map them to `claude-` prefixed aliases for Cowork only.
+Claude Desktop 1.7196.0 and later rejects model names that contain words such as `qwen`, `glm`, `kimi`, or `deepseek`. CCRelay gets around this by giving each model a Claude-style alias, for example `claude-363a702b` for `glm-5.1`.
 
-The alias must be `claude-` followed by a single token **without additional hyphens** (e.g. `claude-a1b2c3d4`, not `claude-my-model`), because multi-hyphen names are parsed as Anthropic model versions.
+**Most people do not need to do anything here.** The provider wizard creates the aliases, and **Client configuration → Claude Desktop → Apply** turns them on.
 
-Canonical alias ids (Wizard, Cowork helper, Smart Routing) use `claude-{8 hex}`: `SHA1(providerId:protocol:upstreamModelId)` truncated to 8 hex digits, prefixed with `smartRouting.aliasPrefix` (default `claude-`). The same upstream model on different providers or protocols gets a different alias.
+How it works:
 
-**Custom model list** (`customModelsList`): each line is `realModelId;displayName;alias` (or `realModelId;;alias` when display equals the real id). The real id is what upstream expects; `alias` is the Cowork-safe id.
+1. Claude Desktop sends the `x-ccrelay-model-alias` header with every request. Any value works.
+2. CCRelay answers with aliases in the model list. Clients that do not send the header see the real names.
+3. When Claude Desktop asks for an alias, `modelMap` turns it back into the real name.
 
-**Cowork**: In Claude Desktop, add a custom request header `x-ccrelay-model-alias` with any value (for example `1`). With this header, `GET /models` and `GET /models/{id}` return **alias** as the wire `id`. Without the header, the same list returns **real** model ids (for other clients).
+#### Create the model list
 
-**Model mapping** (`modelMap`): auto-generated entries include alias rules, identity rules (`realId` → `realId`), Claude family wildcards (`claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*`), and default `claude-*` / `gpt-*` catch-alls. Identity rules ensure clients sending real model ids are not misrouted by wildcards.
+In the provider editor, **Quick fill custom models** builds the list, the aliases, and the model map for you. Enter the model IDs and display names. You can also choose which model answers for Haiku, Sonnet, and Opus; the default is the first one.
 
-**Example** -- two GLM models; Cowork uses aliases via the header above:
+![Quick fill custom models](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-2.webp)
+
+![Custom model list](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-1.webp)
+
+#### Turn on aliases by hand
+
+If you do not use **Apply**, open **Configure third-party inference** in Claude Desktop and add `x-ccrelay-model-alias` to **Gateway extra headers**.
+
+![Cowork gateway extra headers](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/cowork-ccrelay-model-alias.webp)
+
+#### Edit the config file
+
+Each `customModelsList` line is `real model ID;display name;alias`. Leave the display name empty if it is the same as the ID. An alias must be `claude-` plus one word with no more hyphens: `claude-a1b2c3d4` works, `claude-my-model` does not.
 
 ```yaml
 glm:
@@ -411,51 +440,38 @@ glm:
     - { pattern: "gpt-*", model: "glm-5.1" }
 ```
 
-With this configuration:
+| `modelMap` rule                                         | What it does                                                                |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `claude-363a702b` → `glm-5.1`                           | Turns an alias back into the real name                                      |
+| `glm-5.1` → `glm-5.1`                                   | Keeps real names working, so a wildcard does not catch them                 |
+| `claude-haiku-*`, `claude-sonnet-*`, `claude-opus-*`    | Chooses the model for each Claude family                                    |
+| `claude-*`, `gpt-*`                                     | Sends any other name to the first model                                     |
 
-- **Without** `x-ccrelay-model-alias`: `GET /models` returns `glm-5.1` and `glm-4.7` (with display names when they differ from the id).
-- **With** `x-ccrelay-model-alias`: `GET /models` returns canonical alias ids as wire `id`; Cowork selects those; CCRelay maps them to real upstream ids via `modelMap`.
-- The `claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*` family wildcards route those Claude models to the first custom model by default (Quick fill lets you pick a different target per family).
-- The `claude-*` and `gpt-*` wildcards catch any other model names the client may send and route them to the first model.
-
-The built-in wizard and Cowork quick-fill helper generate `realId;displayName;claude-{hash}` lines and matching `modelMap` entries using the canonical hash above. Add `x-ccrelay-model-alias` in Claude Desktop for Cowork; omit it elsewhere. Use **Rebuild model map** in the provider editor to fully rebuild `modelMap` from `customModelsList` after manual edits (Claude family wildcard targets are kept when those models still exist; other custom wildcard rules such as `gpt-*-mini` are not preserved).
-
-#### Custom model list configuration UI
-
-![Custom model list](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-1.webp)
-
-Use **Quick fill custom models** to enter upstream model IDs and display names, then optionally map `claude-haiku-*` / `claude-sonnet-*` / `claude-opus-*` to a model in the list (defaults to the first). The custom model list and model map are generated automatically.
-
-![Quick fill custom models](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/provider-custom-model-2.webp)
-
-#### Enabling alias in Claude Cowork
-
-In Claude Desktop's **Configure third-party inference** panel, add `x-ccrelay-model-alias` to **Gateway extra headers** so that the model list returns aliases instead of real IDs.
-
-![Cowork gateway extra headers](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/cowork-ccrelay-model-alias.webp)
+After you edit the list by hand, click **Rebuild model map** in the provider editor. It keeps your Haiku, Sonnet, and Opus choices if those models still exist. Add other wildcard rules of your own, such as `gpt-*-mini`, again afterwards.
 
 ### OpenAI Format Conversion
 
-CCRelay accepts three inbound protocols and converts when the upstream provider speaks a different wire:
+CCRelay accepts three request formats and converts them when the provider uses a different one. The path decides the format:
 
 | Inbound path                                       | Client protocol         |
 | -------------------------------------------------- | ----------------------- |
 | `/v1/messages`, `/anthropic/v1/messages`           | Anthropic Messages      |
 | `/v1/chat/completions`, `/openai/chat/completions` | OpenAI Chat Completions |
-| `/v1/responses`                                    | OpenAI Responses API    |
+| `/v1/responses`, `/openai/responses`               | OpenAI Responses API    |
 | `/v1/models`, `/openai/models`                     | OpenAI models list      |
 | `/anthropic/v1/models`                             | Anthropic models list   |
 
-**Conversion rules**:
+**When requests are converted**
 
-- Same family on both sides (e.g. Chat + `openai` provider) → passthrough (model mapping and auth still apply)
-- Cross-family → request/response body conversion via Chat Completions hub
-- `GET /models` → list format converted when entry path and `providerType` disagree; upstream errors forwarded as-is
+| Situation                                             | What happens                                                   |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| Client and provider use the same format               | Passed through. Model mapping and auth still apply             |
+| They use different formats                            | Request and reply are both converted, including tool calls     |
+| Model list (`GET /models`) in a different format      | The list is converted. Provider errors are returned unchanged  |
 
-**Streaming limitations**:
+**Streaming**
 
-- Cross-protocol paths force `stream: false` for conversion. If the client sends `stream: true`, CCRelay synthesizes a minimal SSE envelope so the client SDK can finish; model output arrives in the final payload, not token-by-token.
-- Same-family streaming passes through normally.
+Replies stream live, including most converted ones. A converted reply arrives all at once at the end when the request is sent to a provider's Responses API, or when CCRelay needs the provider's full reply before converting it.
 
 **Example: OpenAI-compatible provider (Gemini)**
 
@@ -475,13 +491,17 @@ gemini:
 
 Built-in web dashboard accessible via Command Palette → `CCRelay: Open Dashboard` (VS Code) or tray menu → **Open Dashboard** (desktop app).
 
-- **Dashboard** — server status, current provider, token usage, performance metrics (TTFB, P50/P90 latency, output TPS) with time range selector
-- **Smart Routing** — aggregate all provider model lists; unified `/v1/models` with `<providerId>:<modelId>` ids; route each request to the matching provider by model (no provider switch / client restart when changing models)
-- **Providers** — configure upstream connections; click a card to select it, then Apply to switch; **Select** to export or delete
-- **Capabilities** — optional web search backends (**Tavily** and/or **Parallel**): API keys, default backend, and which providers answer web search locally
-- **Logs** — request/response log viewer with token columns, TTFB, output TPS, and model mapping; multi-select rows to export a zip of per-id folders (JSON, headers, analysis markdown). Hidden when logging is disabled.
-- **Settings** — manage YAML config in the UI; routing and concurrency hot-reload on save, server and logging changes require a restart
-- **Client configuration** — write Claude Code env vars and Codex config from the UI; shows installed Claude Desktop claude-code bundle versions and Claude Code CLI version (`claude --version`, can be disabled on the page)
+| Tab | What you can do there |
+| --- | --- |
+| **Chat** | Test any provider without opening another client. |
+| **Client Config** | Connect Claude Code, Claude Desktop, and Codex, or undo it with **Restore**. Also shows the installed Claude Code versions. |
+| **Dashboard** | See server status, the current provider, token usage, and speed for a chosen time range. |
+| **Smart Routing** | Combine all providers into one model list, so you can change models without switching providers. See [Smart Routing](#smart-routing). |
+| **Providers** | Add and edit providers. Click a card, then **Apply**, to switch. **Select** exports or deletes. |
+| **Capabilities** | Set up local web search with Tavily or Parallel. See [External web search](#external-web-search). |
+| **API Keys** | Create keys, limit them to certain providers, and see usage per key. Off by default. See [API keys](#api-keys). |
+| **Logs** | Inspect each request and reply, and export selected rows as a zip. Hidden when logging is off. |
+| **Settings** | Edit `config.yaml` settings. Routing and concurrency apply on save; server and logging changes need a restart. |
 
 > **Note**: The dashboard is not accessible by directly opening `http://127.0.0.1:7575/ccrelay/` in a browser. Access is restricted to requests originating from within the VS Code extension or the desktop app, which include an internal header. Open the dashboard via the extension command or the desktop tray menu instead.
 
@@ -507,7 +527,10 @@ Built-in web dashboard accessible via Command Palette → `CCRelay: Open Dashboa
 
 ## Configuration
 
-CCRelay uses `~/.ccrelay/config.yaml` (auto-created on first launch). On startup the bundled defaults are merged with your file — **your values always win**, missing keys are filled from defaults. List sections (`routing.forward`, `routing.block`, `concurrency.routes`) merge by identity key, with your rows first and new defaults appended. Omit a list to inherit full defaults; set `[]` for intentionally empty.
+All settings are in `~/.ccrelay/config.yaml`, which is created on first launch.
+
+- **Your values always win.** Anything you leave out uses the default.
+- **Lists** (`routing.forward`, `routing.block`, `concurrency.routes`) are combined: your rows come first, then the defaults. Set a list to `[]` to keep it empty.
 
 > YAML config supports both `camelCase` and `snake_case` keys.
 
@@ -519,6 +542,7 @@ CCRelay uses `~/.ccrelay/config.yaml` (auto-created on first launch). On startup
 | `server.host`      | `127.0.0.1` | Bind address                                                             |
 | `server.autoStart` | `true`      | Auto-start server on extension load                                      |
 | `server.locale`    | `""`        | Web UI language (`"en"`, `"zh"`, `"ja"`, or `"ko"`). First visit shows a picker if unset. |
+| `server.apiBearerToken` | generated | Management token for `/ccrelay/api/*`. Created on first launch. Keep it private. |
 
 ### Providers
 
@@ -546,9 +570,11 @@ Each provider supports:
 
 ### Smart Routing
 
-Enable **Smart Routing** on the **Providers** tab (top card). It aggregates all enabled providers' model lists and routes each request to the matching provider by model id. Smart Routing and the single fallback provider are **mutually exclusive**: when Smart Routing is active, provider cards are not marked in use; select a provider card and Apply to use it and disable Smart Routing.
+Smart Routing combines the models of all enabled providers into one list and sends each request to the provider that has the model.
 
-Use the **Smart Routing** tab for settings (alias prefix, bare model id fallback, exclude list, custom routing rules, aggregated model table).
+- **Turn it on** with the top card on the **Providers** tab.
+- **Turn it off** by selecting a provider card and clicking **Apply**. Only one of the two can be active: Smart Routing, or a single provider.
+- **Adjust it** on the **Smart Routing** tab: alias prefix, excluded models, custom rules, and models requested without a provider prefix.
 
 | Setting                          | Default         | Description                                                                                    |
 | -------------------------------- | --------------- | ---------------------------------------------------------------------------------------------- |
@@ -578,6 +604,70 @@ Use the **Smart Routing** tab for settings (alias prefix, bare model id fallback
 | `concurrency.requestTimeout`  | `0`     | Max seconds a request waits in the queue for a free worker; returns 503 (0 = unlimited)                      |
 | `concurrency.upstreamTimeout` | `600`   | Abort when the upstream sends nothing for this many seconds, before or during the response; returns 504 (0 = off) |
 | `concurrency.routes`          | `[]`    | Per-route queue config (by `pattern`)                                                                        |
+
+### API keys
+
+API keys let you decide who can use the proxy, limit each key to certain providers, and see usage per key. They are optional and off by default. While they are off, CCRelay does not check the key a client sends.
+
+These are CCRelay's own keys (`sk-ccrelay-…`). They are separate from the API keys you get from a provider.
+
+#### Turn on API keys
+
+1. On the **API Keys** tab, click **Create key**. Enter a name, then allow all providers or only the ones you select.
+2. Turn on **Enable API key authentication**. From now on, a request without a valid key gets a 401 error, even from this computer.
+3. In **Client configuration**, choose the key in the API key section and write it into each client. Restart the client if it needs it.
+
+Clients stop working between steps 2 and 3, so do them together.
+
+#### Where keys are used
+
+| Path                                     | What it is                | What it needs                                                      |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `/v1/…`, `/openai/…`, `/anthropic/…`     | Model requests            | An API key, when the feature is on                                 |
+| `/ccrelay/api/…`                         | Management API            | The management token (`server.apiBearerToken`). API keys are rejected |
+| `/ccrelay/`                              | Dashboard                 | Open it from the desktop app or VS Code. API keys are not used     |
+
+The management token also works for model requests, with access to every provider. The **Chat** tab uses it, so Chat does not count toward any key.
+
+#### Send a key from another tool
+
+| Header                          | Use it for                                                        |
+| ------------------------------- | ----------------------------------------------------------------- |
+| `Authorization: Bearer <key>`   | OpenAI-style clients, Codex, and Claude Code                      |
+| `x-api-key: <key>`              | Anthropic-style clients                                           |
+| `x-ccrelay-api-key: <key>`      | `passthrough` providers. Checked first if several headers are sent |
+
+```bash
+curl http://127.0.0.1:7575/openai/models \
+  -H "Authorization: Bearer sk-ccrelay-your-key"
+```
+
+**Passthrough providers** (such as `official`) use the client's own login in `Authorization`, so the CCRelay key needs its own header. For Claude Code, remove `ANTHROPIC_AUTH_TOKEN` from `~/.claude/settings.json` and add:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_CUSTOM_HEADERS": "x-ccrelay-api-key: sk-ccrelay-your-key"
+  }
+}
+```
+
+#### Errors and usage
+
+| You see                              | Why                                                                          |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| 401                                  | The key is missing, wrong, or disabled                                       |
+| 403                                  | The key is not allowed to use the provider that would answer                 |
+| Fewer models with Smart Routing on   | The list only shows models from providers the key may use                     |
+
+The **API Keys** tab shows requests, errors, and tokens for each key, by provider, model, and day. Usage is recorded even when log bodies are off. **Reset stats** on the Dashboard clears it.
+
+#### Settings
+
+| Setting           | Default | Description                                                                                                                  |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apiKeys.enabled` | `false` | Require a valid key for model requests                                                                                       |
+| `apiKeys.keys`    | `[]`    | Your keys, stored as plain text: `id`, `name`, `key`, `enabled`, `allowAllProviders`, `providers`, `createdAt`. Use the tab to create them |
 
 ### Logging
 
@@ -736,6 +826,10 @@ concurrency:
   requestTimeout: 0
   upstreamTimeout: 600
 
+apiKeys:
+  enabled: false
+  keys: []
+
 logging:
   storeBodies: true
   maxBodyBytes: 1048576
@@ -752,7 +846,12 @@ logging:
 
 ## API Endpoints
 
-Management endpoints at `/ccrelay/`:
+Use these endpoints to control CCRelay from a script. Every `/ccrelay/api/…` request needs the management token, which is `server.apiBearerToken` in `~/.ccrelay/config.yaml`. [API keys](#api-keys) do not work here.
+
+```bash
+curl http://127.0.0.1:7575/ccrelay/api/status \
+  -H "Authorization: Bearer <management token>"
+```
 
 | Endpoint                        | Method     | Description                    |
 | ------------------------------- | ---------- | ------------------------------ |
@@ -765,10 +864,15 @@ Management endpoints at `/ccrelay/`:
 | `/ccrelay/api/queue`            | GET        | Queue statistics and event-loop lag |
 | `/ccrelay/api/logs`             | GET        | Request logs                   |
 | `/ccrelay/api/config`           | GET, PATCH | Read/write config sections     |
+| `/ccrelay/api/api-keys`         | GET, PATCH, POST | List keys, turn the feature on or off, or create a key |
+| `/ccrelay/api/api-keys/{id}`    | PATCH, DELETE | Edit or delete a key        |
+| `/ccrelay/api/api-keys/{id}/secret` | GET    | Full key value for View and Copy |
+| `/ccrelay/api/api-keys/usage`   | GET        | Usage summary for every key    |
+| `/ccrelay/api/api-keys/{id}/usage` | GET     | Usage detail for one key       |
 | `/ccrelay/ws`                   | WebSocket  | Follower sync                  |
 | `/ccrelay/`                     | GET        | Web UI dashboard               |
 
-All other requests are proxied to the current provider.
+Other paths are model requests. They follow the `routing.forward` rules, and a path with no matching rule returns 404. See [OpenAI Format Conversion](#openai-format-conversion) for the supported paths.
 
 ---
 

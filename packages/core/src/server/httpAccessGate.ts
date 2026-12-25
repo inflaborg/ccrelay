@@ -179,7 +179,7 @@ export function sendHtmlUiGateBlocked(res: http.ServerResponse): void {
 
 export function corsExtraAllowedHeadersCsv(): string {
   // anthropic-version is required by Anthropic Messages clients (e.g. Chat tab from desktop origin).
-  return `Content-Type, X-API-Key, ${CCRELAY_UI_HEADER_NAME}, Authorization, anthropic-version`;
+  return `Content-Type, X-API-Key, X-CCRelay-API-Key, ${CCRELAY_UI_HEADER_NAME}, Authorization, anthropic-version`;
 }
 
 /** Upstream CORS headers must not be forwarded — they collide with CCRelay's own CORS. */

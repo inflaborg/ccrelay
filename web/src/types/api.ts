@@ -367,6 +367,9 @@ export interface ClientConfigItem {
   modelProvider?: string;
   model?: string;
   message?: string;
+  apiKeyName?: string;
+  apiKeySealed?: boolean;
+  apiKeySetup?: "not_configured" | "missing_key" | "invalid_key" | "valid_key" | "sealed";
 }
 
 export interface CodexAvailableModel {
@@ -395,6 +398,14 @@ export interface ClientConfigGetResponse {
   expectedAnthropicBase: string;
   expectedCodexBaseUrl: string;
   port: number;
+  apiKeysEnabled?: boolean;
+  apiKeys?: Array<{
+    id: string;
+    name: string;
+    enabled: boolean;
+    allowAllProviders?: boolean;
+    providers?: string[];
+  }>;
   claudeDesktop: ClientConfigItem | null;
   claudeCode: ClientConfigItem;
   codex: ClientConfigItem;
@@ -691,4 +702,64 @@ export interface WizardEndpointTestResultLine {
 export interface WizardEndpointTestResponse {
   ok: true;
   results: WizardEndpointTestResultLine[];
+}
+
+export interface ApiKeyListItem {
+  id: string;
+  name: string;
+  keyMasked: string;
+  enabled: boolean;
+  allowAllProviders: boolean;
+  providers: string[];
+  createdAt: number;
+  requests: number;
+  successCount: number;
+  errorCount: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheTokens: number;
+  lastUsed: number | null;
+}
+
+export interface ApiKeysListResponse {
+  enabled: boolean;
+  keys: ApiKeyListItem[];
+}
+
+export interface ApiKeyDetailStats {
+  dbAvailable?: boolean;
+  apiKeyId: string;
+  count: number;
+  successCount: number;
+  errorCount: number;
+  avgDuration: number;
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalCacheTokens: number;
+  cacheHitRate: number;
+  lastUsed: number | null;
+  providerBreakdown: Array<{
+    providerId: string;
+    providerName: string;
+    count: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalCacheTokens: number;
+    cacheHitRate: number;
+  }>;
+  modelBreakdown: Array<{
+    model: string;
+    count: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalCacheTokens: number;
+    cacheHitRate: number;
+  }>;
+  dailyBreakdown: Array<{
+    day: string;
+    count: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalCacheTokens: number;
+  }>;
 }
