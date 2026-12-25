@@ -837,6 +837,7 @@
       "host": "호스트",
       "hostLocal": "이 기기에서만 접근 (127.0.0.1)",
       "hostPublic": "공개 접근 (0.0.0.0)",
+      "hostCustom": "사용자 지정",
       "autoStart": "확장 프로그램 활성화 시 서버 자동 시작",
       "language": "언어",
       "languageAutoSave": "바꾸면 즉시 적용됩니다."

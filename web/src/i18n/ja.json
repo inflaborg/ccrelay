@@ -837,6 +837,7 @@
       "host": "ホスト",
       "hostLocal": "このマシンのみ (127.0.0.1)",
       "hostPublic": "公開アクセス (0.0.0.0)",
+      "hostCustom": "カスタム",
       "autoStart": "拡張機能の有効化時にサーバーを自動起動",
       "language": "言語",
       "languageAutoSave": "変更するとすぐに適用されます。"

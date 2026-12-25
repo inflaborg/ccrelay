@@ -540,7 +540,7 @@ All settings are in `~/.ccrelay/config.yaml`, which is created on first launch.
 | Setting            | Default     | Description                                                              |
 | ------------------ | ----------- | ------------------------------------------------------------------------ |
 | `server.port`      | `7575`      | Proxy server port                                                        |
-| `server.host`      | `127.0.0.1` | Bind address. `127.0.0.1` is local only; `0.0.0.0` allows other machines. |
+| `server.host`      | `127.0.0.1` | Bind address. `127.0.0.1` is local only; `0.0.0.0` allows other machines. Any other address can be entered as a custom host. |
 | `server.autoStart` | `true`      | VS Code only: auto-start the proxy when the extension loads. The desktop app always starts the proxy. |
 | `server.locale`    | `""`        | Web UI language (`"en"`, `"zh"`, `"ja"`, or `"ko"`). First visit shows a picker if unset. |
 | `server.apiBearerToken` | generated | Management token for `/ccrelay/api/*`. Created on first launch. Keep it private. |

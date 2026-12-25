@@ -356,19 +356,18 @@ function LanguageSettingsSection({ locale }: { locale?: string }) {
 
 const SERVER_HOST_LOCAL = "127.0.0.1";
 const SERVER_HOST_PUBLIC = "0.0.0.0";
+const SERVER_HOST_CUSTOM = "__custom__";
 
-function serverHostOptions(
-  current: string,
-  t: (key: string) => string
-): { value: string; label: string }[] {
-  const options = [
+function isPresetServerHost(host: string): boolean {
+  return host === SERVER_HOST_LOCAL || host === SERVER_HOST_PUBLIC;
+}
+
+function serverHostOptions(t: (key: string) => string): { value: string; label: string }[] {
+  return [
     { value: SERVER_HOST_LOCAL, label: t("settings.server.hostLocal") },
     { value: SERVER_HOST_PUBLIC, label: t("settings.server.hostPublic") },
+    { value: SERVER_HOST_CUSTOM, label: t("settings.server.hostCustom") },
   ];
-  if (current && current !== SERVER_HOST_LOCAL && current !== SERVER_HOST_PUBLIC) {
-    options.push({ value: current, label: current });
-  }
-  return options;
 }
 
 function ServerSection({ data }: { data: ServerSettings }) {
@@ -380,6 +379,12 @@ function ServerSection({ data }: { data: ServerSettings }) {
     host: data.host,
     autoStart: data.autoStart,
   });
+  const [customHost, setCustomHost] = useState(
+    () => !isPresetServerHost(data.host ?? SERVER_HOST_LOCAL)
+  );
+  const hostValue = form.host ?? SERVER_HOST_LOCAL;
+  const hostSelectValue =
+    customHost || !isPresetServerHost(hostValue) ? SERVER_HOST_CUSTOM : hostValue;
 
   const serverMutation = useMutation({
     mutationFn: (d: Record<string, unknown>) => api.patchConfig({ section: "server", data: d }),
@@ -406,12 +411,28 @@ function ServerSection({ data }: { data: ServerSettings }) {
           />
         </Field>
         <Field label={t("settings.server.host")}>
-          <SelectField
-            value={form.host ?? SERVER_HOST_LOCAL}
-            options={serverHostOptions(form.host ?? SERVER_HOST_LOCAL, t)}
-            onChange={v => setForm(f => ({ ...f, host: v }))}
-            className="h-8 text-xs"
-          />
+          <div className="space-y-1.5">
+            <SelectField
+              value={hostSelectValue}
+              options={serverHostOptions(t)}
+              onChange={v => {
+                if (v === SERVER_HOST_CUSTOM) {
+                  setCustomHost(true);
+                  return;
+                }
+                setCustomHost(false);
+                setForm(f => ({ ...f, host: v }));
+              }}
+              className="h-8 text-xs"
+            />
+            {hostSelectValue === SERVER_HOST_CUSTOM && (
+              <TextInput
+                value={hostValue}
+                onChange={v => setForm(f => ({ ...f, host: v }))}
+                placeholder="127.0.0.1"
+              />
+            )}
+          </div>
         </Field>
       </div>
       {!electronDesktop && (

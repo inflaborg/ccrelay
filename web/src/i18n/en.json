@@ -837,6 +837,7 @@
       "host": "Host",
       "hostLocal": "Local only (127.0.0.1)",
       "hostPublic": "Public access (0.0.0.0)",
+      "hostCustom": "Custom",
       "autoStart": "Auto-start server on extension activation",
       "language": "Language",
       "languageAutoSave": "Applies immediately when changed."

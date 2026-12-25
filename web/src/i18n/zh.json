@@ -837,6 +837,7 @@
       "host": "主机",
       "hostLocal": "仅本机可访问 (127.0.0.1)",
       "hostPublic": "公开访问 (0.0.0.0)",
+      "hostCustom": "自定义",
       "autoStart": "扩展激活时自动启动服务器",
       "language": "语言",
       "languageAutoSave": "切换后立即生效，无需点击保存。"
