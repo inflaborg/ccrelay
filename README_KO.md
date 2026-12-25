@@ -955,8 +955,7 @@ Issue와 Pull Request를 환영합니다.
 ## 감사의 말
 
 CCRelay는 AI 코딩 도우미([Cursor](https://cursor.com)와
-[Claude Code](https://claude.ai/code))로 개발되며, 모델 백엔드로 [GLM](https://z.ai/model-api)과
-[Xiaomi MiMo](https://platform.xiaomimimo.com/token-plan)를 사용합니다.
+[Claude Code](https://claude.ai/code))로 개발됩니다.
 유지 관리자가 모든 릴리스를 설계하고, 검토하고, 테스트합니다.
 
 ---
