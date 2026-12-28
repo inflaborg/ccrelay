@@ -16,6 +16,11 @@ import { assignOpenAiChatMaxOutput } from "../rules/openai-chat-model-rules";
 import { normalizeOpenAiToolCallArgumentsString } from "../rules/openai-tool-call-arguments";
 import { customToFunctionShim } from "../platform-transforms/openai-chat-strict-tools";
 import { isOpenAIChatCompletionsRequest } from "./openai-chat-to-anthropic-request";
+import {
+  aliasForNamespacedTool,
+  buildResponsesToolNameAliasMap,
+  type ResponsesToolNameAliasMap,
+} from "./responses-tool-namespace";
 
 /** Collect tools for Responses echo: `function` defs, nested `namespace` bundles (inner tools), and hosted tools (web_search, etc.). */
 export function extractFunctionToolsForEcho(tools: unknown): unknown[] {
@@ -136,6 +141,7 @@ export function extractResponsesEcho(raw: Record<string, unknown>): ResponsesReq
     tool_choice = raw.tool_choice;
   }
 
+  const toolNameAliases = buildResponsesToolNameAliasMap(collectResponsesToolsRaw(raw));
   const echo: ResponsesRequestEcho = {
     tools,
     ...(tool_choice !== undefined ? { tool_choice } : {}),
@@ -148,6 +154,7 @@ export function extractResponsesEcho(raw: Record<string, unknown>): ResponsesReq
     ...(reasoning ? { reasoning } : {}),
     ...(textFmt ? { text: textFmt } : {}),
     ...(meta !== undefined ? { metadata: meta } : {}),
+    ...(Object.keys(toolNameAliases).length > 0 ? { toolNameAliases } : {}),
   };
   return echo;
 }
@@ -223,13 +230,16 @@ export function convertResponsesRequestToChatCompletions(
     }
   }
 
+  const collectedTools = collectResponsesToolsRaw(raw);
+  const toolNameAliases = buildResponsesToolNameAliasMap(collectedTools);
+
   const input = raw.input;
   if (typeof input === "string") {
     if (input.length > 0) {
       messages.push({ role: "user", content: input });
     }
   } else if (Array.isArray(input)) {
-    appendInputItemsToMessages(input, messages);
+    appendInputItemsToMessages(input, messages, toolNameAliases);
   }
 
   if (messages.length === 0 && typeof raw.model === "string") {
@@ -265,11 +275,11 @@ export function convertResponsesRequestToChatCompletions(
     }
   }
 
-  const tools = mapResponsesTools(collectResponsesToolsRaw(raw));
+  const tools = mapResponsesTools(collectedTools, toolNameAliases);
   if (tools.length) {
     out.tools = tools;
   }
-  const mappedChoice = mapResponsesToolChoice(raw.tool_choice);
+  const mappedChoice = mapResponsesToolChoice(raw.tool_choice, toolNameAliases);
   if (mappedChoice !== undefined) {
     out.tool_choice = mappedChoice;
   }
@@ -280,7 +290,10 @@ export function convertResponsesRequestToChatCompletions(
   };
 }
 
-function mapResponsesToolChoice(tc: unknown): OpenAIToolChoice | undefined {
+function mapResponsesToolChoice(
+  tc: unknown,
+  aliases?: ResponsesToolNameAliasMap
+): OpenAIToolChoice | undefined {
   if (tc === undefined || tc === null) {
     return undefined;
   }
@@ -291,12 +304,21 @@ function mapResponsesToolChoice(tc: unknown): OpenAIToolChoice | undefined {
     return "required";
   }
   if (typeof tc === "object" && tc !== null && "type" in tc) {
-    const t = (tc as { type?: string; name?: string; function?: { name?: string } }).type;
+    const choice = tc as {
+      type?: string;
+      name?: string;
+      namespace?: string;
+      function?: { name?: string; namespace?: string };
+    };
+    const t = choice.type;
     if (t === "function") {
-      const n =
-        (tc as { function?: { name?: string } }).function?.name ?? (tc as { name?: string }).name;
+      const n = choice.function?.name ?? choice.name;
+      const ns = choice.namespace ?? choice.function?.namespace;
       if (n) {
-        return { type: "function", function: { name: n } };
+        return {
+          type: "function",
+          function: { name: aliasForNamespacedTool(aliases, ns, n) },
+        };
       }
     } else if (typeof t === "string" && t.length > 0) {
       return { type: t };
@@ -305,11 +327,11 @@ function mapResponsesToolChoice(tc: unknown): OpenAIToolChoice | undefined {
   return undefined;
 }
 
-function mapFunctionToolEntry(o: Record<string, unknown>): OpenAITool {
+function mapFunctionToolEntry(o: Record<string, unknown>, nameOverride?: string): OpenAITool {
   return {
     type: "function",
     function: {
-      name: typeof o.name === "string" ? o.name : "",
+      name: nameOverride ?? (typeof o.name === "string" ? o.name : ""),
       description: typeof o.description === "string" ? o.description : undefined,
       parameters: (o.parameters as Record<string, unknown>) ?? {
         type: "object",
@@ -319,7 +341,18 @@ function mapFunctionToolEntry(o: Record<string, unknown>): OpenAITool {
   };
 }
 
-function mapResponsesTools(tools: unknown): OpenAITool[] {
+function namespacedChatName(
+  namespace: string,
+  innerName: string,
+  aliases: ResponsesToolNameAliasMap
+): string {
+  if (!namespace) {
+    return innerName;
+  }
+  return aliasForNamespacedTool(aliases, namespace, innerName);
+}
+
+function mapResponsesTools(tools: unknown, aliases: ResponsesToolNameAliasMap): OpenAITool[] {
   if (!Array.isArray(tools)) {
     return [];
   }
@@ -336,16 +369,27 @@ function mapResponsesTools(tools: unknown): OpenAITool[] {
       // Chat Completions has no `custom` tools — always shim to string-arg function.
       out.push(customToFunctionShim(o) as OpenAITool);
     } else if (typ === "namespace" && Array.isArray(o.tools)) {
+      const namespace = typeof o.name === "string" ? o.name : "";
       for (const inner of o.tools as unknown[]) {
         if (!inner || typeof inner !== "object") {
           continue;
         }
         const inn = inner as Record<string, unknown>;
         const it = inn.type;
+        const innerName = typeof inn.name === "string" ? inn.name : "";
+        const chatName = namespacedChatName(namespace, innerName, aliases);
         if (it === "function") {
-          out.push(mapFunctionToolEntry(inn));
+          out.push(mapFunctionToolEntry(inn, chatName));
         } else if (it === "custom") {
-          out.push(customToFunctionShim(inn) as OpenAITool);
+          const shimmed = customToFunctionShim(inn) as OpenAITool;
+          if (shimmed && typeof shimmed === "object" && "function" in shimmed && shimmed.function) {
+            out.push({
+              ...shimmed,
+              function: { ...shimmed.function, name: chatName },
+            });
+          } else {
+            out.push(shimmed);
+          }
         } else if (typeof it === "string") {
           out.push(inn as OpenAITool);
         }
@@ -453,7 +497,11 @@ function messageContentIsEmpty(content: string | OpenAIContent[]): boolean {
 /**
  * Map Responses `input` array into Chat `messages` (subset of item types).
  */
-function appendInputItemsToMessages(items: unknown[], messages: OpenAIMessage[]): void {
+function appendInputItemsToMessages(
+  items: unknown[],
+  messages: OpenAIMessage[],
+  aliases: ResponsesToolNameAliasMap
+): void {
   for (const item of items) {
     if (item === null || item === undefined) {
       continue;
@@ -494,7 +542,9 @@ function appendInputItemsToMessages(items: unknown[], messages: OpenAIMessage[])
     }
 
     if (typ === "function_call") {
-      const name = String((o as { name?: string }).name ?? "");
+      const rawName = String((o as { name?: string }).name ?? "");
+      const ns = typeof o.namespace === "string" ? o.namespace : undefined;
+      const name = aliasForNamespacedTool(aliases, ns, rawName);
       const rawArgStr =
         typeof o.arguments === "string" ? o.arguments : JSON.stringify(o.arguments ?? {});
       const argStr = normalizeOpenAiToolCallArgumentsString(rawArgStr);

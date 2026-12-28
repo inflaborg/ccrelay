@@ -133,6 +133,54 @@ describe("formatOpenAIResponsesSse", () => {
     expect((itemDones[1] as { item?: { name?: string } }).item?.name).toBe("get_weather");
   });
 
+  it("keeps namespace on synthetic function_call in_progress and done events", () => {
+    const echo = extractResponsesEcho({
+      model: "m",
+      tools: [
+        {
+          type: "namespace",
+          name: "mcp__node_repl",
+          tools: [{ type: "function", name: "js", parameters: { type: "object" } }],
+        },
+      ],
+    });
+    const chat: OpenAIChatCompletionResponse = {
+      id: "chatcmpl-ns",
+      object: "chat.completion",
+      created: 1700000000,
+      model: "m",
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            tool_calls: [
+              {
+                id: "call_js",
+                type: "function",
+                function: { name: "mcp__node_repl__js", arguments: '{"code":"1+1"}' },
+              },
+            ],
+          },
+          finish_reason: "tool_calls",
+        },
+      ],
+    };
+    const r = convertChatCompletionToResponses(chat, "m", echo);
+    const sse = formatOpenAIResponsesSse(r);
+    const events = parseSseDataEvents(sse);
+    const added = events.find(e => e.type === "response.output_item.added");
+    const done = events.find(
+      e =>
+        e.type === "response.output_item.done" &&
+        (e.item as { type?: string } | undefined)?.type === "function_call"
+    );
+    expect(added?.item).toMatchObject({ name: "js", namespace: "mcp__node_repl" });
+    expect(done?.item).toMatchObject({ name: "js", namespace: "mcp__node_repl" });
+    expect(sse).not.toContain("toolNameAliases");
+    expect(sse).not.toContain("mcp__node_repl__js");
+  });
+
   it("emits function_call stream events for tool_call-only completion (not minimal two-line path)", () => {
     const chat: OpenAIChatCompletionResponse = {
       id: "chatcmpl-y",

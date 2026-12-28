@@ -245,4 +245,44 @@ describe("LongCat streaming Chat → Responses", () => {
     expect(all).toContain("response.completed");
     expect(all).not.toContain("longcat_tool_call");
   });
+
+  it("restores namespace on LongCat XML tool calls", () => {
+    const echo = {
+      tools: [],
+      toolNameAliases: {
+        mcp__node_repl__js: { namespace: "mcp__node_repl", name: "js" },
+      },
+    };
+    const state = createStreamingState({ bufferContentForToolParse: true, echo });
+    const xml = `<longcat_tool_call>mcp__node_repl__js
+<longcat_arg_key>code</longcat_arg_key>
+<longcat_arg_value>1+1</longcat_arg_value>
+</longcat_tool_call>`;
+    processStreamingChunk(
+      state,
+      JSON.stringify({
+        id: "1",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "LongCat-2.0",
+        choices: [{ index: 0, delta: { role: "assistant", content: xml }, finish_reason: null }],
+      })
+    );
+    const finish = processStreamingChunk(
+      state,
+      JSON.stringify({
+        id: "1",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "LongCat-2.0",
+        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+      })
+    ).join("");
+    expect(finish).toContain('"name":"js"');
+    expect(finish).toContain('"namespace":"mcp__node_repl"');
+    const done = processStreamingChunk(state, "[DONE]").join("");
+    expect(done).toContain('"name":"js"');
+    expect(done).toContain('"namespace":"mcp__node_repl"');
+    expect(done).not.toContain("mcp__node_repl__js");
+  });
 });

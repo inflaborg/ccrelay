@@ -168,6 +168,7 @@ function pushFunctionCallOutputItemSse(
     type: string;
     id: string;
     name: string;
+    namespace?: string;
     arguments: string;
     call_id?: string;
     status?: string;
@@ -179,6 +180,9 @@ function pushFunctionCallOutputItemSse(
     type: "function_call" as const,
     id: itemId,
     name: fc.name,
+    ...(typeof fc.namespace === "string" && fc.namespace.length > 0
+      ? { namespace: fc.namespace }
+      : {}),
     call_id: fc.call_id ?? itemId,
     status: "in_progress" as const,
     arguments: "",
