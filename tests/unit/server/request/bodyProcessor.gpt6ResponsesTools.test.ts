@@ -88,7 +88,7 @@ describe("BodyProcessor Responses vs Chat-only for gpt-5/gpt-6 tools", () => {
     expect(parsed.reasoning).toEqual({ effort: "high" });
   });
 
-  it("keeps Chat Completions on openai_chat and remaps gpt-6 none instead of calling /responses", () => {
+  it("keeps Chat Completions on openai_chat and forces reasoning_effort none for gpt-6 tools", () => {
     const routing = makeRouting(openaiChatOnly);
     const out = new BodyProcessor().process(anthropicBody("gpt-6-astra"), routing, false);
 
@@ -96,7 +96,7 @@ describe("BodyProcessor Responses vs Chat-only for gpt-5/gpt-6 tools", () => {
     expect(routing.targetPath).toContain("chat");
 
     const parsed = JSON.parse(out.body.toString("utf-8")) as Record<string, unknown>;
-    expect(parsed.reasoning_effort).toBe("high");
+    expect(parsed.reasoning_effort).toBe("none");
     expect(parsed.max_completion_tokens).toBe(1024);
     expect(parsed.input).toBeUndefined();
   });

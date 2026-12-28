@@ -74,7 +74,7 @@ describe("BodyProcessor Azure Responses web_search (Anthropic inbound)", () => {
     expect(routing.targetPath).toContain("chat");
   });
 
-  it("does not set upstreamResponseFormat for non-Azure host even with web_search", () => {
+  it("routes hosted web_search to POST /responses on official OpenAI as well", () => {
     const plainOpenAi: Provider = {
       ...azureOpenAi,
       id: "openai",
@@ -91,6 +91,29 @@ describe("BodyProcessor Azure Responses web_search (Anthropic inbound)", () => {
     );
     const routing = makeRouting({ provider: plainOpenAi });
     const out = new BodyProcessor().process(body, routing, false);
+    expect(out.upstreamResponseFormat).toBe("responses");
+    expect(routing.targetPath).toBe("/responses");
+  });
+
+  it("keeps Chat Completions for openai_chat even with hosted web_search", () => {
+    const chatOnly: Provider = {
+      ...azureOpenAi,
+      id: "openai-chat",
+      baseUrl: "https://api.openai.com/v1",
+      providerType: "openai_chat",
+    };
+    const body = Buffer.from(
+      JSON.stringify({
+        model: "gpt-5",
+        max_tokens: 1024,
+        messages: [{ role: "user", content: "Hi" }],
+        tools: [{ type: "web_search_20250305", name: "web_search" }],
+      }),
+      "utf-8"
+    );
+    const routing = makeRouting({ provider: chatOnly });
+    const out = new BodyProcessor().process(body, routing, false);
     expect(out.upstreamResponseFormat).toBeUndefined();
+    expect(routing.targetPath).toContain("chat");
   });
 });
