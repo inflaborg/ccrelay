@@ -420,6 +420,57 @@ describe("processStreamingChunk", () => {
     expect(doneTypes).toContain("response.completed");
   });
 
+  it("restores namespace on all four streamed function_call events", () => {
+    const echo = extractResponsesEcho({
+      model: "m",
+      tools: [
+        {
+          type: "namespace",
+          name: "mcp__node_repl",
+          tools: [{ type: "function", name: "js", parameters: { type: "object" } }],
+        },
+      ],
+    });
+    const state = createStreamingState({ echo });
+    processStreamingChunk(state, chunk({ role: "assistant", content: "" }));
+    const added = processStreamingChunk(
+      state,
+      chunk({
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_js",
+            type: "function",
+            function: { name: "mcp__node_repl__js", arguments: "" },
+          },
+        ],
+      })
+    ).join("");
+    expect(added).toContain('"name":"js"');
+    expect(added).toContain('"namespace":"mcp__node_repl"');
+    expect(added).not.toContain("mcp__node_repl__js");
+
+    processStreamingChunk(
+      state,
+      chunk({ tool_calls: [{ index: 0, function: { arguments: '{"code":"1+1"}' } }] })
+    );
+    processStreamingChunk(state, chunk({}, "tool_calls"));
+    const done = processStreamingChunk(state, "[DONE]").join("");
+    const argDone = done
+      .split("\n\n")
+      .find(e => e.includes("response.function_call_arguments.done"));
+    const itemDone = done
+      .split("\n\n")
+      .find(e => e.includes("response.output_item.done") && e.includes("function_call"));
+    const completed = done.split("\n\n").find(e => e.includes("response.completed"));
+    for (const ev of [argDone, itemDone, completed]) {
+      expect(ev).toContain('"name":"js"');
+      expect(ev).toContain('"namespace":"mcp__node_repl"');
+      expect(ev).not.toContain("mcp__node_repl__js");
+    }
+    expect(done).not.toContain("toolNameAliases");
+  });
+
   it("handles multiple tool calls", () => {
     const state = createStreamingState();
 

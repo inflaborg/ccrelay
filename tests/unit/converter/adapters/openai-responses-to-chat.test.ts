@@ -180,7 +180,7 @@ describe("convertResponsesRequestToChatCompletions", () => {
       {
         type: "function",
         function: {
-          name: "inner_tool",
+          name: "ns__inner_tool",
           description: "d",
           parameters: { type: "object", properties: {} },
         },
@@ -241,7 +241,7 @@ describe("convertResponsesRequestToChatCompletions", () => {
       "/v1/responses"
     );
     expect(request.tools).toHaveLength(2);
-    expect(request.tools?.[0]).toMatchObject({ type: "function", function: { name: "fn" } });
+    expect(request.tools?.[0]).toMatchObject({ type: "function", function: { name: "ns__fn" } });
     expect(request.tools?.[1]).toEqual({ type: "mcp", connector_id: "c" });
   });
 
@@ -329,7 +329,7 @@ describe("convertResponsesRequestToChatCompletions", () => {
     });
     expect(request.tools?.[2]).toMatchObject({
       type: "function",
-      function: { name: "spawn_agent" },
+      function: { name: "collaboration__spawn_agent" },
     });
   });
 

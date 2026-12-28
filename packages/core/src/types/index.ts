@@ -29,6 +29,11 @@ export interface ResponsesRequestEcho {
   previous_response_id?: string | null;
   user?: string | null;
   truncation?: string;
+  /**
+   * Internal alias table for flattened namespace tools (alias → original name + namespace).
+   * Not copied into client response shells.
+   */
+  toolNameAliases?: Record<string, { namespace: string; name: string }>;
 }
 
 /**

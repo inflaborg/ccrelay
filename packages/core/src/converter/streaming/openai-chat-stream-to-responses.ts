@@ -12,6 +12,7 @@ import { StringDecoder } from "string_decoder";
 
 import type { ResponsesRequestEcho } from "../../types";
 import { mergedResponseShellEcho } from "../adapters/openai-responses-to-chat";
+import { restoredFunctionCallNameFields } from "../adapters/responses-tool-namespace";
 import { extractLongcatToolCalls } from "../platform-transforms/longcat/chat-tool-calls";
 
 const SSE_TEXT_CHUNK = 64;
@@ -420,7 +421,7 @@ function emitOutputItemAdded(
       item: {
         type: "function_call",
         id: tool.id,
-        name: tool.name,
+        ...restoredFunctionCallNameFields(tool.name, state.echo),
         call_id: tool.callId,
         status: "in_progress",
         arguments: "",
@@ -627,7 +628,7 @@ function emitOutputItemDone(
       item: {
         type: "function_call",
         id: tool.id,
-        name: tool.name,
+        ...restoredFunctionCallNameFields(tool.name, state.echo),
         call_id: tool.callId,
         status: "completed",
         arguments: tool.arguments,
@@ -665,7 +666,7 @@ function emitFunctionCallArgDone(state: StreamingConversionState, toolIndex: num
       type: "response.function_call_arguments.done",
       item_id: tool.id,
       output_index: state.outputIndex,
-      name: tool.name,
+      ...restoredFunctionCallNameFields(tool.name, state.echo),
       arguments: tool.arguments,
     }),
   ];
@@ -711,7 +712,7 @@ function emitResponseCompleted(state: StreamingConversionState): string[] {
     output.push({
       type: "function_call",
       id: tool.id,
-      name: tool.name,
+      ...restoredFunctionCallNameFields(tool.name, state.echo),
       call_id: tool.callId,
       status: "completed",
       arguments: tool.arguments,

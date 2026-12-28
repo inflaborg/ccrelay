@@ -11,6 +11,7 @@ import type {
 } from "./openai-chat-to-anthropic-response";
 import type { ResponsesRequestEcho } from "../../types";
 import { mergedResponseShellEcho } from "./openai-responses-to-chat";
+import { restoredFunctionCallNameFields } from "./responses-tool-namespace";
 
 /** Minimal Response object fields used by many SDKs */
 export interface OpenAIResponsesApiObject {
@@ -66,7 +67,7 @@ export function convertChatCompletionToResponses(
     for (const it of msgItems) {
       output.push(it);
     }
-    for (const fc of buildFunctionCallOutputItems(message.tool_calls)) {
+    for (const fc of buildFunctionCallOutputItems(message.tool_calls, echo)) {
       output.push(fc);
     }
   }
@@ -143,14 +144,17 @@ function buildMessageOutputItems(message: OpenAIResponseMessage): unknown[] {
   ];
 }
 
-function buildFunctionCallOutputItems(toolCalls: OpenAIResponseMessage["tool_calls"]): unknown[] {
+function buildFunctionCallOutputItems(
+  toolCalls: OpenAIResponseMessage["tool_calls"],
+  echo?: ResponsesRequestEcho
+): unknown[] {
   if (!toolCalls || toolCalls.length === 0) {
     return [];
   }
   return toolCalls.map(tc => ({
     type: "function_call",
     id: tc.id,
-    name: tc.function.name,
+    ...restoredFunctionCallNameFields(tc.function.name, echo),
     arguments: tc.function.arguments,
     call_id: tc.id,
     status: "completed",
