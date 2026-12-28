@@ -1,6 +1,29 @@
 {
   "versions": [
     {
+      "version": "0.3.6",
+      "date": "2026-12-28",
+      "summary": {
+        "en": "Codex can use MCP tools again when the selected provider speaks Chat Completions or the Anthropic API.",
+        "zh": "所选提供商使用 Chat Completions 或 Anthropic API 时，Codex 可以再次使用 MCP 工具。",
+        "ja": "選択したプロバイダーが Chat Completions または Anthropic API を使う場合でも、Codex は再び MCP ツールを使えます。",
+        "ko": "선택한 제공자가 Chat Completions 또는 Anthropic API를 사용할 때도 Codex가 다시 MCP 도구를 쓸 수 있습니다."
+      },
+      "sections": [
+        {
+          "type": "fixed",
+          "items": [
+            {
+              "en": "Codex MCP tools now work when the selected provider uses Chat Completions or the Anthropic API.",
+              "zh": "所选提供商使用 Chat Completions 或 Anthropic API 时，Codex MCP 工具可以正常工作。",
+              "ja": "選択したプロバイダーが Chat Completions または Anthropic API を使う場合でも、Codex の MCP ツールが動作します。",
+              "ko": "선택한 제공자가 Chat Completions 또는 Anthropic API를 사용할 때도 Codex MCP 도구가 동작합니다."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.3.5",
       "date": "2026-12-25",
       "summary": {

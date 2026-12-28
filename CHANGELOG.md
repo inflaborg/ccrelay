@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.3.6] - 2026-12-25 (pre-release)
+## [0.3.6] - 2026-12-28
 
-Pre-release line for 0.3.6.
+Codex can use MCP tools again when the selected provider speaks Chat Completions or the Anthropic API.
 
 ### Fixed
+
+**Protocol/Conversion**
 
 - Codex MCP tools now work when the selected provider uses Chat Completions or the Anthropic API.
 
