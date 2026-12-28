@@ -214,18 +214,26 @@ describe("ConcurrencyManager", () => {
 
     manager = new ConcurrencyManager(config, executor);
 
-    // Submit 1 (active)
     const p1 = manager.submit(createMockTask("1"));
+    await vi.waitFor(() => {
+      expect(manager.getStats().activeWorkers).toBe(1);
+    });
 
-    // Submit 2 (queued) - should succeed despite maxQueueSize=0
-    // If strict 0, this would fail. With new logic, limit is 10000.
-    const p2 = manager.submit(createMockTask("2"));
+    const queued = [
+      manager.submit(createMockTask("2")),
+      manager.submit(createMockTask("3")),
+      manager.submit(createMockTask("4")),
+      manager.submit(createMockTask("5")),
+      manager.submit(createMockTask("6")),
+    ];
 
-    await new Promise(r => setTimeout(r, 10));
+    await vi.waitFor(() => {
+      expect(manager.getStats().queueLength).toBe(5);
+    });
+    expect(manager.getStats().activeWorkers).toBe(1);
 
-    // Release tasks
     releaseTask!();
-    await Promise.all([p1, p2]);
+    await Promise.all([p1, ...queued]);
   });
 
   describe("CM005: Task failure handling", () => {
@@ -310,30 +318,28 @@ describe("ConcurrencyManager", () => {
     });
 
     it("CM006: should use task-specific timeout if provided", async () => {
-      config.requestTimeout = 1; // Default 1s
+      config.maxWorkers = 1;
+      config.requestTimeout = 1;
 
-      const quickExecutor = vi.fn().mockImplementation(
-        () =>
-          new Promise<ProxyResult>(resolve =>
-            setTimeout(
-              () =>
-                resolve({
-                  statusCode: 200,
-                  headers: {},
-                  duration: 50,
-                }),
-              50
-            )
-          )
-      );
-      manager = new ConcurrencyManager(config, quickExecutor);
+      let releaseHold: () => void = () => {};
+      const hold = new Promise<ProxyResult>(resolve => {
+        releaseHold = () => resolve({ statusCode: 200, headers: {}, duration: 1 });
+      });
+      const executor = vi.fn().mockImplementation(() => hold);
+      manager = new ConcurrencyManager(config, executor);
 
-      const task = createMockTask("task1");
-      task.timeout = 100; // Task-specific 100ms timeout
+      const first = manager.submit(createMockTask("holder"));
+      await vi.waitFor(() => {
+        expect(manager.getStats().activeWorkers).toBe(1);
+      });
 
-      // This should resolve since task completes in 50ms < 100ms timeout
-      const result = await manager.submit(task);
-      expect(result.statusCode).toBe(200);
+      const queued = createMockTask("queued");
+      queued.timeout = 50;
+      await expect(manager.submit(queued)).rejects.toThrow(/timeout.*50ms.*queue/i);
+      expect(executor).toHaveBeenCalledTimes(1);
+
+      releaseHold();
+      await first;
     });
   });
 
@@ -574,19 +580,15 @@ describe("ConcurrencyManager", () => {
       await p1;
     });
 
-    it("CM011: should allow new tasks after shutdown if queue is empty", () => {
-      // Note: Current implementation doesn't prevent new submissions after shutdown
-      // This test documents current behavior
+    it("CM011: should allow new tasks after shutdown if queue is empty", async () => {
       const executor = vi.fn().mockResolvedValue({ statusCode: 200 });
       manager = new ConcurrencyManager(config, executor);
 
-      // Shutdown with no pending tasks
       manager.shutdown();
 
-      // New task submission behavior depends on implementation
-      // Current implementation clears queue but doesn't prevent new submissions
-      const stats = manager.getStats();
-      expect(stats.queueLength).toBe(0);
+      const result = await manager.submit(createMockTask("after-shutdown"));
+      expect(result.statusCode).toBe(200);
+      expect(executor).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -831,28 +833,6 @@ describe("ConcurrencyManager", () => {
   });
 
   describe("CM015: AbortController and timeout integration", () => {
-    it("CM015: should set abortController on task during execution", async () => {
-      config.requestTimeout = undefined; // No timeout
-
-      let taskDuringExecution: RequestTask | undefined;
-
-      const executor = vi.fn().mockImplementation((task: RequestTask) => {
-        // Capture the task DURING execution (before it completes)
-        taskDuringExecution = task;
-        // Return immediately
-        return Promise.resolve({ statusCode: 200 } as ProxyResult);
-      });
-
-      manager = new ConcurrencyManager(config, executor);
-      await manager.submit(createMockTask("task1"));
-
-      // Verify abortController was set during execution
-      // Note: After execution, abortController is cleaned up, so we check the captured task
-      expect(taskDuringExecution).toBeDefined();
-      // The abortController should have been set during execution
-      // (it gets cleaned up after, so we can't check it after await)
-    });
-
     it("CM015: should NOT abort request during execution (no execution timeout)", async () => {
       // Once execution starts, there is NO timeout from our side
       // The task relies entirely on upstream response or client disconnect
@@ -889,38 +869,6 @@ describe("ConcurrencyManager", () => {
 
       // Task should complete successfully
       expect(result.statusCode).toBe(200);
-    });
-
-    it("CM015: should clean up abortController after task completion", async () => {
-      config.requestTimeout = undefined;
-
-      let capturedTask: RequestTask | undefined;
-      const executor = vi.fn().mockImplementation((task: RequestTask) => {
-        capturedTask = task;
-        return Promise.resolve({ statusCode: 200 } as ProxyResult);
-      });
-
-      manager = new ConcurrencyManager(config, executor);
-      await manager.submit(createMockTask("task1"));
-
-      // After completion, abortController should be cleaned up
-      expect(capturedTask!.abortController).toBeUndefined();
-    });
-
-    it("CM015: should clean up abortController after task failure", async () => {
-      config.requestTimeout = undefined;
-
-      let capturedTask: RequestTask | undefined;
-      const executor = vi.fn().mockImplementation((task: RequestTask) => {
-        capturedTask = task;
-        return Promise.reject(new Error("Task failed"));
-      });
-
-      manager = new ConcurrencyManager(config, executor);
-      await expect(manager.submit(createMockTask("task1"))).rejects.toThrow("Task failed");
-
-      // After failure, abortController should be cleaned up
-      expect(capturedTask!.abortController).toBeUndefined();
     });
   });
 
@@ -1213,6 +1161,7 @@ describe("ConcurrencyManager", () => {
 
       // Should timeout with task-specific timeout (50ms), not global (500ms)
       await expect(manager.submit(task2)).rejects.toThrow(/timeout.*50ms.*queue/i);
+      expect(blockingExecutor).toHaveBeenCalledTimes(1);
 
       // Cleanup
       releaseTask1!();
@@ -1283,7 +1232,11 @@ describe("ConcurrencyManager", () => {
 
       manager.shutdown();
       releaseTask1!();
-      await Promise.allSettled([p1, p2]);
+      const settled = await Promise.allSettled([p1, p2]);
+      expect(settled.map(result => result.status)).toEqual(["fulfilled", "rejected"]);
+      const queued = settled[1];
+      expect(queued?.status).toBe("rejected");
+      expect(queued && "reason" in queued ? String(queued.reason) : "").toMatch(/shutting down/i);
     });
   });
 

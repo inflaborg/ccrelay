@@ -15,7 +15,7 @@ import type { ProxyServer } from "@/server/handler";
 import type { ConfigManager } from "@/config";
 import type { SwitchResponse } from "@/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { EventEmitter } from "stream";
+import { MockIncomingMessage, MockServerResponse } from "../../helpers/mock-http";
 
 // Mock database to prevent loading sqlite-cli and causing EPERM errors
 vi.mock("@/database", () => ({
@@ -30,71 +30,6 @@ vi.mock("@/database", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/naming-convention -- Testing snake_case provider IDs for mock data */
-
-// Mock IncomingMessage for testing
-class MockIncomingMessage extends EventEmitter {
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-
-  constructor(url: string, method: string = "POST") {
-    super();
-    this.url = url;
-    this.method = method;
-    this.headers = {};
-  }
-
-  // Simulate data being received
-  receiveData(chunk: string): void {
-    this.emit("data", Buffer.from(chunk));
-  }
-
-  // Simulate end of data
-  endData(): void {
-    this.emit("end");
-  }
-}
-
-// Mock ServerResponse for testing
-class MockServerResponse extends EventEmitter {
-  statusCode: number = 200;
-  headers: Record<string, string> = {};
-  body: string = "";
-  headersSent: boolean = false;
-  ended: boolean = false;
-
-  writeHead(statusCode: number, headers?: Record<string, string>): this {
-    this.statusCode = statusCode;
-    if (headers) {
-      this.headers = { ...this.headers, ...headers };
-    }
-    this.headersSent = true;
-    return this;
-  }
-
-  setHeader(name: string, value: string | string[]): this {
-    this.headers[name] = Array.isArray(value) ? value.join(", ") : value;
-    return this;
-  }
-
-  getHeader(name: string): string | string[] | undefined {
-    return this.headers[name];
-  }
-
-  write(chunk: string): boolean {
-    this.body += chunk;
-    return true;
-  }
-
-  end(data?: string): this {
-    if (data) {
-      this.body += data;
-    }
-    this.ended = true;
-    this.emit("finish");
-    return this;
-  }
-}
 
 // Mock Provider
 const mockProvider: {

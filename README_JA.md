@@ -3,6 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/inflaborg/ccrelay)](https://github.com/inflaborg/ccrelay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/inflaborg/ccrelay/total)](https://github.com/inflaborg/ccrelay/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Daily tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Finflaborg%2Fccrelay%2Ftest-reports%2Fbadge.json)](https://github.com/inflaborg/ccrelay/tree/test-reports)
 
 **Claude Code、Claude Desktop、および ChatGPT デスクトップアプリ（ChatGPT Work と Codex）でサードパーティのモデルを使います。**
 
@@ -947,6 +948,8 @@ ccrelay/
 ---
 
 ## 貢献
+
+ローカルテスト、日次テストレポート、手動の共存確認は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 
 Issue と Pull Request を歓迎します。
 

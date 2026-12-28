@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { handleLogsBatch, MAX_LOG_BATCH_IDS } from "@/api/logs";
 import { setProxyServerForApi, resetProxyServerForApi } from "@/api/serverRef";
+import { MockIncomingMessage, MockServerResponse } from "../../helpers/mock-http";
 
 const getLogById = vi.fn();
 
@@ -14,39 +14,8 @@ vi.mock("@/database", () => ({
   })),
 }));
 
-class MockIncomingMessage extends EventEmitter {
-  url = "/ccrelay/api/logs/batch";
-  method = "POST";
-  headers: Record<string, string> = {};
-}
-
-class MockServerResponse {
-  statusCode = 200;
-  headers: Record<string, string> = {};
-  body = "";
-  ended = false;
-  headersSent = false;
-
-  writeHead(statusCode: number, headers?: Record<string, string>): this {
-    this.statusCode = statusCode;
-    if (headers) {
-      this.headers = { ...this.headers, ...headers };
-    }
-    this.headersSent = true;
-    return this;
-  }
-
-  end(data?: string): this {
-    if (data) {
-      this.body += data;
-    }
-    this.ended = true;
-    return this;
-  }
-}
-
 function postBody(payload: unknown): IncomingMessage {
-  const req = new MockIncomingMessage();
+  const req = new MockIncomingMessage("/ccrelay/api/logs/batch", "POST");
   queueMicrotask(() => {
     req.emit("data", Buffer.from(JSON.stringify(payload)));
     req.emit("end");

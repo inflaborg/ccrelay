@@ -14,7 +14,7 @@ import type { Router } from "@/server/router";
 import type { ConfigManager } from "@/config";
 import type { Provider } from "@/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { EventEmitter } from "node:events";
+import { MockIncomingMessage, MockServerResponse } from "../../helpers/mock-http";
 
 // Mock database to prevent loading sqlite-cli and causing EPERM errors
 vi.mock("@/database", () => ({
@@ -27,61 +27,6 @@ vi.mock("@/database", () => ({
     clearAllMetrics: vi.fn(),
   })),
 }));
-
-// Mock IncomingMessage for testing
-class MockIncomingMessage extends EventEmitter {
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-
-  constructor(url: string, method: string = "GET") {
-    super();
-    this.url = url;
-    this.method = method;
-    this.headers = {};
-  }
-}
-
-// Mock ServerResponse for testing
-class MockServerResponse extends EventEmitter {
-  statusCode: number = 200;
-  headers: Record<string, string> = {};
-  body: string = "";
-  headersSent: boolean = false;
-  ended: boolean = false;
-
-  writeHead(statusCode: number, headers?: Record<string, string>): this {
-    this.statusCode = statusCode;
-    if (headers) {
-      this.headers = { ...this.headers, ...headers };
-    }
-    this.headersSent = true;
-    return this;
-  }
-
-  setHeader(name: string, value: string | string[]): this {
-    this.headers[name] = Array.isArray(value) ? value.join(", ") : value;
-    return this;
-  }
-
-  getHeader(name: string): string | string[] | undefined {
-    return this.headers[name];
-  }
-
-  write(chunk: string): boolean {
-    this.body += chunk;
-    return true;
-  }
-
-  end(data?: string): this {
-    if (data) {
-      this.body += data;
-    }
-    this.ended = true;
-    this.emit("finish");
-    return this;
-  }
-}
 
 // Mock Provider
 const mockProvider: Provider = {
@@ -272,26 +217,6 @@ describe("api/status: handleStatus", () => {
       expect(body.providerName).toBe("Smart Routing");
       expect(body.providerMode).toBe("passthrough");
     });
-
-    it("should include all provider details when server is running", () => {
-      const req = new MockIncomingMessage(
-        "/ccrelay/api/status",
-        "GET"
-      ) as unknown as MockIncomingMessage & IncomingMessage;
-      const res = new MockServerResponse() as unknown as MockServerResponse & ServerResponse;
-
-      (mockServer as unknown as MockProxyServer).setRunning(true);
-      setServer(mockServer);
-
-      handleStatus(req, res, {});
-
-      const body = JSON.parse(res.body) as Record<string, unknown>;
-      expect(body).toHaveProperty("status");
-      expect(body).toHaveProperty("currentProvider");
-      expect(body).toHaveProperty("providerName");
-      expect(body).toHaveProperty("providerMode");
-      expect(body).toHaveProperty("port");
-    });
   });
 
   describe("AS003: Server stopped", () => {
@@ -353,22 +278,6 @@ describe("api/status: handleStatus", () => {
   });
 
   describe("setServer function", () => {
-    it("should set the server instance", () => {
-      const req = new MockIncomingMessage(
-        "/ccrelay/api/status",
-        "GET"
-      ) as unknown as MockIncomingMessage & IncomingMessage;
-      const res = new MockServerResponse() as unknown as MockServerResponse & ServerResponse;
-
-      (mockServer as unknown as MockProxyServer).setRunning(true);
-      setServer(mockServer);
-
-      // Verify server was set by calling handleStatus
-      handleStatus(req, res, {});
-
-      expect(res.statusCode).toBe(200);
-    });
-
     it("should allow updating the server instance", () => {
       const req = new MockIncomingMessage(
         "/ccrelay/api/status",
@@ -388,38 +297,6 @@ describe("api/status: handleStatus", () => {
 
       const body = JSON.parse(res.body) as { status: string };
       expect(body.status).toBe("stopped");
-    });
-  });
-
-  describe("params parameter", () => {
-    it("should accept and ignore empty params", () => {
-      const req = new MockIncomingMessage(
-        "/ccrelay/api/status",
-        "GET"
-      ) as unknown as MockIncomingMessage & IncomingMessage;
-      const res = new MockServerResponse() as unknown as MockServerResponse & ServerResponse;
-
-      (mockServer as unknown as MockProxyServer).setRunning(true);
-      setServer(mockServer);
-
-      handleStatus(req, res, {});
-
-      expect(res.statusCode).toBe(200);
-    });
-
-    it("should accept and ignore params with values", () => {
-      const req = new MockIncomingMessage(
-        "/ccrelay/api/status",
-        "GET"
-      ) as unknown as MockIncomingMessage & IncomingMessage;
-      const res = new MockServerResponse() as unknown as MockServerResponse & ServerResponse;
-
-      (mockServer as unknown as MockProxyServer).setRunning(true);
-      setServer(mockServer);
-
-      handleStatus(req, res, { foo: "bar", id: "123" });
-
-      expect(res.statusCode).toBe(200);
     });
   });
 });

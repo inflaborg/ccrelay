@@ -10,29 +10,7 @@ import {
   setProxyServerForApi,
 } from "@/api/serverRef";
 import type { ProxyServer } from "@/server/handler";
-
-class MockServerResponse {
-  statusCode = 200;
-  headers: Record<string, string> = {};
-  body = "";
-  ended = false;
-
-  writeHead(statusCode: number, headers?: Record<string, string>): this {
-    this.statusCode = statusCode;
-    if (headers) {
-      Object.assign(this.headers, headers);
-    }
-    return this;
-  }
-
-  end(data?: string): this {
-    if (data !== undefined) {
-      this.body += data;
-    }
-    this.ended = true;
-    return this;
-  }
-}
+import { MockServerResponse } from "../../helpers/mock-http";
 
 describe("api: serverRef rejectLogStorageApiIfNotLeader", () => {
   beforeEach(() => {

@@ -6,40 +6,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { handleQueueStats, setServer } from "@/api/queue";
 import type { QueueOverview } from "@/types";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { EventEmitter } from "node:events";
-
-class MockIncomingMessage extends EventEmitter {
-  url: string;
-  method: string;
-
-  constructor(url: string, method: string = "GET") {
-    super();
-    this.url = url;
-    this.method = method;
-  }
-}
-
-class MockServerResponse extends EventEmitter {
-  statusCode = 200;
-  headers: Record<string, string> = {};
-  body = "";
-
-  writeHead(statusCode: number, headers?: Record<string, string>): this {
-    this.statusCode = statusCode;
-    if (headers) {
-      this.headers = { ...this.headers, ...headers };
-    }
-    return this;
-  }
-
-  end(data?: string): this {
-    if (data) {
-      this.body += data;
-    }
-    this.emit("finish");
-    return this;
-  }
-}
+import { MockIncomingMessage, MockServerResponse } from "../../helpers/mock-http";
 
 describe("api/queue", () => {
   beforeEach(() => {
