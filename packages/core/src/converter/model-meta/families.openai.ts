@@ -8,7 +8,11 @@ const GPT56_REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"
 const GPT6_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const MULTIMODAL = inputMetaFromModalities(["text", "image"]);
 
-/** GPT-6 and later (gpt-6-astra, gpt-10, …). Must be matched before gpt-5. */
+/**
+ * GPT-6 series and later majors: gpt-6, gpt-6.1, gpt-6.3-astra, gpt-7, gpt-10, …
+ * Prefix match so a new minor does not need its own family entry.
+ * Must be matched before gpt-5.
+ */
 const GPT6_PLUS_REGEX = /^gpt-(?:[6-9]|[1-9]\d+)/;
 /** GPT-5.6 and later 5.x (gpt-5.6-sol, gpt-5.10, …). Must be matched before gpt-5. */
 const GPT56_PLUS_REGEX = /^gpt-5\.(?:[6-9]|\d{2,})/;

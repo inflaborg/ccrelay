@@ -3,6 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/inflaborg/ccrelay)](https://github.com/inflaborg/ccrelay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/inflaborg/ccrelay/total)](https://github.com/inflaborg/ccrelay/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Daily tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Finflaborg%2Fccrelay%2Ftest-reports%2Fbadge.json)](https://github.com/inflaborg/ccrelay/tree/test-reports)
 
 **在 Claude Code、Claude Desktop 和 ChatGPT 桌面应用（ChatGPT Work 与 Codex）中使用第三方模型。**
 
@@ -947,6 +948,8 @@ ccrelay/
 ---
 
 ## 贡献
+
+本地测试、每日测试报告和手工共存检查见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 欢迎提交 Issue 和 Pull Request！
 

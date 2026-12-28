@@ -76,6 +76,7 @@ export class MockProvider extends EventEmitter {
   private responseResolvers: Map<string, () => void> = new Map();
   private paused = false;
   private pendingResponses: Array<{ id: string; fn: () => void }> = [];
+  private disconnectRemaining: Map<string, number> = new Map();
 
   constructor(options: MockProviderOptions = {}) {
     super();
@@ -137,6 +138,16 @@ export class MockProvider extends EventEmitter {
           this.emitEvent({ event: "client:disconnect", state: currentState });
         }
       });
+
+      const disconnectKey = `${req.method ?? "GET"} ${req.url ?? "/"}`;
+      const remainingDisconnects = this.disconnectRemaining.get(disconnectKey) ?? 0;
+      if (remainingDisconnects > 0) {
+        this.disconnectRemaining.set(disconnectKey, remainingDisconnects - 1);
+        state.clientConnected = false;
+        state.state = "aborted";
+        req.socket.destroy();
+        return;
+      }
 
       // Find matching response
       const matched = this.responseQueue.find(r => r.path === req.url && r.method === req.method);
@@ -332,6 +343,7 @@ export class MockProvider extends EventEmitter {
         resolve();
         return;
       }
+      this.server.closeAllConnections();
       this.server.close(err => {
         if (err) {
           reject(err);
@@ -402,6 +414,15 @@ export class MockProvider extends EventEmitter {
     return this.onDynamic(path, "POST", handler);
   }
 
+  /**
+   * Destroy the socket for the next `times` matching requests, then fall through
+   * to later registered responses. Used to produce ECONNRESET.
+   */
+  onDisconnect(path: string, method: string, times: number): this {
+    this.disconnectRemaining.set(`${method} ${path}`, times);
+    return this;
+  }
+
   // === Pause/Resume Control ===
 
   pauseResponses(): void {
@@ -429,6 +450,7 @@ export class MockProvider extends EventEmitter {
     this.requestStates.clear();
     this.responseResolvers.clear();
     this.pendingResponses = [];
+    this.disconnectRemaining.clear();
     this.paused = false;
     return this;
   }

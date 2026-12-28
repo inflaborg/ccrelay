@@ -3,6 +3,7 @@
 [![Latest release](https://img.shields.io/github/v/release/inflaborg/ccrelay)](https://github.com/inflaborg/ccrelay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/inflaborg/ccrelay/total)](https://github.com/inflaborg/ccrelay/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Daily tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Finflaborg%2Fccrelay%2Ftest-reports%2Fbadge.json)](https://github.com/inflaborg/ccrelay/tree/test-reports)
 
 **Claude Code, Claude Desktop, ChatGPT 데스크톱 앱(ChatGPT Work와 Codex)에서 서드파티 모델을 사용합니다.**
 
@@ -947,6 +948,8 @@ ccrelay/
 ---
 
 ## 기여
+
+로컬 테스트, 일일 테스트 보고서, 수동 공존 확인은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
 
 Issue와 Pull Request를 환영합니다.
 

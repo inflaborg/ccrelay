@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/naming-convention -- family ids use kebab-case */
 import { describe, expect, it } from "vitest";
 import { resolveModelMeta, listModelFamilies } from "@/converter/model-meta/registry";
 import { GLOBAL_UNKNOWN_MODEL_META } from "@/converter/model-meta/defaults";
+import { GPT6_SERIES_MODEL_IDS, GPT6_SERIES_NEGATIVE_IDS } from "../../../helpers/gpt6-series";
 
 describe("resolveModelMeta", () => {
   it("matches claude-haiku family with reasoning disabled", () => {
@@ -38,20 +40,32 @@ describe("resolveModelMeta", () => {
     expect(resolveModelMeta("router:gpt-5.6-terra").id).toBe("gpt-5.6");
   });
 
-  it("matches gpt-6 and later as their own family", () => {
-    for (const id of ["gpt-6-astra", "gpt-6-luna-1", "gpt-6", "GPT-6.1-MINI", "gpt-10"]) {
+  it("matches the whole gpt-6 series and later majors as one family", () => {
+    for (const id of GPT6_SERIES_MODEL_IDS) {
       const meta = resolveModelMeta(id, { vendor: "openai" });
-      expect(meta.id).toBe("gpt-6");
-      expect(meta.openaiChat?.usesMaxCompletionTokens).toBe(true);
-      expect(meta.openaiChat?.preferResponses).toBe(true);
-      expect(meta.openaiChat?.validReasoningEfforts).toEqual([
+      expect(meta.id, id).toBe("gpt-6");
+      expect(meta.openaiChat?.usesMaxCompletionTokens, id).toBe(true);
+      expect(meta.openaiChat?.preferResponses, id).toBe(true);
+      expect(meta.openaiChat?.dropReasoningEffortWhenTools, id).toBe(true);
+      expect(meta.openaiChat?.validReasoningEfforts, id).toEqual([
         "low",
         "medium",
         "high",
         "xhigh",
         "max",
       ]);
-      expect(meta.reasoning.supportsReasoningEffort).toBe(true);
+      expect(meta.openaiChat?.reasoningEffortAliases, id).toEqual({
+        none: "low",
+        minimal: "low",
+      });
+      expect(meta.reasoning.supportsReasoningEffort, id).toBe(true);
+      expect(meta.input.modalities, id).toEqual(["text", "image"]);
+    }
+  });
+
+  it("does not classify nearby gpt-5 or gpt-4 ids as gpt-6", () => {
+    for (const { id, family } of GPT6_SERIES_NEGATIVE_IDS) {
+      expect(resolveModelMeta(id, { vendor: "openai" }).id, id).toBe(family);
     }
   });
 
@@ -217,7 +231,47 @@ describe("resolveModelMeta", () => {
     expect(meta.input.modalities).toEqual(["text", "image"]);
   });
 
-  it("lists all registered families", () => {
-    expect(listModelFamilies().length).toBeGreaterThan(5);
+  it("resolves a representative model for every registered family", () => {
+    const representatives: Record<string, string> = {
+      "claude-haiku": "claude-haiku-4-5",
+      "claude-sonnet": "claude-sonnet-4-20250514",
+      "claude-opus": "claude-opus-4-20250514",
+      "claude-fable": "claude-fable-1",
+      stealth: "stealth/ox-alpha",
+      qwen3: "qwen3-32b",
+      "gpt-6": "gpt-6",
+      "gpt-5.6": "gpt-5.6-terra",
+      "gpt-5": "gpt-5.2",
+      "o-series": "o3-mini",
+      "gpt-4o": "gpt-4o",
+      "gpt-4": "gpt-4.1",
+      "gpt-3.5": "gpt-3.5-turbo",
+      "gpt-generic": "gpt-oss-20b",
+      "mimo-v2.5-pro": "mimo-v2.5-pro",
+      "mimo-v2.5": "mimo-v2.5",
+      "muse-spark": "muse-spark-1",
+      longcat: "longcat-2.0",
+      kimi: "kimi-k2",
+      grok: "grok-4",
+      "glm-vision": "glm-4.5v",
+      "glm-flash": "glm-5.3-flash",
+      glm: "glm-5",
+      "gemini-2.5-flash": "gemini-2.5-flash",
+      "gemini-2.5-pro": "gemini-2.5-pro",
+      "gemini-3-plus": "gemini-3.1-pro",
+      gemini: "gemini-2.0-flash",
+      "deepseek-reasoner": "deepseek-reasoner",
+      "deepseek-chat": "deepseek-chat",
+    };
+
+    const families = listModelFamilies();
+    const ids = families.map(family => family.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    for (const family of families) {
+      const sample = representatives[family.id];
+      expect(sample, `missing representative for family ${family.id}`).toBeDefined();
+      expect(resolveModelMeta(sample, { vendor: family.vendor }).id, sample).toBe(family.id);
+    }
   });
 });

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- OpenAI Chat Completions wire field names */
 import { describe, it, expect } from "vitest";
 import { sanitizeOpenAiChatRequestRecord } from "@/converter/model-meta/sanitize-openai-chat";
+import { GPT6_SERIES_MODEL_IDS } from "../../../helpers/gpt6-series";
 
 describe("sanitizeOpenAiChatRequestRecord", () => {
   it("sets reasoning_effort none when gpt-5 has function tools (Chat Completions limitation)", () => {
@@ -23,16 +24,16 @@ describe("sanitizeOpenAiChatRequestRecord", () => {
     expect(data.tools).toHaveLength(1);
   });
 
-  it("maps gpt-6 none to low, and forces none when function tools stay on Chat", () => {
-    const withNone: Record<string, unknown> = {
-      model: "gpt-6-astra",
-      reasoning_effort: "none",
-      messages: [{ role: "user", content: "hi" }],
-    };
-    sanitizeOpenAiChatRequestRecord(withNone);
-    expect(withNone.reasoning_effort).toBe("low");
+  it("maps gpt-6 series none to low, and forces none when function tools stay on Chat", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const withNone: Record<string, unknown> = {
+        model,
+        reasoning_effort: "none",
+        messages: [{ role: "user", content: "hi" }],
+      };
+      sanitizeOpenAiChatRequestRecord(withNone);
+      expect(withNone.reasoning_effort, model).toBe("low");
 
-    for (const model of ["gpt-6-astra", "gpt-6-luna-1", "gpt-10"]) {
       const withTools: Record<string, unknown> = {
         model,
         reasoning_effort: "high",
@@ -48,12 +49,12 @@ describe("sanitizeOpenAiChatRequestRecord", () => {
         messages: [{ role: "user", content: "?" }],
       };
       sanitizeOpenAiChatRequestRecord(withTools);
-      expect(withTools.reasoning_effort).toBe("none");
+      expect(withTools.reasoning_effort, model).toBe("none");
     }
   });
 
-  it("keeps max on gpt-5.6 and gpt-6, and maps older gpt-5 max to xhigh", () => {
-    for (const model of ["gpt-6-astra", "gpt-5.6-sol", "llm-router:gpt-5.6-terra"]) {
+  it("keeps max on gpt-5.6 and the gpt-6 series, and maps older gpt-5 max to xhigh", () => {
+    for (const model of [...GPT6_SERIES_MODEL_IDS, "gpt-5.6-sol", "llm-router:gpt-5.6-terra"]) {
       const data: Record<string, unknown> = {
         model,
         reasoning_effort: "max",

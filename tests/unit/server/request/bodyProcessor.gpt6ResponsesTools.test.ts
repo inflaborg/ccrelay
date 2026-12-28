@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { BodyProcessor } from "@/server/request/bodyProcessor";
 import type { RoutingContext } from "@/server/request/context";
 import type { Provider } from "@/types";
+import { GPT6_SERIES_MODEL_IDS } from "../../../helpers/gpt6-series";
 
 /* eslint-disable @typescript-eslint/naming-convention -- Anthropic / OpenAI wire field names in fixtures */
 
@@ -61,21 +62,23 @@ describe("BodyProcessor Responses vs Chat-only for gpt-5/gpt-6 tools", () => {
       "utf-8"
     );
 
-  it("sends gpt-6-astra function tools to POST /responses when providerType is openai", () => {
-    const routing = makeRouting(openai);
-    const out = new BodyProcessor().process(anthropicBody("gpt-6-astra"), routing, false);
+  it("sends gpt-6 series function tools to POST /responses when providerType is openai", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const routing = makeRouting(openai);
+      const out = new BodyProcessor().process(anthropicBody(model), routing, false);
 
-    expect(out.upstreamResponseFormat).toBe("responses");
-    expect(routing.targetPath).toBe("/responses");
+      expect(out.upstreamResponseFormat, model).toBe("responses");
+      expect(routing.targetPath, model).toBe("/responses");
 
-    const parsed = JSON.parse(out.body.toString("utf-8")) as Record<string, unknown>;
-    expect(parsed.stream).toBe(false);
-    expect(parsed.model).toBe("gpt-6-astra");
-    expect(parsed.reasoning).toEqual({ effort: "high" });
-    expect((parsed.tools as { name?: string }[])[0]?.name).toBe("exec_command");
-    const input = parsed.input as { role?: string; content?: { type?: string }[] }[];
-    const assistant = input.find(i => i.role === "assistant");
-    expect(assistant?.content?.[0]?.type).toBe("output_text");
+      const parsed = JSON.parse(out.body.toString("utf-8")) as Record<string, unknown>;
+      expect(parsed.stream, model).toBe(false);
+      expect(parsed.model, model).toBe(model);
+      expect(parsed.reasoning, model).toEqual({ effort: "high" });
+      expect((parsed.tools as { name?: string }[])[0]?.name, model).toBe("exec_command");
+      const input = parsed.input as { role?: string; content?: { type?: string }[] }[];
+      const assistant = input.find(i => i.role === "assistant");
+      expect(assistant?.content?.[0]?.type, model).toBe("output_text");
+    }
   });
 
   it("sends gpt-5.6 function tools to POST /responses when providerType is openai", () => {
@@ -88,17 +91,19 @@ describe("BodyProcessor Responses vs Chat-only for gpt-5/gpt-6 tools", () => {
     expect(parsed.reasoning).toEqual({ effort: "high" });
   });
 
-  it("keeps Chat Completions on openai_chat and remaps gpt-6 none instead of calling /responses", () => {
-    const routing = makeRouting(openaiChatOnly);
-    const out = new BodyProcessor().process(anthropicBody("gpt-6-astra"), routing, false);
+  it("keeps Chat Completions on openai_chat and forces reasoning_effort none for gpt-6 series tools", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const routing = makeRouting(openaiChatOnly);
+      const out = new BodyProcessor().process(anthropicBody(model), routing, false);
 
-    expect(out.upstreamResponseFormat).toBeUndefined();
-    expect(routing.targetPath).toContain("chat");
+      expect(out.upstreamResponseFormat, model).toBeUndefined();
+      expect(routing.targetPath, model).toContain("chat");
 
-    const parsed = JSON.parse(out.body.toString("utf-8")) as Record<string, unknown>;
-    expect(parsed.reasoning_effort).toBe("high");
-    expect(parsed.max_completion_tokens).toBe(1024);
-    expect(parsed.input).toBeUndefined();
+      const parsed = JSON.parse(out.body.toString("utf-8")) as Record<string, unknown>;
+      expect(parsed.reasoning_effort, model).toBe("none");
+      expect(parsed.max_completion_tokens, model).toBe(1024);
+      expect(parsed.input, model).toBeUndefined();
+    }
   });
 
   it("forwards Anthropic user images as Responses input_image on gpt-6 tools", () => {

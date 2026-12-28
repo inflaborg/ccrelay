@@ -416,17 +416,26 @@ describe("converter: anthropic-to-openai-chat-request", () => {
       expect(result.request.max_tokens).toBeUndefined();
     });
 
-    it("maps max_tokens to max_completion_tokens for gpt-6 models", () => {
-      const request: AnthropicMessageRequest = {
-        model: "gpt-6-astra",
-        max_tokens: 32000,
-        messages: [],
-      };
+    it("maps max_tokens to max_completion_tokens for gpt-6 series models", () => {
+      for (const model of [
+        "gpt-6",
+        "gpt-6.1-mini",
+        "gpt-6.3-astra",
+        "gpt-6.4-preview",
+        "gpt-7",
+        "gpt-10",
+      ]) {
+        const request: AnthropicMessageRequest = {
+          model,
+          max_tokens: 32000,
+          messages: [],
+        };
 
-      const result = convertRequestToOpenAI(request, basePath);
+        const result = convertRequestToOpenAI(request, basePath);
 
-      expect(result.request.max_completion_tokens).toBe(32000);
-      expect(result.request.max_tokens).toBeUndefined();
+        expect(result.request.max_completion_tokens, model).toBe(32000);
+        expect(result.request.max_tokens, model).toBeUndefined();
+      }
     });
 
     it("maps max_tokens to max_completion_tokens for o-series models", () => {

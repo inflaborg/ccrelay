@@ -1,0 +1,200 @@
+name: Daily Test
+
+on:
+  schedule:
+    - cron: "17 10 * * *" # UTC, 02:17 Pacific Standard Time
+  workflow_dispatch: # Run main immediately
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-test
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+      reason: ${{ steps.check.outputs.reason }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch last report
+        id: report
+        continue-on-error: true
+        run: |
+          if git fetch origin test-reports; then
+            git show origin/test-reports:status.json > "$RUNNER_TEMP/status.json"
+          fi
+
+      - name: Decide whether to run
+        id: check
+        run: |
+          args=(--repo "$GITHUB_WORKSPACE" --commit "$(git rev-parse HEAD)" --github-output "$GITHUB_OUTPUT")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            args+=(--manual)
+          fi
+          if [ -f "$RUNNER_TEMP/status.json" ]; then
+            args+=(--status "$RUNNER_TEMP/status.json")
+          fi
+          node scripts/daily-test-check.mjs "${args[@]}"
+
+  test:
+    needs: check
+    if: needs.check.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Check format
+        id: format
+        continue-on-error: true
+        run: npm run format:check
+
+      - name: Generate files required by type-check
+        run: |
+          node scripts/generate-version.mjs
+          node scripts/build-config.mjs dev
+
+      - name: Lint
+        id: lint
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Rebuild native SQLite for Node
+        run: |
+          npm run rebuild:native-tests
+          node -e "const Database=require('better-sqlite3'); const db=new Database(':memory:'); db.close();"
+
+      - name: Ensure sqlite3 CLI
+        run: |
+          if ! sqlite3 --version; then
+            sudo apt-get update
+            sudo apt-get install -y sqlite3
+          fi
+
+      - name: Unit tests
+        id: unit
+        continue-on-error: true
+        run: npx vitest run tests/unit --reporter=default --reporter=json --outputFile.json=unit.json
+
+      - name: Integration tests
+        id: integration
+        continue-on-error: true
+        run: npx vitest run tests/integration --reporter=default --reporter=json --outputFile.json=integration.json
+
+      - name: Record outcomes
+        if: always()
+        run: |
+          cat > outcomes.json <<EOF
+          {
+            "format": "${{ steps.format.outcome }}",
+            "lint": "${{ steps.lint.outcome }}",
+            "unit": "${{ steps.unit.outcome }}",
+            "integration": "${{ steps.integration.outcome }}"
+          }
+          EOF
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-test-results
+          path: |
+            outcomes.json
+            unit.json
+            integration.json
+          if-no-files-found: warn
+
+      - name: Fail if any check failed
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const outcomes = JSON.parse(fs.readFileSync("outcomes.json", "utf8"));
+            const failed = Object.entries(outcomes).filter(([, value]) => value !== "success");
+            if (failed.length > 0) {
+              console.error(failed.map(([name, value]) => name + "=" + value).join(" "));
+              process.exit(1);
+            }
+          '
+
+  publish:
+    needs: [check, test]
+    if: always() && needs.check.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download test artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: daily-test-results
+          path: artifacts
+
+      - name: Generate report
+        run: |
+          history_arg=()
+          if git fetch origin test-reports && git show origin/test-reports:history.json > "$RUNNER_TEMP/history.json"; then
+            history_arg=(--history "$RUNNER_TEMP/history.json")
+          fi
+          node scripts/daily-test-report.mjs \
+            --outcomes artifacts/outcomes.json \
+            --unit artifacts/unit.json \
+            --integration artifacts/integration.json \
+            --commit "${{ needs.check.outputs.commit }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --finished-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --out-dir "$RUNNER_TEMP/report" \
+            "${history_arg[@]}"
+
+      - name: Commit report
+        run: |
+          if git fetch origin test-reports; then
+            git switch -C test-reports origin/test-reports
+          else
+            git switch --orphan test-reports
+            git rm -rf --cached . >/dev/null 2>&1 || true
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          fi
+          cp "$RUNNER_TEMP/report/status.json" "$RUNNER_TEMP/report/badge.json" "$RUNNER_TEMP/report/history.json" "$RUNNER_TEMP/report/README.md" .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.json badge.json history.json README.md
+          if git diff --cached --quiet; then
+            echo "Report unchanged"
+            exit 0
+          fi
+          git commit -m "Update daily test report for ${{ needs.check.outputs.commit }}"
+          git push origin test-reports

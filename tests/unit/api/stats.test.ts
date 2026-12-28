@@ -3,23 +3,7 @@ import type { IncomingMessage, ServerResponse } from "http";
 import { handleStats, handleProviderStats, parseStatsRangeSince } from "@/api/stats";
 import { resetDatabase, getDatabase } from "@/database";
 import { setProxyServerForApi, resetProxyServerForApi } from "@/api/serverRef";
-
-class MockServerResponse {
-  statusCode = 200;
-  ended = false;
-  body = "";
-
-  writeHead(code: number): void {
-    this.statusCode = code;
-  }
-
-  end(data?: string): void {
-    this.ended = true;
-    if (data) {
-      this.body = data;
-    }
-  }
-}
+import { MockServerResponse } from "../../helpers/mock-http";
 
 describe("parseStatsRangeSince", () => {
   const now = 1_700_000_000_000;
