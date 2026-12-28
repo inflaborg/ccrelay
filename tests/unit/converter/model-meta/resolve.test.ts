@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveModelMeta, listModelFamilies } from "@/converter/model-meta/registry";
 import { GLOBAL_UNKNOWN_MODEL_META } from "@/converter/model-meta/defaults";
+import { GPT6_SERIES_MODEL_IDS, GPT6_SERIES_NEGATIVE_IDS } from "../../../helpers/gpt6-series";
 
 describe("resolveModelMeta", () => {
   it("matches claude-haiku family with reasoning disabled", () => {
@@ -38,20 +39,32 @@ describe("resolveModelMeta", () => {
     expect(resolveModelMeta("router:gpt-5.6-terra").id).toBe("gpt-5.6");
   });
 
-  it("matches gpt-6 and later as their own family", () => {
-    for (const id of ["gpt-6-astra", "gpt-6-luna-1", "gpt-6", "GPT-6.1-MINI", "gpt-10"]) {
+  it("matches the whole gpt-6 series and later majors as one family", () => {
+    for (const id of GPT6_SERIES_MODEL_IDS) {
       const meta = resolveModelMeta(id, { vendor: "openai" });
-      expect(meta.id).toBe("gpt-6");
-      expect(meta.openaiChat?.usesMaxCompletionTokens).toBe(true);
-      expect(meta.openaiChat?.preferResponses).toBe(true);
-      expect(meta.openaiChat?.validReasoningEfforts).toEqual([
+      expect(meta.id, id).toBe("gpt-6");
+      expect(meta.openaiChat?.usesMaxCompletionTokens, id).toBe(true);
+      expect(meta.openaiChat?.preferResponses, id).toBe(true);
+      expect(meta.openaiChat?.dropReasoningEffortWhenTools, id).toBe(true);
+      expect(meta.openaiChat?.validReasoningEfforts, id).toEqual([
         "low",
         "medium",
         "high",
         "xhigh",
         "max",
       ]);
-      expect(meta.reasoning.supportsReasoningEffort).toBe(true);
+      expect(meta.openaiChat?.reasoningEffortAliases, id).toEqual({
+        none: "low",
+        minimal: "low",
+      });
+      expect(meta.reasoning.supportsReasoningEffort, id).toBe(true);
+      expect(meta.input.modalities, id).toEqual(["text", "image"]);
+    }
+  });
+
+  it("does not classify nearby gpt-5 or gpt-4 ids as gpt-6", () => {
+    for (const { id, family } of GPT6_SERIES_NEGATIVE_IDS) {
+      expect(resolveModelMeta(id, { vendor: "openai" }).id, id).toBe(family);
     }
   });
 

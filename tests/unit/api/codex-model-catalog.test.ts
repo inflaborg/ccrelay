@@ -16,6 +16,7 @@ import {
   writeCodexModelCatalog,
   CCRELAY_CODEX_MODEL_CATALOG_FILENAME,
 } from "@/api/codexModelCatalog";
+import { GPT6_SERIES_MODEL_IDS } from "../../helpers/gpt6-series";
 
 function provider(partial: Partial<Provider> & Pick<Provider, "id" | "name">): Provider {
   return {
@@ -152,7 +153,7 @@ describe("buildCodexModelCatalogJson", () => {
       { effort: "xhigh", description: "Extra high reasoning depth for complex problems" },
     ]);
     const gpt6 = buildCodexModelCatalogJson([
-      { slug: "gpt-6-astra", displayName: "gpt-6-astra" },
+      ...GPT6_SERIES_MODEL_IDS.map(slug => ({ slug, displayName: slug })),
       { slug: "llm-router:gpt-5.6-sol", displayName: "gpt-5.6-sol" },
       { slug: "gpt-5.4", displayName: "gpt-5.4" },
     ]);
@@ -164,7 +165,9 @@ describe("buildCodexModelCatalogJson", () => {
       const supported = model["supported_reasoning_levels"] as { effort: string }[];
       return supported.map(level => level.effort);
     };
-    expect(levels("gpt-6-astra")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    for (const slug of GPT6_SERIES_MODEL_IDS) {
+      expect(levels(slug), slug).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    }
     expect(levels("llm-router:gpt-5.6-sol")).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(levels("gpt-5.4")).toEqual(["low", "medium", "high", "xhigh"]);
 

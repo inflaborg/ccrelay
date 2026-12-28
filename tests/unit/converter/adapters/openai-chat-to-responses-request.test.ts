@@ -4,6 +4,7 @@ import {
   maybeUpgradeChatFunctionToolsToResponses,
 } from "@/converter/adapters/openai-chat-to-responses-request";
 import type { OpenAIMessageRequest } from "@/converter/adapters/anthropic-to-openai-chat-request";
+import { GPT6_SERIES_MODEL_IDS } from "../../../helpers/gpt6-series";
 
 /* eslint-disable @typescript-eslint/naming-convention -- OpenAI / Anthropic wire field names in fixtures */
 
@@ -117,24 +118,28 @@ describe("convertOpenAIMessageRequestToResponsesRequest", () => {
     ]);
   });
 
-  it("keeps gpt-6 max reasoning_effort on Responses", () => {
-    const chat: OpenAIMessageRequest = {
-      model: "gpt-6-astra",
-      messages: [{ role: "user", content: "Hi" }],
-      reasoning_effort: "max",
-    };
-    const r = convertOpenAIMessageRequestToResponsesRequest(chat);
-    expect(r.request.reasoning).toEqual({ effort: "max" });
+  it("keeps gpt-6 series max reasoning_effort on Responses", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const chat: OpenAIMessageRequest = {
+        model,
+        messages: [{ role: "user", content: "Hi" }],
+        reasoning_effort: "max",
+      };
+      const r = convertOpenAIMessageRequestToResponsesRequest(chat);
+      expect(r.request.reasoning, model).toEqual({ effort: "max" });
+    }
   });
 
-  it("maps gpt-6 none reasoning_effort to Responses low", () => {
-    const chat: OpenAIMessageRequest = {
-      model: "gpt-6-astra",
-      messages: [{ role: "user", content: "Hi" }],
-      reasoning_effort: "none",
-    };
-    const r = convertOpenAIMessageRequestToResponsesRequest(chat);
-    expect(r.request.reasoning).toEqual({ effort: "low" });
+  it("maps gpt-6 series none reasoning_effort to Responses low", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const chat: OpenAIMessageRequest = {
+        model,
+        messages: [{ role: "user", content: "Hi" }],
+        reasoning_effort: "none",
+      };
+      const r = convertOpenAIMessageRequestToResponsesRequest(chat);
+      expect(r.request.reasoning, model).toEqual({ effort: "low" });
+    }
   });
 
   it("maps Chat image_url parts to Responses input_image (including image-only user turns)", () => {
@@ -330,22 +335,24 @@ describe("convertOpenAIMessageRequestToResponsesRequest", () => {
 });
 
 describe("maybeUpgradeChatFunctionToolsToResponses", () => {
-  it("upgrades gpt-6 Chat function tools to /responses", () => {
-    const out = maybeUpgradeChatFunctionToolsToResponses({
-      model: "gpt-6-astra",
-      messages: [{ role: "user", content: "?" }],
-      reasoning_effort: "high",
-      tools: [
-        {
-          type: "function",
-          function: { name: "exec_command", parameters: { type: "object", properties: {} } },
-        },
-      ],
-    });
-    expect(out).not.toBeNull();
-    expect(out?.path).toBe("/responses");
-    expect(out?.responseFormat).toBe("responses");
-    expect(out?.body.reasoning).toEqual({ effort: "high" });
+  it("upgrades gpt-6 series Chat function tools to /responses", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      const out = maybeUpgradeChatFunctionToolsToResponses({
+        model,
+        messages: [{ role: "user", content: "?" }],
+        reasoning_effort: "high",
+        tools: [
+          {
+            type: "function",
+            function: { name: "exec_command", parameters: { type: "object", properties: {} } },
+          },
+        ],
+      });
+      expect(out, model).not.toBeNull();
+      expect(out?.path, model).toBe("/responses");
+      expect(out?.responseFormat, model).toBe("responses");
+      expect(out?.body.reasoning, model).toEqual({ effort: "high" });
+    }
   });
 
   it("upgrades gpt-5.4 Chat function tools to /responses", () => {
@@ -365,13 +372,16 @@ describe("maybeUpgradeChatFunctionToolsToResponses", () => {
     expect(out?.body.reasoning).toEqual({ effort: "high" });
   });
 
-  it("does not upgrade gpt-6 without function tools", () => {
-    expect(
-      maybeUpgradeChatFunctionToolsToResponses({
-        model: "gpt-6-astra",
-        messages: [{ role: "user", content: "hi" }],
-      })
-    ).toBeNull();
+  it("does not upgrade gpt-6 series requests without function tools", () => {
+    for (const model of GPT6_SERIES_MODEL_IDS) {
+      expect(
+        maybeUpgradeChatFunctionToolsToResponses({
+          model,
+          messages: [{ role: "user", content: "hi" }],
+        }),
+        model
+      ).toBeNull();
+    }
   });
 
   it("upgrades hosted web_search to /responses even without function tools", () => {
