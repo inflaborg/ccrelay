@@ -1,6 +1,12 @@
 [
   {
     "result": "passed",
+    "commit": "38966b36265781d5e0d3f7bf3c16a89f6fe897af",
+    "finishedAt": "2026-12-28T20:54:44Z",
+    "runUrl": "https://github.com/inflaborg/ccrelay/actions/runs/52383089416"
+  },
+  {
+    "result": "passed",
     "commit": "7f434042ea3a8a75098dc46c42570b16b3be584c",
     "finishedAt": "2026-12-28T10:42:26Z",
     "runUrl": "https://github.com/inflaborg/ccrelay/actions/runs/52277674286"
