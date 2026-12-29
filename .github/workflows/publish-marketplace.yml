@@ -25,6 +25,9 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Resolve release tag
         id: meta
         env:
