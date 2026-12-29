@@ -1,0 +1,100 @@
+name: Publish VS Marketplace
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag to publish (e.g. v1.0.0). Leave empty for latest release.'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag_name:
+        description: 'Release tag to publish (e.g. v1.0.0). Leave empty for latest release.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_TAG" ]; then
+            TAG_NAME="$INPUT_TAG"
+          else
+            TAG_NAME=$(gh release view --json tagName -q .tagName)
+          fi
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "Publishing from release tag: $TAG_NAME"
+
+      - name: Download VSIX from release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p vsix
+          gh release download "${{ steps.meta.outputs.tag_name }}" --pattern '*.vsix' --dir vsix
+
+      - name: Validate VSIX asset
+        id: vsix
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(vsix/*.vsix)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No .vsix file found in release ${TAG_NAME}"
+            exit 1
+          fi
+          if [ ${#files[@]} -gt 1 ]; then
+            echo "::error::Expected one .vsix file, found ${#files[@]}: ${files[*]}"
+            exit 1
+          fi
+
+          VSIX="${files[0]}"
+          EXPECTED_VERSION="${TAG_NAME#v}"
+          unzip -t "$VSIX" >/dev/null
+          unzip -p "$VSIX" extension/package.json > vsix-package.json
+          PUBLISHER=$(node -p "require('./vsix-package.json').publisher")
+          NAME=$(node -p "require('./vsix-package.json').name")
+          VERSION=$(node -p "require('./vsix-package.json').version")
+
+          if [ "$PUBLISHER" != "inflab" ]; then
+            echo "::error::VSIX publisher is '$PUBLISHER', expected 'inflab'"
+            exit 1
+          fi
+          if [ "$NAME" != "ccrelay-vscode" ]; then
+            echo "::error::VSIX name is '$NAME', expected 'ccrelay-vscode'"
+            exit 1
+          fi
+          if [ "$VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "::error::VSIX version is '$VERSION', expected '$EXPECTED_VERSION' from tag ${TAG_NAME}"
+            exit 1
+          fi
+
+          echo "file=$VSIX" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $VSIX ($PUBLISHER.$NAME@$VERSION)"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Publish to Visual Studio Marketplace
+        run: |
+          set -euo pipefail
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "${{ steps.vsix.outputs.file }}"

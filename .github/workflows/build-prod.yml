@@ -31,6 +31,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: build-prod
@@ -72,3 +73,17 @@ jobs:
       release_name: ${{ needs.prepare.outputs.release_name }}
       retention_days: 90
     secrets: inherit
+
+  publish-marketplace:
+    needs: [prepare, build]
+    if: >-
+      ${{ inputs.build_targets == ''
+        || inputs.build_targets == 'all'
+        || inputs.build_targets == 'vscode'
+      }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-marketplace.yml
+    with:
+      tag_name: ${{ needs.prepare.outputs.tag_name }}
