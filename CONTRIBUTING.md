@@ -58,6 +58,23 @@ The README badge reads `badge.json`. It does not use the GitHub Actions workflow
 
 Until the first report is published, the badge shows as invalid.
 
+## VS Code Marketplace publishing
+
+Prod **Build Prod** runs publish the release VSIX to the Visual Studio Marketplace after the GitHub Release is created. Desktop-only builds skip this step. A manual **Publish VS Marketplace** workflow can republish from an existing release tag; leave the tag empty to use the latest release.
+
+Publishing uses GitHub Actions OIDC Trusted Publishing. Do not add a Marketplace personal access token secret.
+
+The Marketplace publisher `inflab` must have a Trusted Publishing policy with:
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `inflaborg` |
+| Repository | `ccrelay` |
+| Workflow | `publish-marketplace.yml` |
+| Environment | leave empty |
+
+The policy matches that workflow file name. Do not point it at `build-prod.yml` or `_build.yml`. If Marketplace publishing fails after a release, rerun **Publish VS Marketplace** with the same tag. A version that is already on the Marketplace is skipped.
+
 ## Desktop and VS Code coexistence
 
 These checks need a real desktop app and a real VS Code window. They are not part of the automated suites.

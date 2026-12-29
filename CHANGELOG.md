@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Pre-release line for 0.3.7.
 
+### Changed
+
+**Desktop/CI**
+
+- Prod releases automatically publish the VSIX to the VS Code Marketplace after GitHub Release creation; a manual **Publish VS Marketplace** workflow can republish from an existing release.
+
 ## [0.3.6] - 2026-12-28
 
 Codex can use MCP tools again when the selected provider speaks Chat Completions or the Anthropic API.
