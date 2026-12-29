@@ -208,17 +208,6 @@ npm run package        # 产出 dists/ccrelay-vscode-*.vsix
 
 桌面版构建见[开发](#开发)。
 
-### Tauri 构建（实验性）
-
-更轻量的 Tauri 桌面版本（`packages/desktop-tauri`）使用同一核心，并自带 Node.js 运行时。当前 Release 不包含 Tauri 安装包，请使用 Node.js 22 从源码构建：
-
-```bash
-npm install
-npm run tauri:dev         # 构建 Web UI 与 Node sidecar 后进入 Tauri 开发模式
-npm run tauri:pack:mac    # 构建 macOS 安装包
-npm run tauri:pack:win    # 构建 Windows 安装包
-```
-
 ---
 
 ## 手动配置
@@ -912,11 +901,6 @@ npm run build:prod     # 生产构建
 npm run desktop:start
 npm run desktop:pack:mac
 npm run desktop:pack:win
-
-# Tauri 桌面应用
-npm run tauri:dev
-npm run tauri:pack:mac
-npm run tauri:pack:win
 ```
 
 ### 项目结构
@@ -926,8 +910,7 @@ ccrelay/
 ├── packages/
 │   ├── core/              # 共享运行时（代理、配置、转换器）
 │   ├── vscode/            # VS Code 扩展
-│   ├── desktop/           # Electron 桌面应用
-│   └── desktop-tauri/     # Tauri 桌面应用
+│   └── desktop/           # Electron 桌面应用
 ├── web/                   # Web UI（React + Vite）
 ├── tests/                 # Vitest 单元测试与集成测试
 ├── scripts/               # 构建和打包辅助脚本
