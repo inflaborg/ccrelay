@@ -208,17 +208,6 @@ npm run package        # dists/ccrelay-vscode-*.vsix を生成します
 
 デスクトップのビルド: [開発](#開発) を参照してください。
 
-### Tauri ビルド（実験的）
-
-より軽量な Tauri デスクトップ版（`packages/desktop-tauri`）は、同梱の Node.js ランタイムで同じコアを実行します。現在のリリースには Tauri インストーラーは含まれていません。Node.js 22 でソースからビルドします:
-
-```bash
-npm install
-npm run tauri:dev         # Web UI と Node サイドカーをビルドしてから Tauri の開発モードを実行します
-npm run tauri:pack:mac    # 本番用 macOS インストーラー
-npm run tauri:pack:win    # 本番用 Windows インストーラー
-```
-
 ---
 
 ## 手動設定
@@ -912,11 +901,6 @@ npm run build:prod     # 本番ビルド
 npm run desktop:start
 npm run desktop:pack:mac
 npm run desktop:pack:win
-
-# Tauri デスクトップアプリ
-npm run tauri:dev
-npm run tauri:pack:mac
-npm run tauri:pack:win
 ```
 
 ### プロジェクト構成
@@ -926,8 +910,7 @@ ccrelay/
 ├── packages/
 │   ├── core/              # 共有ランタイム（プロキシ、設定、コンバーター）
 │   ├── vscode/            # VS Code 拡張機能
-│   ├── desktop/           # Electron デスクトップアプリ
-│   └── desktop-tauri/     # Tauri デスクトップアプリ
+│   └── desktop/           # Electron デスクトップアプリ
 ├── web/                   # Web UI（React + Vite）
 ├── tests/                 # Vitest のユニットテストと統合テスト
 ├── scripts/               # ビルドとパッケージの補助

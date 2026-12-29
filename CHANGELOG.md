@@ -93,7 +93,7 @@ Fixes for a gateway that kept its port open but stopped answering ([#152](https:
 
 **UI**
 
-- The dashboard footer names the program that started the server (VS Code, Electron, or Tauri) in front of the version.
+- The dashboard footer names the program that started the server (VS Code or Electron) in front of the version.
 
 ### Fixed
 
@@ -267,7 +267,7 @@ Chat testing lands in the dashboard with multimodal image input. Electron packag
 
 **Desktop**
 
-- Electron packaged builds auto-check for updates and can download/install from the tray menu (restart required). VS Code and Tauri keep the existing GitHub release prompt.
+- Electron packaged builds auto-check for updates and can download/install from the tray menu (restart required). VS Code keeps the existing GitHub release prompt.
 
 **Config**
 
@@ -430,7 +430,7 @@ Smart Routing aggregates provider models with unified `/v1/models` routing and o
 **Desktop**
 
 - Electron desktop app serves the dashboard from bundled UI assets, so the window can open even when the HTTP proxy is not running.
-- Electron and Tauri log build version at startup (version, build hash, git hash), matching the VS Code extension.
+- Electron logs build version at startup (version, build hash, git hash), matching the VS Code extension.
 - Dashboard external links (including the update download page on GitHub) open in the system default browser instead of inside the app window.
 
 ### Changed
@@ -483,7 +483,7 @@ Smart Routing aggregates provider models with unified `/v1/models` routing and o
 
 ## [0.2.4] - 2026-05-19
 
-Admin UI on shadcn/ui, Claude Desktop and Web search controls, and **DeepSeek** / **Astraflow (UCloud)** add-provider presets. Request logs move to a compact v2 table with automatic migration; desktop apps use in-process SQLite and Tauri bundles a Node sidecar. Reasoning-effort mapping updates and macOS Tahoe fixes for desktop, VS Code, and proxy streaming.
+Admin UI on shadcn/ui, Claude Desktop and Web search controls, and **DeepSeek** / **Astraflow (UCloud)** add-provider presets. Request logs move to a compact v2 table with automatic migration; the desktop app uses in-process SQLite. Reasoning-effort mapping updates and macOS Tahoe fixes for desktop, VS Code, and proxy streaming.
 
 ### Added
 
@@ -500,12 +500,11 @@ Admin UI on shadcn/ui, Claude Desktop and Web search controls, and **DeepSeek** 
 **Diagnostics**
 
 - Dated runtime log files under `~/.ccrelay/logs/` (daily rotation, about one week retention), separate from dashboard request history.
-- **Open Logs Folder** from the desktop tray (Electron and Tauri) or the VS Code command opens that directory.
+- **Open Logs Folder** from the desktop tray or the VS Code command opens that directory.
 
 **Desktop**
 
-- In-process SQLite for request logs on Electron and Tauri (faster than the CLI subprocess backend; the VS Code extension may still use the sqlite3 CLI). After upgrading Electron from source, run `npm install` to rebuild the native module.
-- **Tauri** installer bundles a Node.js runtime and server assets (replacing the previous single-executable sidecar); end users do not install Node separately.
+- In-process SQLite for request logs on Electron (faster than the CLI subprocess backend; the VS Code extension may still use the sqlite3 CLI). After upgrading Electron from source, run `npm install` to rebuild the native module.
 
 **Protocol/Conversion**
 
@@ -538,7 +537,7 @@ Admin UI on shadcn/ui, Claude Desktop and Web search controls, and **DeepSeek** 
 
 **Desktop & platform**
 
-- **macOS Tahoe (26)**: signed Electron and Tauri builds include local-network entitlements; long proxy waits and streaming no longer drop (desktop apps and VS Code extension).
+- **macOS Tahoe (26)**: signed Electron builds include local-network entitlements; long proxy waits and streaming no longer drop (desktop app and VS Code extension).
 - Request log list empty while the total count was non-zero with the sqlite3 CLI backend (including VS Code); list and detail views work again.
 
 ## [0.2.3] - 2026-05-12
@@ -577,7 +576,7 @@ Cowork-safe model aliases with an optional client header, quick-fill for custom 
 
 **Build**
 
-- Version bump scripts (`version:bump`, `version:beta`, `version:release`) now correctly update Tauri's `Cargo.toml` and `tauri.conf.json` alongside all other package files.
+- Version bump scripts (`version:bump`, `version:beta`, `version:release`) now correctly update all package files.
 
 ## [0.2.2] - 2026-05-10
 
@@ -614,7 +613,7 @@ Release **0.2.2** adds optional **Tavily**-backed web search for allowlisted pro
 
 ## [0.2.1] - 2026-05-09
 
-This release expands the web dashboard (logs, stats, provider wizard) and tightens protocol handling for Gemini, GLM, MiMo, and Azure. **Desktop:** optional Tauri build with secure dashboard auth.
+This release expands the web dashboard (logs, stats, provider wizard) and tightens protocol handling for Gemini, GLM, MiMo, and Azure. **Desktop:** secure dashboard auth.
 
 ### Added
 
@@ -642,8 +641,7 @@ This release expands the web dashboard (logs, stats, provider wizard) and tighte
 
 **Desktop**
 
-- **Tauri** desktop variant (Rust shell + Node sidecar).
-- HMAC-backed UI access token and session cookies for the WebView; followers can fetch the leader UI token from an internal API.
+- HMAC-backed UI access token and session cookies for the dashboard WebView; followers can fetch the leader UI token from an internal API.
 
 ### Changed
 
