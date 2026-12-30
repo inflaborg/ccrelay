@@ -9,7 +9,13 @@
 
 import * as http from "http";
 import type { ProxyServer } from "../server/handler";
-import type { Provider, ProvidersResponse, ProviderConfigInput, ModelMapEntry } from "../types";
+import type {
+  Provider,
+  ProvidersResponse,
+  ProviderConfigInput,
+  ProviderType,
+  ModelMapEntry,
+} from "../types";
 import {
   isSmartRoutingEnabled,
   SMART_ROUTING_PROVIDER_ID,
@@ -491,7 +497,7 @@ interface AddProviderRequest {
   id: string;
   name: string;
   baseUrl: string;
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: ProviderType;
   mode: "passthrough" | "inject";
   apiKey?: string;
   authHeader?: string;

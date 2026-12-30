@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "제외",
         "hint": "제외된 모델은 Codex 카탈로그에 들어가지 않습니다. 프로토콜로 걸러 내면 해당 유형의 모든 모델이 빠지며, 나중에 스마트 라우팅으로 추가된 모델도 포함됩니다.",
         "protocols": "프로토콜로 제외",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "Chat만",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "개별 모델 제외"
       },
       "configureModel": "모델 구성",
@@ -490,9 +491,10 @@
     "reloadConfig": "구성 다시 불러오기",
     "add": "추가",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "사용",
@@ -529,8 +531,8 @@
       "name": "이름",
       "baseUrl": "API 기본 URL",
       "type": "유형",
-      "typeOpenaiFull": "OpenAI (전체)",
-      "typeOpenaiChatOnly": "OpenAI (Chat만)",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 호환",
       "azureChatCompatHelp": "사용자 지정 도메인의 Azure OpenAI 또는 Azure 호환 라우터에 사용합니다 (developer→system, 사용자 지정 도구 심). 공식 *.cognitiveservices.azure.com 호스트는 자동으로 감지됩니다.",
       "singleLeadingSystem": "system 메시지를 맨 앞에 하나로",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "기본값은 목록의 첫 모델입니다. 포괄 패턴 claude-*와 gpt-*도 첫 모델에 매핑됩니다.",
       "coworkHelperFamilyMapsPlaceholder": "모델 선택",
       "rebuildModelMap": "모델 맵 다시 만들기",
-      "rebuildModelMapHelp": "사용자 지정 모델 목록에서 정확한 별칭 규칙을 다시 만들고 와일드카드는 유지합니다."
+      "rebuildModelMapHelp": "사용자 지정 모델 목록에서 정확한 별칭 규칙을 다시 만들고 와일드카드는 유지합니다.",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "YAML 배열이어야 합니다",
@@ -621,7 +624,8 @@
       "detected": "감지됨: {{name}}",
       "unmatched": "플랫폼을 감지하지 못했습니다. 잘 모르겠으면 “골라 주기”를 누르세요.",
       "manualHelp": "호스트 이름이 맞지 않아도 이 규칙을 사용합니다.",
-      "openaiPassthrough": "OpenAI (전체)는 Responses 요청을 그대로 전달합니다. 업스트림이 Chat Completions만 지원하면 OpenAI (Chat만)을 선택하세요.",
+      "openaiPassthrough": "OpenAI Chat + Responses는 Responses 요청을 그대로 전달합니다. 업스트림이 Chat Completions만 지원하면 OpenAI Chat을 선택하세요.",
+      "chatOnlySearch": "이 규칙은 Responses에서 검색합니다. OpenAI Chat은 Chat에 머물며 검색 도구를 버립니다. 검색하려면 OpenAI Chat + Responses 또는 OpenAI Responses로 바꾸세요.",
       "ids": {
         "auto": "자동",
         "none": "플랫폼 규칙 없음",
@@ -661,7 +665,9 @@
         "chat": "대화",
         "tools": "도구",
         "web_search": "웹 검색",
-        "stream": "스트림"
+        "stream": "스트림",
+        "chat_web_search": "Chat 웹 검색",
+        "codex_tools": "Codex 도구"
       },
       "status": {
         "pass": "통과",
@@ -702,8 +708,22 @@
         "unreachable": "엔드포인트에 연결하지 못했습니다.",
         "convert_failed": "응답을 변환하지 못했습니다.",
         "timeout": "요청이 시간 초과되었습니다.",
-        "missing_response": "이 규칙의 응답이 저장되지 않았습니다."
+        "missing_response": "이 규칙의 응답이 저장되지 않았습니다.",
+        "needs_responses": "이 유형은 Chat만 사용합니다. 검색에는 OpenAI Chat + Responses 또는 OpenAI Responses가 필요합니다."
       }
+    },
+    "protocolDetect": {
+      "button": "인터페이스 감지",
+      "running": "감지 중…",
+      "switch": "전환",
+      "stale": "연결 설정이 바뀌었습니다. 다시 감지하세요.",
+      "pass": "선택한 모델 {{model}}이 현재 유형과 일치합니다.",
+      "both": "모델 {{model}}은 Chat과 Responses를 모두 지원합니다. OpenAI Chat + Responses를 권장하며, 한 인터페이스만 쓰려면 그대로 두면 됩니다.",
+      "chatOnly": "모델 {{model}}은 Chat만 지원합니다. OpenAI Chat을 권장합니다.",
+      "responsesOnly": "모델 {{model}}은 Responses만 지원합니다. OpenAI Responses를 권장합니다.",
+      "neither": "모델 {{model}}이 지원하는 인터페이스를 확인하지 못했습니다.",
+      "inconclusive": "모델 {{model}} 감지 결과를 확정할 수 없어 유형 전환을 제안하지 않습니다.",
+      "aliasHint": "유형을 바꾸면 모델 별칭이 달라집니다. Claude Desktop에서 쓰는 제공자라면 모델 맵을 다시 만들고 Apply를 다시 실행하세요."
     }
   },
   "wizard": {
@@ -727,7 +747,8 @@
       "longcat": "메이투안 LongCat",
       "geminiOpenai": "Gemini (OpenAI 호환)",
       "deepseek": "DeepSeek",
-      "astraflow": "Astraflow (UCloud)"
+      "astraflow": "Astraflow (UCloud)",
+      "genericOpenaiCompat": "OpenAI 호환 인터페이스"
     },
     "toggle": {
       "off": "아니요",

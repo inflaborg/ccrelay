@@ -7,15 +7,15 @@
 import type { OpenAIMessage } from "../adapters/anthropic-to-openai-chat-request";
 import type { AnthropicContentBlock } from "../adapters/openai-chat-to-anthropic-response";
 import type { AnthropicSseEventRow } from "./glm/anthropic-sse-emitter";
-import { azureWebSearchRequestOverride } from "./azure-openai/request-override";
 import { azureResponsesWebSearchResponseTransform } from "./azure-openai/responses-web-search";
+import { azureResponsesSanitize } from "./azure-openai/responses-sanitize";
+import { xaiResponsesSanitize } from "./grok/responses-sanitize";
 import { transformGlmAnthropicSearchSseRows } from "./glm/anthropic-sse";
 import { transformLongcatAnthropicSseRows } from "./longcat/anthropic-sse";
 import { sanitizeLongcatChatCompletion } from "./longcat/chat-tool-calls";
 import { glmFlattenContentTransform } from "./glm/messages";
 import { mimoWebSearchTransform } from "./xiaomimimo/tools";
 import { mimoAnnotationsWebSearchResponseTransform } from "./xiaomimimo/responses";
-import type { PlatformRequestOverrideTransform } from "./rules";
 import { azureChatSanitize } from "./azure-openai/chat-sanitize";
 import { glmChatSanitize } from "./glm/request-sanitize";
 import { geminiChatSanitize } from "./gemini/request-sanitize";
@@ -51,11 +51,13 @@ export type PlatformRequestSanitizeTransform = (body: Record<string, unknown>) =
 /** Inbound OpenAI Chat Completions JSON sanitize (before cross-protocol conversion). */
 export type PlatformChatResponseSanitizeTransform = (body: Record<string, unknown>) => void;
 
-export const REQUEST_OVERRIDE_REGISTRY: Readonly<Record<string, PlatformRequestOverrideTransform>> =
-  {
-    "azure-web-search-to-responses": azureWebSearchRequestOverride,
-  };
-
+/** Outbound Responses JSON body sanitize (provider-specific). */
+export const RESPONSES_SANITIZE_REGISTRY: Readonly<
+  Record<string, PlatformRequestSanitizeTransform>
+> = {
+  "azure-responses-sanitize": azureResponsesSanitize,
+  "xai-responses-sanitize": xaiResponsesSanitize,
+};
 export const TOOL_TRANSFORM_REGISTRY: Readonly<Record<string, PlatformToolTransform>> = {
   "mimo-web-search": mimoWebSearchTransform,
   passthrough: passthroughTransform,
@@ -68,7 +70,7 @@ export const MESSAGE_TRANSFORM_REGISTRY: Readonly<Record<string, PlatformMessage
 export const RESPONSE_TRANSFORM_REGISTRY: Readonly<Record<string, PlatformResponseTransform>> = {
   "mimo-annotations-web-search": mimoAnnotationsWebSearchResponseTransform,
   "minimax-reasoning-details": minimaxReasoningDetailsResponseTransform,
-  "azure-responses-web-search": azureResponsesWebSearchResponseTransform,
+  "hosted-responses-web-search": azureResponsesWebSearchResponseTransform,
   "gemini-thought-tags": geminiThoughtTagsResponseTransform,
 };
 
@@ -99,7 +101,6 @@ export { passthroughTransform, isPlainObject } from "./passthrough";
 export { glmFlattenContentTransform } from "./glm/messages";
 export { mimoAnnotationsWebSearchResponseTransform } from "./xiaomimimo/responses";
 export { mimoWebSearchTransform } from "./xiaomimimo/tools";
-export { azureWebSearchRequestOverride } from "./azure-openai/request-override";
 export { azureResponsesWebSearchResponseTransform } from "./azure-openai/responses-web-search";
 export {
   mapAzureResponsesToolEntryForHostedWebSearch,

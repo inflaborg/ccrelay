@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- HTTP header names */
 
 import { createHash } from "crypto";
-import type { Provider } from "../../types";
+import type { Provider, ResponsesRequestEcho } from "../../types";
 import { parseProvider } from "../../config/provider-utils";
 import { isOpenAIType } from "../../converter";
 import {
@@ -24,6 +24,8 @@ import { Logger } from "../../utils/logger";
 import {
   buildChatCase,
   buildToolsCase,
+  buildChatWebSearchCase,
+  buildCodexToolsCase,
   buildWebSearchCase,
   convertUpstreamForClient,
   defaultIncludeWebSearch,
@@ -44,7 +46,7 @@ const log = Logger.getInstance();
 
 export const RULE_TEST_REQUEST_TIMEOUT_MS = 30_000;
 export const RULE_TEST_TOTAL_TIMEOUT_MS = 120_000;
-export const RULE_TEST_MAX_UPSTREAM = 24;
+export const RULE_TEST_MAX_UPSTREAM = 64;
 export const RULE_TEST_CONCURRENCY = 3;
 
 const FETCH_SKIP_HEADERS = new Set([
@@ -89,6 +91,9 @@ interface PreparedRequest {
   routing: RoutingContext;
   outboundBody: Buffer;
   inboundHadTools: boolean;
+  upstreamWire?: "anthropic" | "chat" | "responses";
+  originalResponsesEcho?: ResponsesRequestEcho;
+  skipReason?: string;
 }
 
 function snapshotProvider(
@@ -313,6 +318,12 @@ export async function runRuleTest(
   ];
   if (includeWebSearch) {
     cases.push(buildWebSearchCase(modelId));
+    if (variant.providerType !== "anthropic") {
+      cases.push(buildChatWebSearchCase(modelId));
+    }
+  }
+  if (variant.providerType !== "anthropic") {
+    cases.push(buildCodexToolsCase(modelId));
   }
 
   const prepared: PreparedRequest[] = [];
@@ -323,6 +334,11 @@ export async function runRuleTest(
       const inbound = Buffer.from(JSON.stringify(built.inbound), "utf-8");
       const processed = bodyProcessor.process(inbound, routing, false);
       const outboundBody = ensureAnthropicMaxTokens(processed.body, routing.targetPath);
+      const searchCase = built.id === "web_search" || built.id === "chat_web_search";
+      const needsResponses =
+        variant.providerType === "openai_chat" &&
+        searchCase &&
+        (rule === "xai" || rule === "azure-openai");
       prepared.push({
         rule,
         built,
@@ -330,12 +346,18 @@ export async function runRuleTest(
         routing,
         outboundBody,
         inboundHadTools: Array.isArray(built.inbound.tools),
+        upstreamWire: processed.upstreamWire,
+        originalResponsesEcho: processed.originalResponsesEcho,
+        ...(needsResponses ? { skipReason: "needs_responses" } : {}),
       });
     }
   }
 
   const unique = new Map<string, PreparedRequest>();
   for (const item of prepared) {
+    if (item.skipReason) {
+      continue;
+    }
     const key = dedupeKey("POST", item.routing.targetUrl, item.outboundBody);
     if (!unique.has(key)) {
       unique.set(key, item);
@@ -490,6 +512,17 @@ export async function runRuleTest(
       if (!item) {
         continue;
       }
+      if (item.skipReason) {
+        const result: RuleCaseResult = {
+          rule,
+          case: built.id,
+          status: "unsupported",
+          reason: item.skipReason,
+        };
+        caseResults.push(result);
+        emit(options, { type: "case", ...result });
+        continue;
+      }
       const key = dedupeKey("POST", item.routing.targetUrl, item.outboundBody);
       let response = stored.get(key);
       if (!response) {
@@ -550,6 +583,8 @@ export async function runRuleTest(
           provider: item.provider,
           clientPath: built.clientPath,
           originalModel: modelId,
+          upstreamWire: item.upstreamWire,
+          originalResponsesEcho: item.originalResponsesEcho,
         });
       } catch (err) {
         const result: RuleCaseResult = {
@@ -568,11 +603,15 @@ export async function runRuleTest(
       let judged =
         built.id === "chat"
           ? judgeChat(converted, effortDropped)
-          : built.id === "tools"
+          : built.id === "tools" || built.id === "codex_tools"
             ? judgeTools(converted, toolsDropped)
             : judgeWebSearch(converted, response.body);
 
-      if (built.id === "tools" && judged.reason === "no_tool_call" && upstreamCount < maxUpstream) {
+      if (
+        (built.id === "tools" || built.id === "codex_tools") &&
+        judged.reason === "no_tool_call" &&
+        upstreamCount < maxUpstream
+      ) {
         try {
           response = await sendWithRetry(
             item.routing.targetUrl,
@@ -586,6 +625,8 @@ export async function runRuleTest(
             provider: item.provider,
             clientPath: built.clientPath,
             originalModel: modelId,
+            upstreamWire: item.upstreamWire,
+            originalResponsesEcho: item.originalResponsesEcho,
           });
           judged = judgeTools(converted, toolsDropped);
         } catch {
@@ -629,13 +670,14 @@ export async function runRuleTest(
   const streamCandidates = scores
     .filter(score => !score.cases.some(item => item.status === "fail"))
     .slice(0, 2);
-  const streamOrder =
-    rankedPreview.rule && rankedPreview.rule !== "auto"
-      ? [
-          rankedPreview.rule,
-          ...streamCandidates.map(s => s.rule).filter(rule => rule !== rankedPreview.rule),
-        ].slice(0, 2)
-      : streamCandidates.map(s => s.rule);
+  const streamWinner: PlatformRuleSetting | undefined =
+    rankedPreview.rule === "auto" ? autoRule : rankedPreview.rule;
+  const streamOrder: PlatformRuleSetting[] = streamWinner
+    ? [
+        streamWinner,
+        ...streamCandidates.map(s => s.rule).filter(rule => rule !== streamWinner),
+      ].slice(0, 2)
+    : streamCandidates.map(s => s.rule);
 
   for (const rule of options.skipStreamCheck ? [] : streamOrder) {
     if (parent.aborted || Date.now() > deadline || upstreamCount >= maxUpstream) {

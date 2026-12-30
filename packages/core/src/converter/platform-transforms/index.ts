@@ -11,11 +11,11 @@ import {
   platformMatchOptions,
   type PlatformMatchOptions,
 } from "./matchRule";
-import { type HostedToolRule, type PlatformRequestOverrideResult } from "./rules";
+import { type HostedToolRule } from "./rules";
 import {
   MESSAGE_TRANSFORM_REGISTRY,
-  REQUEST_OVERRIDE_REGISTRY,
   REQUEST_SANITIZE_REGISTRY,
+  RESPONSES_SANITIZE_REGISTRY,
   CHAT_RESPONSE_SANITIZE_REGISTRY,
   RESPONSE_TRANSFORM_REGISTRY,
   TOOL_TRANSFORM_REGISTRY,
@@ -23,13 +23,7 @@ import {
   passthroughTransform,
 } from "./registries";
 
-export type {
-  HostedToolRule,
-  PlatformTransformRule,
-  PlatformMessageRule,
-  PlatformRequestOverrideResult,
-  PlatformRequestOverrideTransform,
-} from "./rules";
+export type { HostedToolRule, PlatformTransformRule, PlatformMessageRule } from "./rules";
 
 export type { PlatformMatchOptions } from "./matchRule";
 export { matchHostedToolRuleForBaseUrl, platformMatchOptions } from "./matchRule";
@@ -61,7 +55,6 @@ export {
   normalizeGrokReasoningEffort,
   normalizeGrokToolParameters,
   xaiChatSanitize,
-  azureWebSearchRequestOverride,
   azureResponsesWebSearchResponseTransform,
   sanitizeAzureResponsesRequestTools,
   mapAzureResponsesToolEntryForHostedWebSearch,
@@ -81,8 +74,8 @@ export {
   sanitizeLongcatChatCompletion,
   TOOL_TRANSFORM_REGISTRY,
   MESSAGE_TRANSFORM_REGISTRY,
-  REQUEST_OVERRIDE_REGISTRY,
   REQUEST_SANITIZE_REGISTRY,
+  RESPONSES_SANITIZE_REGISTRY,
   CHAT_RESPONSE_SANITIZE_REGISTRY,
   RESPONSE_TRANSFORM_REGISTRY,
   ANTHROPIC_SSE_TRANSFORM_REGISTRY,
@@ -159,15 +152,6 @@ function matchPlatformMessageRule(
   return rule?.messages ? rule : undefined;
 }
 
-/** Match first rule that declares `requestOverride` transforms. */
-function matchRequestOverrideRule(
-  baseUrl: string,
-  options: PlatformMatchOptions
-): HostedToolRule | undefined {
-  const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
-  return rule?.requestOverride ? rule : undefined;
-}
-
 /** Match first rule that declares inbound Anthropic SSE buffered transforms. */
 export function matchAnthropicSseRule(
   baseUrl: string,
@@ -228,18 +212,20 @@ export function applyPlatformToolTransforms(
 /**
  * After generic Anthropic→OpenAI Chat conversion: apply hostname-specific body/path overrides.
  */
-export function applyPlatformRequestOverride(
-  chatBody: Record<string, unknown>,
-  chatPath: string,
+/**
+ * Apply outbound Responses body sanitization when the platform rule declares `responsesSanitize`.
+ */
+export function applyPlatformResponsesSanitize(
+  body: Record<string, unknown>,
   baseUrl: string,
   options: PlatformMatchOptions
-): PlatformRequestOverrideResult | null {
-  const rule = matchRequestOverrideRule(baseUrl, options);
-  if (!rule?.requestOverride) {
-    return null;
+): void {
+  const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
+  const key = rule?.responsesSanitize;
+  if (!key) {
+    return;
   }
-  const transform = REQUEST_OVERRIDE_REGISTRY[rule.requestOverride];
-  return transform?.(chatBody, chatPath) ?? null;
+  RESPONSES_SANITIZE_REGISTRY[key]?.(body);
 }
 
 /** Apply per-provider outbound message transforms inside Chat bodies. */
@@ -315,7 +301,13 @@ export function platformRequiresBufferedChatResponse(
     return true;
   }
   const rule = matchPlatformResponseRule(baseUrl, options);
-  return Boolean(rule?.responses && RESPONSE_TRANSFORM_REGISTRY[rule.responses]);
+  if (rule?.responses && RESPONSE_TRANSFORM_REGISTRY[rule.responses]) {
+    return true;
+  }
+  // Azure Chat replies were buffered while hosted search used a Responses transform.
+  // Keep that Chat behavior after search conversion moved onto every Responses reply.
+  const hosted = matchHostedToolRuleForBaseUrl(baseUrl, options);
+  return hosted?.hostedWebSearch?.wire === "responses" && hosted.provider === "azure-openai";
 }
 
 /**

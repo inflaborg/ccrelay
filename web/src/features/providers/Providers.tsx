@@ -46,6 +46,7 @@ import { api } from "@/api/client";
 import type { AddProviderRequest, Provider, ModelMapEntry } from "@/types/api";
 import { WizardDialog } from "./wizard/WizardDialog";
 import { WizardEndpointTest } from "./wizard/WizardEndpointTest";
+import { ProtocolDetectField } from "./ProtocolDetectField";
 import { useUpstreamModels } from "./wizard/useUpstreamModels";
 import type { TestVariantInput } from "./wizard/useEndpointTest";
 import { PlatformRuleField } from "./PlatformRuleField";
@@ -65,6 +66,10 @@ const PROVIDER_PROTOCOL_LABEL: Record<string, { label: string; className: string
   anthropic: { label: "providers.protocol.anthropic", className: "bg-indigo-500 text-white" },
   openai: { label: "providers.protocol.openai", className: "bg-emerald-600 text-white" },
   openai_chat: { label: "providers.protocol.openaiChat", className: "bg-teal-500 text-white" },
+  openai_responses: {
+    label: "providers.protocol.openaiResponses",
+    className: "bg-cyan-600 text-white",
+  },
 };
 
 const DEFAULT_FORM: AddProviderRequest = {
@@ -106,6 +111,7 @@ export default function Providers() {
   const [idChanged, setIdChanged] = useState(false);
   const [apiKeyChanged, setApiKeyChanged] = useState(false);
   const [ruleTestOpen, setRuleTestOpen] = useState(false);
+  const [protocolDetectNonce, setProtocolDetectNonce] = useState(0);
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false);
   // Raw text states for YAML fields (allow editing invalid YAML temporarily)
   const [modelMapText, setModelMapText] = useState("");
@@ -191,7 +197,12 @@ export default function Providers() {
 
   const probeProviderType = useMemo(() => {
     const pt = formData.providerType;
-    if (pt === "anthropic" || pt === "openai" || pt === "openai_chat") {
+    if (
+      pt === "anthropic" ||
+      pt === "openai" ||
+      pt === "openai_chat" ||
+      pt === "openai_responses"
+    ) {
       return pt;
     }
     return "openai" as const;
@@ -232,7 +243,12 @@ export default function Providers() {
       return null;
     }
     const pt = formData.providerType;
-    if (pt !== "anthropic" && pt !== "openai" && pt !== "openai_chat") {
+    if (
+      pt !== "anthropic" &&
+      pt !== "openai" &&
+      pt !== "openai_chat" &&
+      pt !== "openai_responses"
+    ) {
       return null;
     }
     if (!formData.baseUrl.trim() || !formData.id.trim()) {
@@ -252,7 +268,7 @@ export default function Providers() {
         useCustomModelsList: formData.useCustomModelsList === true,
         customModelsList: formData.useCustomModelsList === true ? customLines : undefined,
         openaiCompat:
-          pt === "openai" || pt === "openai_chat"
+          pt === "openai" || pt === "openai_chat" || pt === "openai_responses"
             ? formData.openaiCompat === "azure_openai"
               ? "azure_openai"
               : undefined
@@ -1415,9 +1431,13 @@ export default function Providers() {
                       { value: "anthropic", label: t("providers.protocol.anthropic") },
                       { value: "openai", label: t("providers.modal.typeOpenaiFull") },
                       { value: "openai_chat", label: t("providers.modal.typeOpenaiChatOnly") },
+                      {
+                        value: "openai_responses",
+                        label: t("providers.modal.typeOpenaiResponsesOnly"),
+                      },
                     ]}
                     onChange={v => {
-                      const t = v as "anthropic" | "openai" | "openai_chat";
+                      const t = v as "anthropic" | "openai" | "openai_chat" | "openai_responses";
                       setFormData(prev => ({
                         ...prev,
                         providerType: t,
@@ -1449,9 +1469,33 @@ export default function Providers() {
                 </div>
               </div>
 
+              <ProtocolDetectField
+                providerType={formData.providerType}
+                baseUrl={formData.baseUrl}
+                apiKey={endpointTestApiKey}
+                providerId={endpointTestProviderId}
+                modelId={
+                  customFirstModelId || (upstreamModels.models && upstreamModels.models[0]) || null
+                }
+                detectNonce={protocolDetectNonce}
+                onSwitch={next =>
+                  setFormData(prev => ({
+                    ...prev,
+                    providerType: next,
+                  }))
+                }
+              />
+              {editingProvider && editingProvider.providerType !== formData.providerType ? (
+                <p className="text-[10px] text-muted-foreground">
+                  {t("providers.protocolDetect.aliasHint")}
+                </p>
+              ) : null}
+
               <PlatformRuleField
                 providerType={
-                  formData.providerType === "openai" || formData.providerType === "openai_chat"
+                  formData.providerType === "openai" ||
+                  formData.providerType === "openai_chat" ||
+                  formData.providerType === "openai_responses"
                     ? formData.providerType
                     : "anthropic"
                 }
@@ -1679,6 +1723,7 @@ export default function Providers() {
                 probeModels={formData.useCustomModelsList === true ? null : upstreamModels.models}
                 disabled={saveProviderMutation.isPending}
                 onPickRules={() => setRuleTestOpen(true)}
+                onTestStarted={() => setProtocolDetectNonce(n => n + 1)}
               />
               <div className="ml-auto flex w-full shrink-0 flex-wrap justify-end gap-2 sm:w-auto">
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={closeModal}>

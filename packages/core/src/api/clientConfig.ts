@@ -9,7 +9,7 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import type { ProxyServer } from "../server/handler";
-import type { ApiKeysConfig } from "../types";
+import { isProviderType, type ApiKeysConfig, type ProviderType } from "../types";
 import { maskApiKeyValue } from "../config/builders/api-keys";
 import { CCRELAY_MODEL_ALIAS_HEADER } from "../converter/models-fallback";
 import { redactHomeInPath } from "../utils/path-display";
@@ -251,7 +251,7 @@ export const CLAUDE_CODE_MODEL_ENV_KEYS = CLAUDE_DEFAULT_MODEL_ENV_KEYS.map(item
 export interface CodexAvailableModel {
   id: string;
   displayName: string;
-  protocol?: "anthropic" | "openai" | "openai_chat";
+  protocol?: ProviderType;
 }
 
 export interface CodexVisionConfig {
@@ -260,7 +260,7 @@ export interface CodexVisionConfig {
 }
 
 export interface CodexExcludeConfig {
-  protocols: Array<"anthropic" | "openai" | "openai_chat">;
+  protocols: ProviderType[];
   modelIds: string[];
 }
 
@@ -1486,9 +1486,8 @@ function codexExcludeFromBody(
     return undefined;
   }
   const protocols = Array.isArray(raw.protocols)
-    ? raw.protocols.filter(
-        (protocol): protocol is CodexCatalogExclude["protocols"][number] =>
-          protocol === "anthropic" || protocol === "openai" || protocol === "openai_chat"
+    ? raw.protocols.filter((protocol): protocol is CodexCatalogExclude["protocols"][number] =>
+        isProviderType(protocol)
       )
     : [];
   const modelIds = Array.isArray(raw.modelIds)

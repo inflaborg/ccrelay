@@ -26,7 +26,7 @@ export type PlatformRuleId = (typeof PLATFORM_RULE_IDS)[number];
 /** Provider setting: automatic hostname match, no platform rule, or one built-in rule. */
 export type PlatformRuleSetting = "auto" | "none" | PlatformRuleId;
 
-export type PlatformRuleWire = "chat" | "anthropic";
+export type PlatformRuleWire = "chat" | "responses" | "anthropic";
 
 export interface PlatformRuleCatalogEntry {
   id: PlatformRuleId;
@@ -60,7 +60,7 @@ export const PLATFORM_RULE_CATALOG: readonly PlatformRuleCatalogEntry[] = [
   {
     id: "azure-openai",
     domainParents: ["cognitiveservices.azure.com"],
-    wires: ["chat"],
+    wires: ["chat", "responses"],
   },
   {
     id: "gemini",
@@ -80,7 +80,7 @@ export const PLATFORM_RULE_CATALOG: readonly PlatformRuleCatalogEntry[] = [
   {
     id: "xai",
     domainParents: ["api.x.ai", "api.grok.com"],
-    wires: ["chat"],
+    wires: ["chat", "responses"],
   },
 ];
 
@@ -104,10 +104,17 @@ export function platformRuleCatalogEntry(id: PlatformRuleId): PlatformRuleCatalo
 
 /** Rules that change requests for this provider protocol. */
 export function platformRulesForProviderType(
-  providerType: "anthropic" | "openai" | "openai_chat"
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses"
 ): readonly PlatformRuleCatalogEntry[] {
-  const wire: PlatformRuleWire = providerType === "anthropic" ? "anthropic" : "chat";
-  return PLATFORM_RULE_CATALOG.filter(entry => entry.wires.includes(wire));
+  const wires: readonly PlatformRuleWire[] =
+    providerType === "anthropic"
+      ? ["anthropic"]
+      : providerType === "openai"
+        ? ["chat", "responses"]
+        : providerType === "openai_responses"
+          ? ["responses"]
+          : ["chat"];
+  return PLATFORM_RULE_CATALOG.filter(entry => entry.wires.some(wire => wires.includes(wire)));
 }
 
 function catalogEntryMatches(hostname: string, entry: PlatformRuleCatalogEntry): boolean {

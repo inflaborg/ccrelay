@@ -4,7 +4,7 @@
 
 /* eslint-disable @typescript-eslint/naming-convention -- wire field names */
 
-import type { Provider } from "../../types";
+import type { Provider, ResponsesRequestEcho } from "../../types";
 import {
   applyAnthropicSseRowsPlatformTransform,
   parseAnthropicSseRows,
@@ -42,7 +42,12 @@ export function defaultIncludeWebSearch(
   if (requested !== undefined) {
     return requested;
   }
-  return providerType === "anthropic";
+  return (
+    providerType === "anthropic" ||
+    providerType === "openai" ||
+    providerType === "openai_chat" ||
+    providerType === "openai_responses"
+  );
 }
 
 export function buildChatCase(modelId: string, stream: boolean): BuiltCase {
@@ -162,7 +167,7 @@ export function buildWebSearchCase(modelId: string): BuiltCase {
     stream: false,
     inbound: {
       model: modelId,
-      max_tokens: 128,
+      max_tokens: 512,
       messages: [
         {
           role: "user",
@@ -170,6 +175,52 @@ export function buildWebSearchCase(modelId: string): BuiltCase {
         },
       ],
       tools: [{ type: "web_search_20250305", name: "web_search" }],
+      stream: false,
+    },
+  };
+}
+
+export function buildChatWebSearchCase(modelId: string): BuiltCase {
+  return {
+    id: "chat_web_search",
+    clientPath: "/openai/v1/chat/completions",
+    stream: false,
+    inbound: {
+      model: modelId,
+      messages: [{ role: "user", content: "Search the web for the capital of France." }],
+      tools: [{ type: "web_search" }],
+      max_tokens: 512,
+      stream: false,
+    },
+  };
+}
+
+export function buildCodexToolsCase(modelId: string): BuiltCase {
+  return {
+    id: "codex_tools",
+    clientPath: "/openai/responses",
+    stream: false,
+    inbound: {
+      model: modelId,
+      input: "Call lookup with city Paris.",
+      tools: [
+        {
+          type: "namespace",
+          name: "codex",
+          tools: [
+            {
+              type: "function",
+              name: TOOL_NAME,
+              description: "Look up a city.",
+              parameters: {
+                type: "object",
+                properties: { city: { type: "string" } },
+                required: ["city"],
+              },
+            },
+          ],
+        },
+      ],
       stream: false,
     },
   };
@@ -348,13 +399,15 @@ function findToolCall(
 }
 
 function hasWebSearchEvidence(converted: unknown, raw: string): boolean {
-  const blob = `${raw}\n${JSON.stringify(converted ?? {})}`.toLowerCase();
-  return (
-    blob.includes("web_search") ||
-    blob.includes("search_result") ||
-    blob.includes("citation") ||
-    blob.includes("annotation")
-  );
+  const blob = `${raw}\n${JSON.stringify(converted ?? {})}`;
+  if (
+    /web_search_call|web_search_tool_result|server_tool_use|url_citation|num_server_side_tools_used|web_search_calls/i.test(
+      blob
+    )
+  ) {
+    return true;
+  }
+  return /"type"\s*:\s*"web_search_result"/.test(blob);
 }
 
 export function convertUpstreamForClient(input: {
@@ -363,10 +416,13 @@ export function convertUpstreamForClient(input: {
   provider: Provider;
   clientPath: string;
   originalModel: string;
+  upstreamWire?: "anthropic" | "chat" | "responses";
+  originalResponsesEcho?: ResponsesRequestEcho;
 }): unknown {
   const { rawBody, provider, clientPath, originalModel } = input;
   const anthropicClient = clientPath.startsWith("/anthropic/");
   const responsesClient = clientPath.startsWith("/openai/responses");
+  const wire = input.upstreamWire;
 
   if (provider.providerType === "anthropic") {
     if (rawBody.includes("event:") || rawBody.includes("data:")) {
@@ -401,17 +457,36 @@ export function convertUpstreamForClient(input: {
   }
 
   if (anthropicClient) {
-    if (provider.providerType === "openai" && !rawBody.includes("chat.completion")) {
+    if (
+      wire === "responses" ||
+      (wire === undefined &&
+        provider.providerType === "openai" &&
+        !rawBody.includes("chat.completion"))
+    ) {
       return convertBufferedResponsesToAnthropic(rawBody, provider, originalModel);
     }
     return convertBufferedChatToAnthropic(rawBody, provider, originalModel).anthropic;
   }
 
   if (responsesClient) {
-    if (provider.providerType === "openai") {
+    if (
+      wire === "responses" ||
+      (wire === undefined &&
+        (provider.providerType === "openai" || provider.providerType === "openai_responses"))
+    ) {
       return parseJsonObject(rawBody) ?? rawBody;
     }
-    return convertBufferedChatToResponses(rawBody, provider, originalModel, undefined);
+    return convertBufferedChatToResponses(
+      rawBody,
+      provider,
+      originalModel,
+      input.originalResponsesEcho
+    );
+  }
+
+  if (wire === "responses") {
+    const parsed = parseJsonObject(rawBody);
+    return parsed ?? rawBody;
   }
 
   return parseJsonObject(rawBody) ?? rawBody;

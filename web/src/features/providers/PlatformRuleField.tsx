@@ -27,6 +27,9 @@ export function PlatformRuleField({
   const { t } = useTranslation();
   const detected = autoDetectLabelId(baseUrl, openaiCompat);
   const unmatched = value === "auto" && !detected;
+  const effectiveRule = value === "auto" ? detected : value === "none" ? undefined : value;
+  const chatOnlySearchHint =
+    providerType === "openai_chat" && (effectiveRule === "xai" || effectiveRule === "azure-openai");
 
   return (
     <div className="space-y-1">
@@ -69,6 +72,11 @@ export function PlatformRuleField({
       {providerType === "openai" ? (
         <p className="text-[10px] text-muted-foreground">
           {t("providers.platformRule.openaiPassthrough")}
+        </p>
+      ) : null}
+      {chatOnlySearchHint ? (
+        <p className="text-[10px] text-muted-foreground">
+          {t("providers.platformRule.chatOnlySearch")}
         </p>
       ) : null}
     </div>

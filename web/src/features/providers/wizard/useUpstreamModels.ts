@@ -15,7 +15,7 @@ const DEBOUNCE_MS = 500;
 export function useUpstreamModels(
   baseUrl: string,
   apiKey: string,
-  providerType: "anthropic" | "openai" | "openai_chat",
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses",
   enabled: boolean,
   /** When apiKey is missing/masked, server resolves the stored secret. */
   providerId?: string

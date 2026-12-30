@@ -159,7 +159,7 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 - **クライアントとプロバイダーの形式が同じである必要はありません。** 表はプロバイダーが提供する API を示します。異なる場合は CCRelay が変換します。
 - **ウェブ検索サーバーツール** の列は、プロバイダー自身のどの API でウェブ検索ができるかを示します。
 
-**例:** Azure OpenAI でウェブ検索ができるのは Responses API だけです。Chat Completions を使うクライアントでも検索できます。CCRelay がそのリクエストを Responses API に送るためです。
+**例:** Azure OpenAI でウェブ検索ができるのは Responses API だけです。プロバイダーの種類が **OpenAI Chat + Responses** または **OpenAI Responses** なら、Chat Completions のクライアントでも検索できます。CCRelay がそのリクエストを Responses API に送るためです。**OpenAI Chat** のプロバイダーは Chat Completions のままです。
 
 | プロバイダー（対象ホスト）                                             | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | ウェブ検索サーバーツール |
 | ---------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------------ |
@@ -168,7 +168,7 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 | **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                    | 対応                     | 対応                       | 非対応                 | 非対応                   |
 | **Google Gemini**（OpenAI 互換、`generativelanguage.googleapis.com`）  | 非対応                   | 対応                       | 非対応                 | 非対応                   |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                    | 非対応                   | 対応                       | 対応                   | Responses API のみ       |
-| **xAI Grok**（`api.x.ai`、`api.grok.com`）                             | 非対応                   | 対応                       | 非対応                 | 非対応                   |
+| **xAI Grok**（`api.x.ai`、`api.grok.com`）                             | 非対応                   | 対応                       | 対応                   | Responses API のみ       |
 | _その他のホスト_                                                       | _場合による_             | _場合による_               | _場合による_           | 汎用変換のみ             |
 
 Azure 上の Grok は Azure OpenAI の行を使います。プロバイダーを Azure 互換ホストに向け、`platformRule` を `azure-openai` にすると、CCRelay が Grok 向けのツール修正を適用します。企業ドメインでは、プロバイダーフォームまたは汎用ウィザードで「選んでもらう」を押します。テストは少数の課金リクエストを送り、規則を提案します。
@@ -445,7 +445,9 @@ glm:
 
 ### OpenAI 形式の変換
 
-CCRelay は 3 つのリクエスト形式を受け付け、プロバイダーの形式が異なるときに変換します。形式はパスで決まります:
+`providerType` は上流が受け付けるプロトコルです。どのプロバイダーも Claude、Chat Completions、Responses のクライアントを受け付けます。同じプロトコルはそのまま通し、違う場合は変換し、応答をクライアントのプロトコルに戻します。**OpenAI Chat + Responses**（`openai`）だけが、プラットフォーム規則で Chat と Responses を切り替えられます。ほかの種類は設定どおりに送ります。
+
+CCRelay は 3 つのリクエスト形式を受け付けます。クライアントの形式はパスで決まります:
 
 | 受信パス                                           | クライアントのプロトコル |
 | -------------------------------------------------- | ------------------------ |
@@ -461,11 +463,12 @@ CCRelay は 3 つのリクエスト形式を受け付け、プロバイダーの
 | ---------------------------------------------------- | -------------------------------------------------------------------- |
 | クライアントとプロバイダーが同じ形式                 | そのまま通します。モデルマッピングと認証は適用されます               |
 | 形式が異なる                                         | ツール呼び出しを含め、リクエストと応答の両方を変換します             |
+| 種類が OpenAI Chat + Responses で、規則またはモデルがもう一方の OpenAI インターフェースを必要とする | Chat または Responses で送り、応答を戻します |
 | モデル一覧（`GET /models`）の形式が異なる            | 一覧を変換します。プロバイダーのエラーはそのまま返します             |
 
 **ストリーミング**
 
-応答はリアルタイムでストリーミングされます。変換された応答も、ほとんどの場合は同じです。ただし、リクエストがプロバイダーの Responses API に送られる場合や、変換の前にプロバイダーの応答全体が必要な場合は、変換された応答が最後にまとめて届きます。
+応答はリアルタイムでストリーミングされます。変換された応答も、ほとんどの場合は同じです。**OpenAI Responses** のプロバイダーは、検索以外の応答を到着に合わせて変換します。検索の応答と、OpenAI Chat + Responses のプロバイダーが Responses で返した応答は、検索結果ブロックを欠けなくするためバッファします。変換の前に応答全体が必要な場合も、変換された応答は最後にまとめて届きます。
 
 **例: OpenAI 互換プロバイダー（Gemini）**
 
@@ -473,7 +476,7 @@ CCRelay は 3 つのリクエスト形式を受け付け、プロバイダーの
 gemini:
   name: "Gemini"
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-  providerType: "openai"
+  providerType: "openai_chat"
   mode: "inject"
   apiKey: "${GEMINI_API_KEY}"
   modelMap:
@@ -552,7 +555,7 @@ gemini:
 | `name`         | —                 | 表示名                                                                                       |
 | `baseUrl`      | —                 | API のベース URL                                                                             |
 | `mode`         | `"passthrough"`   | `passthrough`（認証を保持）または `inject`（認証を置き換え）                                 |
-| `providerType` | `"anthropic"`     | `"anthropic"`、`"openai"`（完全パススルー）、または `"openai_chat"`（Chat Completions のみ） |
+| `providerType` | `"anthropic"`     | `"anthropic"`（Anthropic Messages）、`"openai"`（OpenAI Chat + Responses）、`"openai_chat"`（OpenAI Chat）、または `"openai_responses"`（OpenAI Responses）。古いバージョンは `openai_responses` を拒否します。 |
 | `platformRule` | `auto`            | 任意。`auto` はホスト名で照合します。規則 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）はその規則を強制します。`none` はプラットフォーム規則を適用しません。YAML では `platform_rule` も使えます。 |
 | `openaiCompat` | —                 | 任意の旧フィールド。`platformRule` が未設定でホスト名が一致しないとき、`azure_openai` は引き続き Azure Chat の整形を行います。`platformRule` を推奨します。 |
 | `singleLeadingSystem` | —          | 任意。`true` のとき、Chat Completions リクエストの system と developer を1件にまとめて先頭に置きます。YAML は `single_leading_system` も受け付けます。 |
@@ -784,7 +787,7 @@ providers:
   gemini:
     name: "Gemini"
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-    providerType: "openai"
+    providerType: "openai_chat"
     mode: "inject"
     apiKey: "${GEMINI_API_KEY}"
     modelMap:

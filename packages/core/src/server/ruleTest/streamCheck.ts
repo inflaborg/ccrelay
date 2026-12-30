@@ -51,6 +51,7 @@ export async function runStreamCheck(input: {
     originalResponsesEcho: processed.originalResponsesEcho,
     hasHostedWebSearch: processed.hasHostedWebSearch,
     upstreamResponseFormat: processed.upstreamResponseFormat,
+    upstreamWire: processed.upstreamWire,
     res: asServerResponse(clientRes),
     abortController: abort,
     timeout: input.timeoutMs,

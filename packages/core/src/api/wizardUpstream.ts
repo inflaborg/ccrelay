@@ -5,7 +5,13 @@
 /* eslint-disable @typescript-eslint/naming-convention -- upstream JSON bodies and HTTP header names */
 
 import * as http from "http";
-import type { ModelMapEntry, OpenAICompat, Provider } from "../types";
+import {
+  isProviderType,
+  type ModelMapEntry,
+  type OpenAICompat,
+  type Provider,
+  type ProviderType,
+} from "../types";
 import { parseProvider } from "../config/provider-utils";
 import { isOpenAIType } from "../converter";
 import type { ProxyServer } from "../server/handler";
@@ -68,7 +74,7 @@ export function resolveWizardApiKey(
   return undefined;
 }
 
-export type WizardProviderType = "anthropic" | "openai" | "openai_chat";
+export type WizardProviderType = ProviderType;
 
 function trimTrailingSlash(s: string): string {
   return s.replace(/\/+$/, "");
@@ -204,13 +210,7 @@ export async function handleWizardProbeModels(
   try {
     const body = await parseJsonBody<WizardProbeModelsBody>(req);
     const resolvedKey = resolveWizardApiKey(body.apiKey, body.providerId);
-    if (
-      !body.baseUrl ||
-      !resolvedKey ||
-      (body.providerType !== "anthropic" &&
-        body.providerType !== "openai" &&
-        body.providerType !== "openai_chat")
-    ) {
+    if (!body.baseUrl || !resolvedKey || !isProviderType(body.providerType)) {
       sendJson(res, 400, { error: "Missing or invalid baseUrl, apiKey, or providerType" });
       return;
     }
@@ -515,13 +515,7 @@ export async function handleWizardEndpointTest(
       return;
     }
     for (const v of body.variants) {
-      if (
-        !v.id ||
-        !v.baseUrl ||
-        (v.providerType !== "anthropic" &&
-          v.providerType !== "openai" &&
-          v.providerType !== "openai_chat")
-      ) {
+      if (!v.id || !v.baseUrl || !isProviderType(v.providerType)) {
         sendJson(res, 400, { error: "Invalid variant entry" });
         return;
       }

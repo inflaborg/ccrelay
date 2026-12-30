@@ -21,7 +21,12 @@ export {
   isOpenAIChatCompletionsRequest,
 } from "./adapters/openai-chat-to-anthropic-request";
 
-export { isOpenAIChatCompletionsWirePath, isOpenAIType } from "./paths";
+export {
+  isOpenAIChatCompletionsWirePath,
+  isOpenAIType,
+  providerAcceptsChat,
+  providerAcceptsResponses,
+} from "./paths";
 
 export {
   mapAnthropicWirePathToOpenAiUpstream,
@@ -91,6 +96,8 @@ export {
   convertResponsesApiJsonToAnthropicMessageResponse,
   isOpenAIResponsesApiResultBody,
 } from "./adapters/openai-responses-to-anthropic-response";
+
+export { convertResponsesApiJsonToChatCompletion } from "./adapters/openai-responses-to-chat-response";
 
 export type { ResponsesRequestEcho } from "../types";
 
@@ -182,6 +189,13 @@ export {
   flushOpenAIChatToAnthropicSse,
   type OpenAIChatToAnthropicSseState,
 } from "./streaming/openai-chat-sse-to-anthropic";
+
+export {
+  createResponsesToChatSseState,
+  processResponsesSsePayloadToChat,
+  flushResponsesSseToChat,
+  type ResponsesToChatSseState,
+} from "./streaming/openai-responses-sse-to-chat";
 
 export {
   aggregateOpenAiChatSseToCompletion,

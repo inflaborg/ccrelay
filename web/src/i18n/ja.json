@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "除外",
         "hint": "除外したモデルは Codex のカタログに入りません。プロトコルで除外すると、その種類のモデルは後からスマートルーティングで追加されたものも含めてすべて外れます。",
         "protocols": "プロトコルで除外",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "Chat のみ",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "個別のモデルを除外"
       },
       "configureModel": "モデルを設定",
@@ -490,9 +491,10 @@
     "reloadConfig": "設定を再読み込み",
     "add": "追加",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "使用",
@@ -529,8 +531,8 @@
       "name": "名前",
       "baseUrl": "API ベース URL",
       "type": "種類",
-      "typeOpenaiFull": "OpenAI（フル）",
-      "typeOpenaiChatOnly": "OpenAI（Chat のみ）",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 互換",
       "azureChatCompatHelp": "カスタムドメインの Azure OpenAI または Azure 互換ルーターで有効にします（developer→system、カスタムツールのシム）。公式の *.cognitiveservices.azure.com ホストは自動検出されます。",
       "singleLeadingSystem": "先頭に system を1件だけ置く",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "既定では一覧の最初のモデルです。フォールバックの claude-* と gpt-* も最初のモデルにマップされます。",
       "coworkHelperFamilyMapsPlaceholder": "モデルを選択",
       "rebuildModelMap": "モデルマップを再構築",
-      "rebuildModelMapHelp": "カスタムモデル一覧から正確なエイリアス規則を再構築し、ワイルドカードは残します。"
+      "rebuildModelMapHelp": "カスタムモデル一覧から正確なエイリアス規則を再構築し、ワイルドカードは残します。",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "YAML 配列である必要があります",
@@ -621,7 +624,8 @@
       "detected": "検出: {{name}}",
       "unmatched": "プラットフォームを検出できませんでした。迷ったら「選んでもらう」を押してください。",
       "manualHelp": "ホスト名が一致しなくても、この規則を使います。",
-      "openaiPassthrough": "OpenAI（フル）は Responses リクエストをそのまま転送します。上流が Chat Completions のみの場合は OpenAI（Chat のみ）を選んでください。",
+      "openaiPassthrough": "OpenAI Chat + Responses は Responses リクエストをそのまま転送します。上流が Chat Completions のみの場合は OpenAI Chat を選んでください。",
+      "chatOnlySearch": "この規則は Responses で検索します。OpenAI Chat は Chat のまま検索ツールを捨てます。検索するには OpenAI Chat + Responses または OpenAI Responses に切り替えてください。",
       "ids": {
         "auto": "自動",
         "none": "プラットフォーム規則なし",
@@ -661,7 +665,9 @@
         "chat": "会話",
         "tools": "ツール",
         "web_search": "ウェブ検索",
-        "stream": "ストリーム"
+        "stream": "ストリーム",
+        "chat_web_search": "Chat のウェブ検索",
+        "codex_tools": "Codex ツール"
       },
       "status": {
         "pass": "合格",
@@ -702,8 +708,22 @@
         "unreachable": "エンドポイントに接続できませんでした。",
         "convert_failed": "応答を変換できませんでした。",
         "timeout": "リクエストがタイムアウトしました。",
-        "missing_response": "この規則の応答が保存されていません。"
+        "missing_response": "この規則の応答が保存されていません。",
+        "needs_responses": "この種類は Chat のままです。検索には OpenAI Chat + Responses または OpenAI Responses が必要です。"
       }
+    },
+    "protocolDetect": {
+      "button": "インターフェースを検出",
+      "running": "検出中…",
+      "switch": "切り替え",
+      "stale": "接続設定が変わりました。再検出してください。",
+      "pass": "選択したモデル {{model}} は現在の種類と一致しています。",
+      "both": "モデル {{model}} は Chat と Responses の両方に対応しています。OpenAI Chat + Responses を推奨します。片方だけ使う場合はそのままで構いません。",
+      "chatOnly": "モデル {{model}} は Chat のみ対応しています。OpenAI Chat を推奨します。",
+      "responsesOnly": "モデル {{model}} は Responses のみ対応しています。OpenAI Responses を推奨します。",
+      "neither": "モデル {{model}} が対応するインターフェースを確認できませんでした。",
+      "inconclusive": "モデル {{model}} の検出結果は確定できないため、種類の変更は提案しません。",
+      "aliasHint": "種類を変えるとモデル別名が変わります。Claude Desktop で使っている場合はモデルマップを再構築し、再度 Apply してください。"
     }
   },
   "wizard": {
@@ -727,7 +747,8 @@
       "longcat": "美団 LongCat",
       "geminiOpenai": "Gemini（OpenAI 互換）",
       "deepseek": "DeepSeek",
-      "astraflow": "Astraflow（UCloud）"
+      "astraflow": "Astraflow（UCloud）",
+      "genericOpenaiCompat": "OpenAI 互換インターフェース"
     },
     "toggle": {
       "off": "いいえ",

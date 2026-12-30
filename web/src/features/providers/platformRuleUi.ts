@@ -6,7 +6,7 @@ import {
   type PlatformRuleSetting,
 } from "@ccrelay/shared/platformRules";
 
-export type ProviderProtocol = "anthropic" | "openai" | "openai_chat";
+export type ProviderProtocol = "anthropic" | "openai" | "openai_chat" | "openai_responses";
 
 /** Dropdown value shown for a saved provider, including legacy Azure checkbox configs. */
 export function displayedPlatformRule(input: {

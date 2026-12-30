@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`providerType` now means the protocol the upstream accepts. Clients can still connect with Claude, Chat Completions, or Responses. Only OpenAI Chat + Responses lets a platform rule switch between Chat and Responses.
+
 ### Added
+
+**Protocol/Conversion**
+
+- Added the `openai_responses` provider type for upstreams that accept only the Responses API. Older versions reject this type and fail the whole config.
+- The provider form and generic OpenAI or Azure wizard can detect whether the selected model supports Chat Completions, Responses, or both, and suggest a type without changing it automatically.
 
 **Config**
 
@@ -17,11 +24,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The provider form and wizard can pick a platform rule, show what automatic matching detected, and run **Pick for me** to test the applicable rules and adopt a recommendation.
 
+### Changed
+
+**Protocol/Conversion**
+
+- An OpenAI Chat provider no longer sends Claude or Chat search requests to `/responses`. Search tools on those providers are dropped, and the UI asks to switch to OpenAI Chat + Responses or OpenAI Responses.
+- Changing a provider type changes Claude model aliases. Rebuild the model map and apply again after a type switch.
+- Non-stream Responses replies for an OpenAI Chat + Responses provider are passed through to Responses clients instead of being converted as Chat.
+
 ### Fixed
 
 **Protocol/Conversion**
 
 - Azure Grok tool schemas keep root-level properties when union branches only list required fields.
+- Rule tests count a search as successful only when the reply contains a real search record, citation, or search count. Echoed `tools` are not enough.
 
 ## [0.3.7] - 2026-12-28 (pre-release)
 
@@ -186,7 +202,7 @@ The Codex catalog accepts images, lists smart-routing models, and can leave othe
 
 - Codex model catalog entries accept image input, so pasting an image is no longer rejected for models listed there.
 - With smart routing on, the Codex model catalog lists the routed models from every provider, not only the selected provider.
-- Codex configuration treats every catalog model as vision by default. Uncheck that option to choose which models accept images. The same dialog can exclude models by protocol (Anthropic, OpenAI, or Chat only) or one by one, so other protocols in smart routing stay out of the Codex catalog.
+- Codex configuration treats every catalog model as vision by default. Uncheck that option to choose which models accept images. The same dialog can exclude models by protocol (Anthropic Messages, OpenAI Chat + Responses, OpenAI Chat, or OpenAI Responses) or one by one, so other protocols in smart routing stay out of the Codex catalog.
 - Applying the Codex template updates only the proxy fields in config.toml, so language, plugins, and other local settings stay in place.
 
 **UI**

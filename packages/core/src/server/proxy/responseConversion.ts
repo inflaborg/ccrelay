@@ -8,6 +8,7 @@ import {
   convertChatCompletionToResponses,
   convertResponseToAnthropic,
   convertResponsesApiJsonToAnthropicMessageResponse,
+  convertResponsesApiJsonToChatCompletion,
   extractResponsesObjectFromSse,
   isOpenAIResponsesApiResultBody,
   parseSseDataPayloads,
@@ -19,6 +20,7 @@ import {
   applyPlatformResponseTransforms,
   platformMatchOptions,
 } from "../../converter/platform-transforms";
+import { azureResponsesWebSearchResponseTransform } from "../../converter/platform-transforms/azure-openai/responses-web-search";
 import type { Provider } from "../../types";
 
 /** Message of the first `error` payload in a buffered SSE body, if any. */
@@ -126,7 +128,23 @@ export function convertBufferedResponsesToAnthropic(
     provider.baseUrl,
     platformMatchOptions(provider)
   );
+  anthropicResponse.content = azureResponsesWebSearchResponseTransform(
+    parsed,
+    anthropicResponse.content
+  );
   return anthropicResponse;
+}
+
+/** Upstream Responses JSON → Chat Completions JSON. */
+export function convertBufferedResponsesToChat(
+  responseBody: string,
+  originalModel: string | undefined
+): OpenAIChatCompletionResponse {
+  const parsed = parseBufferedResponsesObject(responseBody);
+  if (!isOpenAIResponsesApiResultBody(parsed)) {
+    throw new Error("Response is not a valid Responses API JSON object");
+  }
+  return convertResponsesApiJsonToChatCompletion(parsed, originalModel || "none");
 }
 
 /** Upstream Chat Completions JSON → OpenAI Responses JSON, including platform response sanitization. */

@@ -85,7 +85,7 @@ export function defaultModelIdsAsText(preset: PartnerPreset): string {
 export const GENERIC_ENDPOINT_PRESETS: readonly PartnerPreset[] = [
   {
     id: "generic-openai-chat",
-    nameKey: "wizard.brand.genericOpenaiChat",
+    nameKey: "wizard.brand.genericOpenaiCompat",
     mode: "inject",
     idPrefix: "openai-chat",
     namePrefix: "OpenAI-Chat",

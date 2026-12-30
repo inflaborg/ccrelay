@@ -10,6 +10,7 @@ import { resolveWizardApiKey, type WizardEndpointVariantInput } from "./wizardUp
 import { runRuleTest } from "../server/ruleTest";
 import type { RuleTestRequest } from "../server/ruleTest/types";
 import { Logger } from "../utils/logger";
+import { isProviderType } from "../types";
 
 const log = Logger.getInstance();
 
@@ -18,12 +19,7 @@ function isVariant(value: unknown): value is WizardEndpointVariantInput {
     return false;
   }
   const v = value as WizardEndpointVariantInput;
-  return (
-    typeof v.baseUrl === "string" &&
-    (v.providerType === "anthropic" ||
-      v.providerType === "openai" ||
-      v.providerType === "openai_chat")
-  );
+  return typeof v.baseUrl === "string" && isProviderType(v.providerType);
 }
 
 export async function handleWizardRuleTest(

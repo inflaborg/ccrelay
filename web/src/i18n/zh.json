@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "排除",
         "hint": "被排除的模型不会写入 Codex 目录。按协议排除会去掉该协议下的全部模型，包括之后智能路由新加入的。",
         "protocols": "按协议排除",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "仅 Chat",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "逐个排除模型"
       },
       "configureModel": "配置模型",
@@ -490,9 +491,10 @@
     "reloadConfig": "重新加载配置",
     "add": "添加",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "使用",
@@ -529,8 +531,8 @@
       "name": "名称",
       "baseUrl": "API 基础 URL",
       "type": "类型",
-      "typeOpenaiFull": "OpenAI（完整）",
-      "typeOpenaiChatOnly": "OpenAI（仅 Chat）",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 兼容",
       "azureChatCompatHelp": "用于 Azure OpenAI 或自定义域名的 Azure 兼容网关（developer→system，custom 工具转 function）。官方 *.cognitiveservices.azure.com 会自动识别。",
       "singleLeadingSystem": "合并为一条前置 system",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "默认映射到列表中的第一个模型，可按需修改。兜底的 claude-* 与 gpt-* 仍指向第一个模型。",
       "coworkHelperFamilyMapsPlaceholder": "选择模型",
       "rebuildModelMap": "重建 modelMap",
-      "rebuildModelMapHelp": "根据自定义模型列表重建 alias 精确映射，并保留 wildcard 规则。"
+      "rebuildModelMapHelp": "根据自定义模型列表重建 alias 精确映射，并保留 wildcard 规则。",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "必须是 YAML 数组",
@@ -621,7 +624,8 @@
       "detected": "已识别：{{name}}",
       "unmatched": "未识别到平台，不确定的话点“帮我选”。",
       "manualHelp": "即使域名不匹配，也会使用这套规则。",
-      "openaiPassthrough": "OpenAI（完整）会原样转发 Responses 请求。如果上游只支持 Chat Completions，请选择 OpenAI（仅 Chat）。",
+      "openaiPassthrough": "OpenAI Chat + Responses 会原样转发 Responses 请求。如果上游只支持 Chat Completions，请选择 OpenAI Chat。",
+      "chatOnlySearch": "这套规则在 Responses 上搜索。OpenAI Chat 会留在 Chat 并丢弃搜索工具。要搜索请改用 OpenAI Chat + Responses 或 OpenAI Responses。",
       "ids": {
         "auto": "自动",
         "none": "不套用平台规则",
@@ -661,7 +665,9 @@
         "chat": "对话",
         "tools": "工具",
         "web_search": "联网搜索",
-        "stream": "流式"
+        "stream": "流式",
+        "chat_web_search": "Chat 联网搜索",
+        "codex_tools": "Codex 工具"
       },
       "status": {
         "pass": "通过",
@@ -702,8 +708,22 @@
         "unreachable": "无法连接到端点。",
         "convert_failed": "响应无法转换。",
         "timeout": "请求超时。",
-        "missing_response": "没有保存这套规则的响应。"
+        "missing_response": "没有保存这套规则的响应。",
+        "needs_responses": "当前类型只走 Chat。搜索需要 OpenAI Chat + Responses 或 OpenAI Responses。"
       }
+    },
+    "protocolDetect": {
+      "button": "检测接口",
+      "running": "正在检测…",
+      "switch": "切换",
+      "stale": "地址、密钥、模型或请求头已变化，请重新检测。",
+      "pass": "所选模型 {{model}} 与当前类型一致。",
+      "both": "模型 {{model}} 同时支持两种接口，建议使用 OpenAI Chat + Responses；只想走一个接口可保持不变。",
+      "chatOnly": "模型 {{model}} 仅支持 Chat，建议改为 OpenAI Chat。",
+      "responsesOnly": "模型 {{model}} 仅支持 Responses，建议改为 OpenAI Responses。",
+      "neither": "未能确认模型 {{model}} 支持哪种接口。",
+      "inconclusive": "模型 {{model}} 的检测无法确定，因此不建议切换类型。",
+      "aliasHint": "切换类型会改变模型别名。若已在 Claude Desktop 使用该提供商，需要重建模型映射并重新 Apply。"
     }
   },
   "wizard": {
@@ -727,7 +747,8 @@
       "geminiOpenai": "Gemini（OpenAI 兼容）",
       "deepseek": "DeepSeek（深度求索）",
       "astraflow": "Astraflow（优刻得）",
-      "tuningEngines": "Tuning Engines"
+      "tuningEngines": "Tuning Engines",
+      "genericOpenaiCompat": "OpenAI 兼容接口"
     },
     "toggle": {
       "off": "否",

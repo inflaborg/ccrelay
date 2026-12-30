@@ -159,7 +159,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 - **客户端不必与提供商使用同一种格式。** 表中列出的是提供商支持的接口；两边不同时由 CCRelay 转换。
 - **服务端联网搜索工具**一列表示提供商自己的哪个接口能联网搜索。
 
-**示例：** Azure OpenAI 只能通过 Responses API 联网搜索。使用 Chat Completions 的客户端同样可以搜索，因为 CCRelay 会替你把这类请求发到 Responses API。
+**示例：** Azure OpenAI 只能通过 Responses API 联网搜索。提供商类型为 **OpenAI Chat + Responses** 或 **OpenAI Responses** 时，使用 Chat Completions 的客户端同样可以搜索，因为 CCRelay 会把这类请求发到 Responses API。**OpenAI Chat** 的提供商会留在 Chat Completions。
 
 | 提供商（目标主机）                                                    | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | 服务端联网搜索工具 |
 | --------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------ |
@@ -168,7 +168,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 | **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                   | 支持                     | 支持                       | 不支持                 | 不支持             |
 | **Google Gemini**（`generativelanguage.googleapis.com`，OpenAI 兼容） | 不支持                   | 支持                       | 不支持                 | 不支持             |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                   | 不支持                   | 支持                       | 支持                   | 仅 Responses API   |
-| **xAI Grok**（`api.x.ai`、`api.grok.com`）                            | 不支持                   | 支持                       | 不支持                 | 不支持             |
+| **xAI Grok**（`api.x.ai`、`api.grok.com`）                            | 不支持                   | 支持                       | 支持                   | 仅 Responses API   |
 | _其他主机_                                                            | _视情况_                 | _视情况_                   | _视情况_               | 仅通用转换         |
 
 Azure 上的 Grok 使用 Azure OpenAI 这一行。把提供商指向 Azure 兼容主机，并把 `platformRule` 设为 `azure-openai`，CCRelay 才会应用 Grok 的工具修正。企业域名可在提供商表单或通用向导端点里点「帮我选」。测试会发送少量计费请求，并给出规则建议。
@@ -445,7 +445,9 @@ glm:
 
 ### OpenAI 格式转换
 
-CCRelay 接受三种请求格式，提供商使用另一种格式时会自动转换。格式由路径决定：
+`providerType` 表示上游接受的协议。所有提供商仍接受 Claude、Chat Completions 和 Responses 客户端。协议相同则透传，不同则转换，回复再转回客户端协议。只有 **OpenAI Chat + Responses**（`openai`）允许平台规则在 Chat 和 Responses 之间切换。其他类型严格按设置走。
+
+CCRelay 接受三种请求格式。客户端格式由路径决定：
 
 | 入站路径                                           | 客户端协议              |
 | -------------------------------------------------- | ----------------------- |
@@ -461,11 +463,12 @@ CCRelay 接受三种请求格式，提供商使用另一种格式时会自动转
 | -------------------------------------- | ---------------------------------------- |
 | 客户端与提供商格式相同                 | 直接透传，模型映射和认证仍然生效         |
 | 两者格式不同                           | 请求和回复都会转换，包括工具调用         |
+| 类型为 OpenAI Chat + Responses，且规则或模型需要另一种 OpenAI 接口 | 请求按 Chat 或 Responses 发出，回复再转回 |
 | 模型列表（`GET /models`）格式不同      | 转换列表格式，提供商返回的错误保持原样   |
 
 **流式输出**
 
-回复会实时流式返回，大多数经过转换的回复也是如此。以下两种情况，转换后的回复会在最后一次性返回：请求被发往提供商的 Responses API，或 CCRelay 需要先拿到提供商的完整回复才能转换。
+回复会实时流式返回，大多数经过转换的回复也是如此。**OpenAI Responses** 的提供商对非搜索请求会边收边转。搜索请求，以及 OpenAI Chat + Responses 发往 Responses 的请求，会先缓冲再返回，以保证搜索结果块完整。CCRelay 需要先拿到完整回复才能转换时，转换后的回复也会在最后一次性返回。
 
 **示例：OpenAI 兼容提供商（Gemini）**
 
@@ -473,7 +476,7 @@ CCRelay 接受三种请求格式，提供商使用另一种格式时会自动转
 gemini:
   name: "Gemini"
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-  providerType: "openai"
+  providerType: "openai_chat"
   mode: "inject"
   apiKey: "${GEMINI_API_KEY}"
   modelMap:
@@ -552,7 +555,7 @@ gemini:
 | `name`         | —                 | 显示名称                                                                       |
 | `baseUrl`      | —                 | API 基础 URL                                                                   |
 | `mode`         | `"passthrough"`   | `passthrough`（保留认证）或 `inject`（替换认证）                               |
-| `providerType` | `"anthropic"`     | `"anthropic"`、`"openai"`（完全透传）或 `"openai_chat"`（仅 Chat Completions） |
+| `providerType` | `"anthropic"`     | `"anthropic"`（Anthropic Messages）、`"openai"`（OpenAI Chat + Responses）、`"openai_chat"`（OpenAI Chat）或 `"openai_responses"`（OpenAI Responses）。旧版本不认识 `openai_responses`。 |
 | `platformRule` | `auto`            | 可选。`auto` 按主机名匹配。规则 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）会强制使用该规则。`none` 不套用平台规则。YAML 也接受 `platform_rule`。 |
 | `openaiCompat` | —                 | 可选的旧字段。未设置 `platformRule` 且主机名未匹配时，`azure_openai` 仍会做 Azure Chat 整形。建议改用 `platformRule`。 |
 | `singleLeadingSystem` | —          | 可选。为 `true` 时，Chat Completions 请求会把全部 system 与 developer 合并成一条并放到最前。YAML 也接受 `single_leading_system`。 |
@@ -784,7 +787,7 @@ providers:
   gemini:
     name: "Gemini"
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-    providerType: "openai"
+    providerType: "openai_chat"
     mode: "inject"
     apiKey: "${GEMINI_API_KEY}"
     modelMap:

@@ -266,8 +266,11 @@ export function formatOpenAIChatCompletionsSse(response: OpenAIChatCompletionRes
       push({ content: text.slice(i, i + SSE_TEXT_CHUNK) });
     }
   }
+  if (message.annotations && message.annotations.length > 0) {
+    push({ annotations: message.annotations });
+  }
 
-  // 3. Thinking deltas
+  // 3. Thinking / reasoning deltas
   if (message.thinking?.content) {
     const thinkingText = message.thinking.content;
     for (let i = 0; i < thinkingText.length; i += SSE_TEXT_CHUNK) {
@@ -279,6 +282,12 @@ export function formatOpenAIChatCompletionsSse(response: OpenAIChatCompletionRes
             : {}),
         },
       });
+    }
+  }
+  if (message.reasoning_content) {
+    const reasoningText = message.reasoning_content;
+    for (let i = 0; i < reasoningText.length; i += SSE_TEXT_CHUNK) {
+      push({ reasoning_content: reasoningText.slice(i, i + SSE_TEXT_CHUNK) });
     }
   }
 
@@ -317,7 +326,10 @@ export function formatOpenAIChatCompletionsSse(response: OpenAIChatCompletionRes
   }
 
   // 5. Final chunk with finish_reason
-  const finishReason = choice.finish_reason === "tool_calls" ? "tool_calls" : "stop";
+  const finishReason =
+    choice.finish_reason === "tool_calls" || choice.finish_reason === "length"
+      ? choice.finish_reason
+      : "stop";
   push({}, finishReason);
 
   // 6. Usage chunk (as a separate final data event)

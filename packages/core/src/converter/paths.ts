@@ -12,10 +12,24 @@ export function isOpenAIChatCompletionsWirePath(originalPath: string): boolean {
 }
 
 /**
- * True if the provider type is any OpenAI variant (full or chat-only).
+ * True if the provider type is any OpenAI variant (full, chat-only, or Responses-only).
  */
 export function isOpenAIType(providerType: ProviderType): boolean {
+  return (
+    providerType === "openai" ||
+    providerType === "openai_chat" ||
+    providerType === "openai_responses"
+  );
+}
+
+/** True when requests to this provider may be sent as Chat Completions. */
+export function providerAcceptsChat(providerType: ProviderType): boolean {
   return providerType === "openai" || providerType === "openai_chat";
+}
+
+/** True when requests to this provider may be sent as Responses. */
+export function providerAcceptsResponses(providerType: ProviderType): boolean {
+  return providerType === "openai" || providerType === "openai_responses";
 }
 
 export function pathOnly(pathOrUrlPath: string): string {

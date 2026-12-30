@@ -10,7 +10,7 @@ export interface Provider {
   id: string;
   name: string;
   mode: "inject" | "passthrough";
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   baseUrl?: string;
   active: boolean;
   enabled: boolean;
@@ -63,7 +63,7 @@ export interface AddProviderRequest {
   id: string;
   name: string;
   baseUrl: string;
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   mode: "passthrough" | "inject";
   apiKey?: string;
   enabled?: boolean;
@@ -379,7 +379,7 @@ export interface ClientConfigItem {
 export interface CodexAvailableModel {
   id: string;
   displayName: string;
-  protocol?: "anthropic" | "openai" | "openai_chat";
+  protocol?: "anthropic" | "openai" | "openai_chat" | "openai_responses";
 }
 
 export interface ClaudeDefaultModels {
@@ -403,7 +403,7 @@ export interface CodexVisionConfig {
 }
 
 export interface CodexExcludeConfig {
-  protocols: Array<"anthropic" | "openai" | "openai_chat">;
+  protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
   modelIds: string[];
 }
 
@@ -498,7 +498,7 @@ export interface SmartRoutingCatalogEntry {
   aliasHash: string;
   providerId: string;
   providerDisplayName?: string;
-  protocol: "anthropic" | "openai" | "openai_chat";
+  protocol: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   upstreamModelId: string;
   displayName?: string;
   legacyAlias?: string;
@@ -665,7 +665,27 @@ export interface PatchConfigResponse {
 
 /** Wizard upstream proxy (same-origin; avoids browser CORS to provider APIs) */
 
-export type WizardProviderType = "anthropic" | "openai" | "openai_chat";
+export type WizardProviderType = "anthropic" | "openai" | "openai_chat" | "openai_responses";
+
+export interface ProtocolDetectEndpointResult {
+  status: "supported" | "unsupported" | "inconclusive";
+  httpStatus?: number;
+  reason?: string;
+}
+
+export interface ProtocolDetectRequest {
+  apiKey?: string;
+  providerId?: string;
+  modelId: string;
+  variant: WizardEndpointVariantInput;
+}
+
+export interface ProtocolDetectResponse {
+  ok: true;
+  modelId: string;
+  chat: ProtocolDetectEndpointResult;
+  responses: ProtocolDetectEndpointResult;
+}
 
 export interface WizardProbeModelsRequest {
   baseUrl: string;

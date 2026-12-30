@@ -27,7 +27,7 @@ export interface CompositeSegmentRule {
 }
 
 export interface PresetVariant {
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   urlTemplate: string;
   idSuffix: string;
   nameSuffix: string;

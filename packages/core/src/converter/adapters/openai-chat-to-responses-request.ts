@@ -21,6 +21,9 @@ import {
   openAiChatRequestHasFunctionTools,
 } from "../model-meta/sanitize-openai-chat";
 import { hostedChatTypeForToolChoiceName } from "../tool-schema-conversion";
+import { ScopedLogger } from "../../utils/logger";
+
+const chatToResponsesLog = new ScopedLogger("ChatToResponses");
 
 export interface ChatToResponsesRequestResult {
   /** POST body for `/responses` */
@@ -209,9 +212,68 @@ function mapChatToolToResponsesTool(tool: OpenAITool): Record<string, unknown> {
     }
     return out;
   }
-  const { type, ...rest } = tool as Record<string, unknown>;
+  const raw = tool as Record<string, unknown>;
+  if (raw.type === "custom") {
+    // Chat nests custom tools under `custom`; Responses keeps the fields flat.
+    const inner =
+      raw.custom && typeof raw.custom === "object" ? (raw.custom as Record<string, unknown>) : raw;
+    const { type: _type, custom: _custom, ...rest } = raw;
+    void _type;
+    void _custom;
+    return { ...rest, ...inner, type: "custom" };
+  }
+  const { type, ...rest } = raw;
   return { type, ...rest };
 }
+
+/** Chat `response_format` → Responses `text.format`. */
+function mapResponseFormatToText(format: unknown): Record<string, unknown> | undefined {
+  if (!format || typeof format !== "object") {
+    return undefined;
+  }
+  const f = format as Record<string, unknown>;
+  if (f.type === "json_schema" && f.json_schema && typeof f.json_schema === "object") {
+    const schema = f.json_schema as Record<string, unknown>;
+    return {
+      format: {
+        type: "json_schema",
+        name: typeof schema.name === "string" ? schema.name : "response",
+        ...(schema.schema !== undefined ? { schema: schema.schema } : {}),
+        ...(typeof schema.strict === "boolean" ? { strict: schema.strict } : {}),
+        ...(typeof schema.description === "string" ? { description: schema.description } : {}),
+      },
+    };
+  }
+  if (f.type === "json_object" || f.type === "text") {
+    return { format: { type: f.type } };
+  }
+  return undefined;
+}
+
+/** Chat fields with no Responses equivalent. Dropped with a log line by the caller. */
+const CHAT_ONLY_FIELDS = [
+  "stop",
+  "n",
+  "logprobs",
+  "logit_bias",
+  "seed",
+  "stream_options",
+  "modalities",
+  "audio",
+  "prediction",
+  "web_search_options",
+] as const;
+
+/** Chat fields Responses accepts unchanged. */
+const SHARED_FIELDS = [
+  "frequency_penalty",
+  "presence_penalty",
+  "top_logprobs",
+  "service_tier",
+  "user",
+  "metadata",
+  "prompt_cache_key",
+] as const;
 
 function mapChatToolChoiceToResponses(
   tc: OpenAIToolChoice | undefined,
@@ -239,20 +301,47 @@ function mapChatToolChoiceToResponses(
   return tc;
 }
 
+export interface ChatToResponsesOptions {
+  /** Keep `stream: true` so a Responses-only upstream can stream. Default false. */
+  stream?: boolean;
+}
+
 /**
  * Convert a parsed Chat Completions request object into a Responses `POST /v1/responses` body.
- * Forces `stream: false` for cross-protocol conversion.
+ * Forces `stream: false` unless `options.stream` is set. `store` is false because the Chat
+ * request it came from was stateless.
  */
 export function convertOpenAIMessageRequestToResponsesRequest(
-  chat: OpenAIMessageRequest
+  chat: OpenAIMessageRequest,
+  options: ChatToResponsesOptions = {}
 ): ChatToResponsesRequestResult {
   const { instructions, input } = chatMessagesToResponsesInput(chat.messages ?? []);
+  const source = chat as unknown as Record<string, unknown>;
 
   const out: Record<string, unknown> = {
     model: chat.model,
     input: input.length > 0 ? input : "",
-    stream: false,
+    stream: options.stream === true && source.stream === true,
+    store: false,
   };
+
+  const dropped = CHAT_ONLY_FIELDS.filter(field => source[field] !== undefined);
+  if (dropped.length > 0) {
+    chatToResponsesLog.info(`[Chat->Responses] dropped Chat-only fields: ${dropped.join(", ")}`);
+  }
+
+  const text = mapResponseFormatToText(source.response_format);
+  if (text) {
+    out.text = text;
+  }
+  for (const field of SHARED_FIELDS) {
+    if (source[field] !== undefined) {
+      out[field] = source[field];
+    }
+  }
+  if (source.logprobs === true && out.top_logprobs === undefined) {
+    out.top_logprobs = 0;
+  }
 
   if (instructions !== undefined && instructions.length > 0) {
     out.instructions = instructions;

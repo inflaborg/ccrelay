@@ -28,6 +28,8 @@ export interface WizardEndpointTestProps {
   disabled?: boolean;
   /** Shown when a connection test returns 400, so the user can pick a platform rule. */
   onPickRules?: () => void;
+  /** Called when a connection test starts, so protocol detection can run with it. */
+  onTestStarted?: () => void;
 }
 
 function StatusGlyph({ line }: { line: VariantTestLine }) {
@@ -44,6 +46,7 @@ const PROTOCOL_LABEL_KEY: Record<VariantTestLine["providerType"], string> = {
   anthropic: "providers.protocol.anthropic",
   openai: "providers.protocol.openai",
   openai_chat: "providers.protocol.openaiChat",
+  openai_responses: "providers.protocol.openaiResponses",
 };
 
 function detailToKey(detail: string | undefined): string {
@@ -77,6 +80,7 @@ export function WizardEndpointTest({
   probeModels,
   disabled = false,
   onPickRules,
+  onTestStarted,
 }: WizardEndpointTestProps) {
   const { t } = useTranslation();
   const { state, runTest, abort } = useEndpointTest();
@@ -144,6 +148,7 @@ export function WizardEndpointTest({
       if (!variants?.length || !modelId.trim()) {
         return;
       }
+      onTestStarted?.();
       runTest({
         variants,
         apiKey,
@@ -151,7 +156,7 @@ export function WizardEndpointTest({
         modelId: modelId.trim(),
       });
     },
-    [variants, apiKey, providerId, runTest]
+    [variants, apiKey, providerId, runTest, onTestStarted]
   );
 
   const handleTestClick = useCallback(() => {

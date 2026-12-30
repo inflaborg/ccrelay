@@ -31,6 +31,8 @@ import type {
   WizardEndpointTestResponse,
   RuleTestRequest,
   RuleTestEvent,
+  ProtocolDetectRequest,
+  ProtocolDetectResponse,
   SmartRoutingCatalogResponse,
   AliasDriftResponse,
   WebSearchStatusResponse,
@@ -293,7 +295,7 @@ export const api = {
     claudeDefaultModels?: ClaudeDefaultModels;
     codexVision?: { all: boolean; modelIds: string[] };
     codexExclude?: {
-      protocols: Array<"anthropic" | "openai" | "openai_chat">;
+      protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
       modelIds: string[];
     };
     codexPrimaryModel?: string;
@@ -342,6 +344,12 @@ export const api = {
     signal?: AbortSignal
   ): Promise<WizardEndpointTestResponse> =>
     fetchWizardPostJson<WizardEndpointTestResponse>("/wizard/endpoint-test", body, signal),
+
+  wizardProtocolDetect: (
+    body: ProtocolDetectRequest,
+    signal?: AbortSignal
+  ): Promise<ProtocolDetectResponse> =>
+    fetchWizardPostJson<ProtocolDetectResponse>("/wizard/protocol-detect", body, signal),
 
   wizardRuleTest: async (
     body: RuleTestRequest,

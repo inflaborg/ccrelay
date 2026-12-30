@@ -730,7 +730,10 @@ export function defaultProtocolForProvider(
   if (providerType === "openai_chat") {
     return "openai_chat";
   }
+  if (providerType === "openai_responses") {
+    return "openai_responses";
+  }
   return "openai_responses";
 }
 
-type ProviderTypeLike = "anthropic" | "openai" | "openai_chat";
+type ProviderTypeLike = "anthropic" | "openai" | "openai_chat" | "openai_responses";

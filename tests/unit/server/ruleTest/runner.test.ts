@@ -256,6 +256,35 @@ describe("runRuleTest", () => {
     expect(calls).toBeLessThanOrEqual(3);
   });
 
+  it("marks xAI and Azure search as needing Responses on openai_chat without sending", async () => {
+    const fetchImpl: RuleTestFetch = (_url, init) => {
+      const parsed = JSON.parse(init.body.toString("utf-8")) as { tools?: unknown };
+      return Promise.resolve(jsonResponse(200, parsed.tools ? toolOk() : chatOk()));
+    };
+    const { events, onEvent } = collect();
+    await runRuleTest(
+      {
+        modelId: "grok-4.7",
+        variant: {
+          id: "chat-only",
+          name: "chat-only",
+          baseUrl: "https://api.grok.com/v1",
+          providerType: "openai_chat",
+        },
+        includeWebSearch: true,
+      },
+      SECRET,
+      { fetchImpl, onEvent, skipStreamCheck: true }
+    );
+    const skipped = events.filter(
+      event => event.type === "case" && event.reason === "needs_responses"
+    );
+    expect(skipped.length).toBeGreaterThan(0);
+    expect(skipped.every(event => event.type === "case" && event.status === "unsupported")).toBe(
+      true
+    );
+  });
+
   it("returns no_match when every rule is rejected", async () => {
     const fetchImpl: RuleTestFetch = () =>
       Promise.resolve(jsonResponse(400, { error: { message: "bad" } }));

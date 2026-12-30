@@ -5,7 +5,13 @@
 import type { PlatformRuleSetting } from "../../shared/platformRules";
 import type { WizardEndpointVariantInput } from "../../api/wizardUpstream";
 
-export type RuleTestCaseId = "chat" | "tools" | "web_search" | "stream";
+export type RuleTestCaseId =
+  | "chat"
+  | "tools"
+  | "web_search"
+  | "chat_web_search"
+  | "codex_tools"
+  | "stream";
 
 export type RuleTestStatus = "pass" | "degraded" | "fail" | "unsupported" | "inconclusive";
 

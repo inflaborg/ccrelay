@@ -6,7 +6,12 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import type { Provider, ProviderType, SmartRoutingCatalogEntry } from "../types";
+import {
+  PROVIDER_TYPES,
+  type Provider,
+  type ProviderType,
+  type SmartRoutingCatalogEntry,
+} from "../types";
 import { collectParsedCustomModelsDeduped } from "../converter/models-fallback";
 import { resolveModelMeta } from "../converter/model-meta/registry";
 import { buildSmartRoutingModelDisplayName } from "../server/smartRouting/synthesizeModels";
@@ -55,7 +60,7 @@ export interface CodexCatalogExclude {
 
 export const DEFAULT_CODEX_CATALOG_EXCLUDE: CodexCatalogExclude = { protocols: [], modelIds: [] };
 
-const CODEX_PROTOCOLS: readonly ProviderType[] = ["anthropic", "openai", "openai_chat"];
+const CODEX_PROTOCOLS: readonly ProviderType[] = PROVIDER_TYPES;
 
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 

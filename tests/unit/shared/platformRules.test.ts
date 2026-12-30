@@ -30,5 +30,9 @@ describe("platform rule catalog", () => {
       "longcat",
     ]);
     expect(platformRulesForProviderType("openai_chat")).toHaveLength(9);
+    expect(platformRulesForProviderType("openai_responses").map(entry => entry.id)).toEqual([
+      "azure-openai",
+      "xai",
+    ]);
   });
 });

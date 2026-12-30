@@ -201,7 +201,7 @@ export function azureGrokChatSanitize(body: Record<string, unknown>): void {
   grokChatSanitize(body, "merge", "azure");
 }
 
-/** Azure Responses body produced for Claude hosted web_search. */
+/** Grok Responses body on Azure: merged tool schemas and Azure effort values. */
 export function azureGrokResponsesSanitize(body: Record<string, unknown>): void {
   if (!isGrokModel(body.model)) {
     return;
@@ -210,6 +210,17 @@ export function azureGrokResponsesSanitize(body: Record<string, unknown>): void 
   stripUnsupportedSampling(body);
   dropEmptyTools(body);
   applyEffort(body, "azure", "responses");
+}
+
+/** Grok Responses body on the official xAI API: expanded union schemas and xAI effort values. */
+export function xaiResponsesSanitize(body: Record<string, unknown>): void {
+  if (!isGrokModel(body.model)) {
+    return;
+  }
+  sanitizeResponsesTools(body, "inline-union");
+  stripUnsupportedSampling(body);
+  dropEmptyTools(body);
+  applyEffort(body, "xai", "responses");
 }
 
 /**
