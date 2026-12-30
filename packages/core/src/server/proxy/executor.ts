@@ -21,9 +21,6 @@ import {
   formatOpenAIChatSseError,
   formatOpenAIResponsesSseError,
   extractUpstreamSseError,
-  convertResponseToAnthropic,
-  convertResponsesApiJsonToAnthropicMessageResponse,
-  isOpenAIResponsesApiResultBody,
   convertOpenAIModelsToAnthropic,
   convertAnthropicModelsToOpenAI,
   convertOpenAISingleModelToAnthropic,
@@ -51,14 +48,8 @@ import {
   createOpenAIChatToAnthropicSseState,
   processOpenAIChatSseChunkToAnthropic,
   flushOpenAIChatToAnthropicSse,
-  aggregateOpenAiChatSseToCompletion,
-  extractResponsesObjectFromSse,
-  parseSseDataPayloads,
-  type OpenAIChatCompletionResponse,
 } from "../../converter";
 import {
-  applyPlatformResponseTransforms,
-  applyPlatformChatResponseSanitize,
   applyAnthropicSseRowsPlatformTransform,
   matchAnthropicSseRule,
   parseAnthropicSseRows,
@@ -68,6 +59,11 @@ import {
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
 import type { ApiSurface } from "../../types";
+import {
+  convertBufferedChatToAnthropic,
+  convertBufferedChatToResponses,
+  convertBufferedResponsesToAnthropic,
+} from "./responseConversion";
 import { DEFAULT_UPSTREAM_TIMEOUT_SECONDS } from "../../config/defaults";
 import type { RequestTask, ProxyResult } from "../../types";
 import type { ResponseLogger } from "../responseLogger";
@@ -133,66 +129,6 @@ function headersForJsonBody(
   }
   out["content-type"] = "application/json";
   return out;
-}
-
-/** Message of the first `error` payload in a buffered SSE body, if any. */
-function firstSseErrorMessage(body: string): string | undefined {
-  for (const payload of parseSseDataPayloads(body)) {
-    const err = payload.error;
-    if (typeof err === "string") {
-      return err;
-    }
-    if (err && typeof err === "object") {
-      const msg = (err as Record<string, unknown>).message;
-      return typeof msg === "string" ? msg : JSON.stringify(err);
-    }
-  }
-  return undefined;
-}
-
-/**
- * Buffered upstream Chat body → `chat.completion`. Accepts plain JSON and SSE (full completion
- * in a `data:` line or `chat.completion.chunk` deltas) since some upstreams ignore `stream: false`.
- */
-function parseBufferedChatCompletion(body: string): OpenAIChatCompletionResponse {
-  if (body.trimStart().startsWith("{")) {
-    try {
-      return JSON.parse(body) as OpenAIChatCompletionResponse;
-    } catch {
-      /* fall through to SSE parsing */
-    }
-  }
-  const aggregated = aggregateOpenAiChatSseToCompletion(body);
-  if (aggregated) {
-    return aggregated;
-  }
-  const upstreamError = firstSseErrorMessage(body);
-  throw new Error(
-    upstreamError
-      ? `Upstream stream error: ${upstreamError}`
-      : "Upstream body is neither a chat.completion JSON nor a Chat SSE stream"
-  );
-}
-
-/** Buffered upstream Responses body (JSON or SSE) → final Responses API object. */
-function parseBufferedResponsesObject(body: string): Record<string, unknown> {
-  if (body.trimStart().startsWith("{")) {
-    try {
-      return JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      /* fall through to SSE parsing */
-    }
-  }
-  const extracted = extractResponsesObjectFromSse(body);
-  if (extracted) {
-    return extracted;
-  }
-  const upstreamError = firstSseErrorMessage(body);
-  throw new Error(
-    upstreamError
-      ? `Upstream stream error: ${upstreamError}`
-      : "Upstream body has no completed Responses API object"
-  );
 }
 
 // Headers to exclude when forwarding response
@@ -1627,21 +1563,10 @@ export class ProxyExecutor {
       const duration = Date.now() - ctx.startTime;
 
       try {
-        const openaiResponse = parseBufferedChatCompletion(responseBody);
-        applyPlatformChatResponseSanitize(
-          openaiResponse as unknown as Record<string, unknown>,
-          provider.baseUrl,
-          platformMatchOptions(provider)
-        );
-        const anthropicResponse = convertResponseToAnthropic(
-          openaiResponse,
-          originalModel || "none"
-        );
-        anthropicResponse.content = applyPlatformResponseTransforms(
-          openaiResponse as unknown as Record<string, unknown>,
-          anthropicResponse.content,
-          provider.baseUrl,
-          platformMatchOptions(provider)
+        const { anthropic: anthropicResponse } = convertBufferedChatToAnthropic(
+          responseBody,
+          provider,
+          originalModel
         );
 
         if (task.streamRequested) {
@@ -1766,19 +1691,10 @@ export class ProxyExecutor {
       const duration = Date.now() - ctx.startTime;
 
       try {
-        const parsed = parseBufferedResponsesObject(responseBody);
-        if (!isOpenAIResponsesApiResultBody(parsed)) {
-          throw new Error("Response is not a valid Responses API JSON object");
-        }
-        const anthropicResponse = convertResponsesApiJsonToAnthropicMessageResponse(
-          parsed,
-          originalModel || "none"
-        );
-        anthropicResponse.content = applyPlatformResponseTransforms(
-          parsed,
-          anthropicResponse.content,
-          provider.baseUrl,
-          platformMatchOptions(provider)
+        const anthropicResponse = convertBufferedResponsesToAnthropic(
+          responseBody,
+          provider,
+          originalModel
         );
 
         if (task.streamRequested) {
@@ -2018,15 +1934,10 @@ export class ProxyExecutor {
       ctx.originalResponseBody = responseBody;
       const duration = Date.now() - ctx.startTime;
       try {
-        const openaiResponse = parseBufferedChatCompletion(responseBody);
-        applyPlatformChatResponseSanitize(
-          openaiResponse as unknown as Record<string, unknown>,
-          provider.baseUrl,
-          platformMatchOptions(provider)
-        );
-        const out = convertChatCompletionToResponses(
-          openaiResponse,
-          originalModel || "none",
+        const out = convertBufferedChatToResponses(
+          responseBody,
+          provider,
+          originalModel,
           task.originalResponsesEcho
         );
         if (responsesStreamRequested) {
