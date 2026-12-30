@@ -404,6 +404,12 @@ function mergeBranches(
   mode: "union" | "allOf"
 ): Record<string, unknown> {
   const properties: Record<string, unknown[]> = {};
+  // Root properties apply to every variant. Collect them first so a branch that only
+  // lists `required` does not drop fields the tool still accepts.
+  const rootProps = isPlainObject(schema.properties) ? schema.properties : {};
+  for (const [name, value] of Object.entries(rootProps)) {
+    properties[name] = [value];
+  }
   for (const branch of branches) {
     const props = isPlainObject(branch.properties) ? branch.properties : {};
     for (const [name, value] of Object.entries(props)) {
