@@ -12,16 +12,16 @@ const PASSTHROUGH_BASE = "https://api.openai.com/v1";
 
 describe("normalizeToolForProvider (re-export)", () => {
   it("passthrough upstream keeps flat web_search", () => {
-    expect(normalizeToolForProvider({ type: "web_search", max_uses: 2 }, PASSTHROUGH_BASE)).toEqual(
-      {
-        type: "web_search",
-        max_uses: 2,
-      }
-    );
+    expect(
+      normalizeToolForProvider({ type: "web_search", max_uses: 2 }, PASSTHROUGH_BASE, {})
+    ).toEqual({
+      type: "web_search",
+      max_uses: 2,
+    });
   });
 
   it("GLM upstream passthrough for web_search (no envelope)", () => {
-    expect(normalizeToolForProvider({ type: "web_search", max_uses: 2 }, GLM_BASE)).toEqual({
+    expect(normalizeToolForProvider({ type: "web_search", max_uses: 2 }, GLM_BASE, {})).toEqual({
       type: "web_search",
       max_uses: 2,
     });
@@ -29,7 +29,7 @@ describe("normalizeToolForProvider (re-export)", () => {
 
   it("GLM upstream passthrough when web_search is null", () => {
     expect(
-      normalizeToolForProvider({ type: "web_search", web_search: null, foo: 1 }, GLM_BASE)
+      normalizeToolForProvider({ type: "web_search", web_search: null, foo: 1 }, GLM_BASE, {})
     ).toEqual({
       type: "web_search",
       foo: 1,

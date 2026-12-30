@@ -85,6 +85,12 @@ export const ProviderConfigSchema = z.object({
   openaiCompat: OpenAICompatSchema.optional(),
   openai_compat: OpenAICompatSchema.optional(),
   /**
+   * Platform rule choice. A string, not an enum: an unknown YAML value must not
+   * fail the whole config file. `parseProvider` treats unknown values as `auto`.
+   */
+  platformRule: z.string().optional(),
+  platform_rule: z.string().optional(),
+  /**
    * When true, Chat Completions bodies merge every system/developer message into one
    * and place it first. Omitted means off.
    */
@@ -499,6 +505,11 @@ export interface Provider {
    * Official `*.cognitiveservices.azure.com` hosts are still matched automatically.
    */
   openaiCompat?: OpenAICompat;
+  /**
+   * Manual platform rule. Omitted or `auto` matches by hostname, then `openaiCompat`.
+   * A built-in rule id forces that rule. `none` applies no platform rule.
+   */
+  platformRule?: string;
   /**
    * When true, Chat Completions requests merge every `system` and `developer` message
    * into one and place it first. Independent of {@link openaiCompat}. Omitted means off.

@@ -12,7 +12,7 @@ const DEEPSEEK_BASE = "https://api.deepseek.com/v1";
 
 describe("DeepSeek platform rule", () => {
   it("matches api.deepseek.com with requestSanitize", () => {
-    const r = matchHostedToolRuleForBaseUrl(`${DEEPSEEK_BASE}/chat/completions`);
+    const r = matchHostedToolRuleForBaseUrl(`${DEEPSEEK_BASE}/chat/completions`, {});
     expect(r?.provider).toBe("deepseek");
     expect(r?.requestSanitize).toBe("deepseek-chat-sanitize");
   });
@@ -133,7 +133,7 @@ describe("applyPlatformRequestSanitize (DeepSeek)", () => {
       messages: [],
       temperature: 1,
     };
-    applyPlatformRequestSanitize(body, `${DEEPSEEK_BASE}/`);
+    applyPlatformRequestSanitize(body, `${DEEPSEEK_BASE}/`, {});
     expect(body.thinking).toEqual({ type: "enabled" });
     expect(body.reasoning_effort).toBe("high");
     expect(body.temperature).toBeUndefined();
@@ -145,7 +145,7 @@ describe("applyPlatformRequestSanitize (DeepSeek)", () => {
       reasoning_effort: "low",
       temperature: 0.5,
     };
-    applyPlatformRequestSanitize(body, "https://api.openai.com/v1");
+    applyPlatformRequestSanitize(body, "https://api.openai.com/v1", {});
     expect(body.reasoning_effort).toBe("low");
     expect(body.temperature).toBe(0.5);
     expect(body.thinking).toBeUndefined();

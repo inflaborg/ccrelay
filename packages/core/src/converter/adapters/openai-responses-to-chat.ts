@@ -187,6 +187,8 @@ export interface ResponsesToChatResult {
 export interface ResponsesToChatOptions {
   /** Kept for callers; hosted-tool shaping runs in `BodyProcessor` via `normalizeToolsForProvider`. */
   providerBaseUrl?: string;
+  /** Manual platform rule and Azure compat, carried with the provider address. */
+  platformMatch?: import("../platform-transforms").PlatformMatchOptions;
 }
 
 /**

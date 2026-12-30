@@ -218,6 +218,8 @@ export interface ConversionResult {
 export interface ConvertRequestToOpenAIOptions {
   /** Upstream `baseUrl` — selects platform outbound transforms (`platform-transforms/rules`). */
   providerBaseUrl?: string;
+  /** Manual platform rule and Azure compat. Omitted means automatic hostname matching. */
+  platformMatch?: import("../platform-transforms").PlatformMatchOptions;
 }
 
 /**
@@ -304,7 +306,11 @@ export function convertRequestToOpenAI(
 
   // tools — client `function` defs + hosted/server tools mapped to Chat-hosted `type`
   if (anthropic.tools && anthropic.tools.length > 0) {
-    const convertedTools = convertTools(anthropic.tools, options?.providerBaseUrl ?? "");
+    const convertedTools = convertTools(
+      anthropic.tools,
+      options?.providerBaseUrl ?? "",
+      options?.platformMatch ?? {}
+    );
     if (convertedTools.length > 0) {
       openai.tools = convertedTools;
     }
@@ -677,12 +683,19 @@ function isAnthropicServerToolDefinition(tool: unknown): tool is AnthropicServer
  */
 function convertTools(
   tools: (AnthropicTool | AnthropicServerToolDef)[],
-  providerBaseUrl: string
+  providerBaseUrl: string,
+  platformMatch: import("../platform-transforms").PlatformMatchOptions
 ): OpenAITool[] {
   const out: OpenAITool[] = [];
   for (const tool of tools) {
     if (isAnthropicServerToolDefinition(tool)) {
-      out.push(anthropicServerToolDefToOpenAIHosted(tool, providerBaseUrl) as OpenAIHostedTool);
+      out.push(
+        anthropicServerToolDefToOpenAIHosted(
+          tool,
+          providerBaseUrl,
+          platformMatch
+        ) as OpenAIHostedTool
+      );
       continue;
     }
     out.push({

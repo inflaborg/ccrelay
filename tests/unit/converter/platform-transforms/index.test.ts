@@ -68,7 +68,7 @@ describe("hostnameMatchesDomain", () => {
 
 describe("matchHostedToolRuleForBaseUrl", () => {
   it("hits GLM rule for api.z.ai", () => {
-    const r = matchHostedToolRuleForBaseUrl(GLM_BASE);
+    const r = matchHostedToolRuleForBaseUrl(GLM_BASE, {});
     expect(r?.provider).toBe("glm");
     expect(r?.tools).toBeUndefined();
     expect(r?.responses).toBeUndefined();
@@ -77,7 +77,8 @@ describe("matchHostedToolRuleForBaseUrl", () => {
 
   it("hits GLM rule for open.bigmodel.cn", () => {
     const r = matchHostedToolRuleForBaseUrl(
-      "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+      "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+      {}
     );
     expect(r?.provider).toBe("glm");
     expect(r?.tools).toBeUndefined();
@@ -85,36 +86,36 @@ describe("matchHostedToolRuleForBaseUrl", () => {
   });
 
   it("returns undefined for unrelated providers", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://api.openai.com/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://api.openai.com/v1", {})).toBeUndefined();
   });
 
   it("does not match GLM for other *.z.ai hosts (glm uses api.z.ai only among z.ai)", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://chat.z.ai/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://chat.z.ai/v1", {})).toBeUndefined();
   });
 
   it("does not match GLM for subdomains of api.z.ai", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://v1.api.z.ai/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://v1.api.z.ai/v1", {})).toBeUndefined();
   });
 
   it("does not match GLM for subdomains of open.bigmodel.cn", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://api.open.bigmodel.cn/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://api.open.bigmodel.cn/v1", {})).toBeUndefined();
   });
 
   it("hits MiMo rule for api.xiaomimimo.com", () => {
-    const r = matchHostedToolRuleForBaseUrl(MIMO_BASE);
+    const r = matchHostedToolRuleForBaseUrl(MIMO_BASE, {});
     expect(r?.provider).toBe("xiaomimimo");
     expect(r?.tools?.web_search).toBe("mimo-web-search");
   });
 
   it("hits MiniMax rule for api.minimax.io", () => {
-    const r = matchHostedToolRuleForBaseUrl("https://api.minimax.io/v1/chat/completions");
+    const r = matchHostedToolRuleForBaseUrl("https://api.minimax.io/v1/chat/completions", {});
     expect(r?.provider).toBe("minimax");
     expect(r?.requestSanitize).toBe("minimax-chat-sanitize");
     expect(r?.responses).toBe("minimax-reasoning-details");
   });
 
   it("hits MiniMax rule for api.minimaxi.com", () => {
-    const r = matchHostedToolRuleForBaseUrl("https://api.minimaxi.com/v1/chat/completions");
+    const r = matchHostedToolRuleForBaseUrl("https://api.minimaxi.com/v1/chat/completions", {});
     expect(r?.provider).toBe("minimax");
     expect(r?.requestSanitize).toBe("minimax-chat-sanitize");
     expect(r?.responses).toBe("minimax-reasoning-details");
@@ -122,7 +123,8 @@ describe("matchHostedToolRuleForBaseUrl", () => {
 
   it("hits xiaomimimo-token-plan for token-plan-sgp host (strictTools, no web_search)", () => {
     const r = matchHostedToolRuleForBaseUrl(
-      "https://token-plan-sgp.xiaomimimo.com/v1/chat/completions"
+      "https://token-plan-sgp.xiaomimimo.com/v1/chat/completions",
+      {}
     );
     expect(r?.provider).toBe("xiaomimimo-token-plan");
     expect(r?.strictTools).toBe(true);
@@ -130,19 +132,19 @@ describe("matchHostedToolRuleForBaseUrl", () => {
   });
 
   it("hits xiaomimimo-token-plan for other xiaomimimo.com subdomains", () => {
-    const r = matchHostedToolRuleForBaseUrl("https://staging.xiaomimimo.com/v1");
+    const r = matchHostedToolRuleForBaseUrl("https://staging.xiaomimimo.com/v1", {});
     expect(r?.provider).toBe("xiaomimimo-token-plan");
     expect(r?.strictTools).toBe(true);
   });
 
   it("hits DeepSeek rule for api.deepseek.com", () => {
-    const r = matchHostedToolRuleForBaseUrl("https://api.deepseek.com/v1/chat/completions");
+    const r = matchHostedToolRuleForBaseUrl("https://api.deepseek.com/v1/chat/completions", {});
     expect(r?.provider).toBe("deepseek");
     expect(r?.requestSanitize).toBe("deepseek-chat-sanitize");
   });
 
   it("hits LongCat rule for api.longcat.chat", () => {
-    const r = matchHostedToolRuleForBaseUrl("https://api.longcat.chat/anthropic/v1/messages");
+    const r = matchHostedToolRuleForBaseUrl("https://api.longcat.chat/anthropic/v1/messages", {});
     expect(r?.provider).toBe("longcat");
     expect(r?.anthropicSse).toBe("longcat-message-start-usage");
     expect(r?.anthropicSseStream).toBe(true);
@@ -153,7 +155,7 @@ describe("matchHostedToolRuleForBaseUrl", () => {
 
 describe("normalizeToolForProvider", () => {
   it("passthrough web_search for GLM upstream (no envelope)", () => {
-    expect(normalizeToolForProvider({ type: "web_search", max_uses: 2 }, GLM_BASE)).toEqual({
+    expect(normalizeToolForProvider({ type: "web_search", max_uses: 2 }, GLM_BASE, {})).toEqual({
       type: "web_search",
       max_uses: 2,
     });
@@ -161,7 +163,7 @@ describe("normalizeToolForProvider", () => {
 
   it("passthrough web_search for non-api.z.ai z.ai host", () => {
     expect(
-      normalizeToolForProvider({ type: "web_search", max_uses: 2 }, "https://console.z.ai/v1")
+      normalizeToolForProvider({ type: "web_search", max_uses: 2 }, "https://console.z.ai/v1", {})
     ).toEqual({
       type: "web_search",
       max_uses: 2,
@@ -170,7 +172,7 @@ describe("normalizeToolForProvider", () => {
 
   it("passthrough preserves flat web_search for unknown upstream", () => {
     expect(
-      normalizeToolForProvider({ type: "web_search", max_uses: 2 }, "https://api.openai.com/v1")
+      normalizeToolForProvider({ type: "web_search", max_uses: 2 }, "https://api.openai.com/v1", {})
     ).toEqual({
       type: "web_search",
       max_uses: 2,
@@ -181,13 +183,14 @@ describe("normalizeToolForProvider", () => {
     expect(
       normalizeToolForProvider(
         { type: "web_search", web_search: null, foo: 1 },
-        "https://api.example.com/"
+        "https://api.example.com/",
+        {}
       )
     ).toEqual({ type: "web_search", foo: 1 });
   });
 
   it("MiMo upstream maps max_uses to max_keyword and fills missing slots", () => {
-    expect(normalizeToolForProvider({ type: "web_search", max_uses: 8 }, MIMO_BASE)).toEqual({
+    expect(normalizeToolForProvider({ type: "web_search", max_uses: 8 }, MIMO_BASE, {})).toEqual({
       type: "web_search",
       max_uses: 8,
       max_keyword: 8,
@@ -206,7 +209,8 @@ describe("normalizeToolForProvider", () => {
           user_location: { type: "approximate", country: "China" },
           max_uses: 1,
         },
-        MIMO_BASE
+        MIMO_BASE,
+        {}
       )
     ).toEqual({
       type: "web_search",
@@ -227,7 +231,8 @@ describe("normalizeToolForProvider", () => {
           limit: 1,
           user_location: { type: "approximate", country: "China" },
         },
-        "https://api.example.com/"
+        "https://api.example.com/",
+        {}
       )
     ).toEqual({
       type: "web_search",
@@ -312,7 +317,7 @@ describe("transforms", () => {
 describe("provider baseUrl drives dispatch", () => {
   it("glm base passthrough for web_search (no envelope)", () => {
     expect(
-      normalizeToolForProvider({ type: "web_search" }, mockProvider("https://api.z.ai").baseUrl)
+      normalizeToolForProvider({ type: "web_search" }, mockProvider("https://api.z.ai").baseUrl, {})
     ).toEqual({
       type: "web_search",
     });
@@ -320,7 +325,7 @@ describe("provider baseUrl drives dispatch", () => {
 
   it("MiMo base fills defaults for bare web_search", () => {
     expect(
-      normalizeToolForProvider({ type: "web_search" }, mockProvider(MIMO_BASE).baseUrl)
+      normalizeToolForProvider({ type: "web_search" }, mockProvider(MIMO_BASE).baseUrl, {})
     ).toEqual({
       type: "web_search",
       max_keyword: 3,
@@ -422,19 +427,19 @@ describe("glmFlattenContentTransform", () => {
 describe("applyPlatformMessageTransforms", () => {
   it("applies GLM flatten for api.z.ai baseUrl", () => {
     const messages: OpenAIMessage[] = [{ role: "user", content: [{ type: "text", text: "q" }] }];
-    const out = applyPlatformMessageTransforms(messages, GLM_MSG_BASE);
+    const out = applyPlatformMessageTransforms(messages, GLM_MSG_BASE, {});
     expect(out).toEqual([{ role: "user", content: "q" }]);
   });
 
   it("applies GLM flatten for open.bigmodel.cn baseUrl", () => {
     const messages: OpenAIMessage[] = [{ role: "user", content: [{ type: "text", text: "q" }] }];
-    const out = applyPlatformMessageTransforms(messages, "https://open.bigmodel.cn/api/v1");
+    const out = applyPlatformMessageTransforms(messages, "https://open.bigmodel.cn/api/v1", {});
     expect(out).toEqual([{ role: "user", content: "q" }]);
   });
 
   it("is no-op for unknown upstream host", () => {
     const messages: OpenAIMessage[] = [{ role: "user", content: [{ type: "text", text: "q" }] }];
-    expect(applyPlatformMessageTransforms(messages, "https://api.example.com/v1")).toEqual(
+    expect(applyPlatformMessageTransforms(messages, "https://api.example.com/v1", {})).toEqual(
       messages
     );
   });
@@ -443,7 +448,7 @@ describe("applyPlatformMessageTransforms", () => {
     const messages: OpenAIMessage[] = [
       { role: "system", content: [{ type: "text", text: "one" }] },
     ];
-    expect(applyPlatformMessageTransforms(messages, "https://API.Z.AI/")).toEqual([
+    expect(applyPlatformMessageTransforms(messages, "https://API.Z.AI/", {})).toEqual([
       { role: "system", content: "one" },
     ]);
   });
@@ -455,7 +460,7 @@ describe("applyPlatformResponseTransforms", () => {
     const body = {
       web_search: [{ title: "x", link: "https://x", content: "c" }],
     };
-    expect(applyPlatformResponseTransforms(body, blocks, "https://api.z.ai/v1/")).toBe(blocks);
+    expect(applyPlatformResponseTransforms(body, blocks, "https://api.z.ai/v1/", {})).toBe(blocks);
   });
 
   it("GLM open.bigmodel.cn is no-op for top-level web_search", () => {
@@ -463,14 +468,18 @@ describe("applyPlatformResponseTransforms", () => {
     const body = {
       web_search: [{ title: "x", link: "https://x" }],
     };
-    expect(applyPlatformResponseTransforms(body, blocks, "https://OPEN.BIGMODEL.CN/")).toBe(blocks);
+    expect(applyPlatformResponseTransforms(body, blocks, "https://OPEN.BIGMODEL.CN/", {})).toBe(
+      blocks
+    );
   });
 
   it("MiMo: no-op without message.annotations", () => {
     const blocks: AnthropicContentBlock[] = [{ type: "text", text: "hi" }];
     const body = { web_search: [{ title: "x", link: "https://x" }] };
-    expect(applyPlatformResponseTransforms(body, blocks, MIMO_BASE)).toBe(blocks);
-    expect(applyPlatformResponseTransforms(body, blocks, "https://api.openai.com")).toBe(blocks);
+    expect(applyPlatformResponseTransforms(body, blocks, MIMO_BASE, {})).toBe(blocks);
+    expect(applyPlatformResponseTransforms(body, blocks, "https://api.openai.com", {})).toBe(
+      blocks
+    );
   });
 
   it("injects MiMo web search blocks from choices[0].message.annotations", () => {
@@ -487,7 +496,7 @@ describe("applyPlatformResponseTransforms", () => {
       text: JSON.stringify(annotations),
     };
     const blocks: AnthropicContentBlock[] = [prose, citationDump];
-    const out = applyPlatformResponseTransforms(body, blocks, MIMO_BASE);
+    const out = applyPlatformResponseTransforms(body, blocks, MIMO_BASE, {});
     expect(out).toHaveLength(3);
     expect(out[0]).toMatchObject({ type: "server_tool_use", name: "web_search" });
     expect(out[1]).toMatchObject({ type: "web_search_tool_result" });

@@ -38,8 +38,10 @@ import {
   openaiChatStrictToolsSanitize,
   capOpenAiChatTools,
   grokSanitizeOwnsChatRequest,
+  platformMatchOptions,
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
+import type { PlatformMatchOptions } from "../../converter/platform-transforms";
 import { anthropicBodyHasHostedTool } from "../../converter/hosted-tools";
 import { ScopedLogger } from "../../utils/logger";
 import type { ApiSurface } from "../../types";
@@ -72,7 +74,7 @@ function applyAnthropicOutboundSanitizeIfNeeded(
 function applyHostedToolsToOpenAiChatRecord(
   data: Record<string, unknown>,
   baseUrl: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"]
+  matchOpts: PlatformMatchOptions
 ): void {
   const tools = data.tools;
   if (!Array.isArray(tools) || tools.length === 0) {
@@ -81,8 +83,8 @@ function applyHostedToolsToOpenAiChatRecord(
   const { tools: outTools, toolChoice } = normalizeToolsForProvider(
     tools as Record<string, unknown>[],
     baseUrl,
-    data.tool_choice,
-    { openaiCompat }
+    matchOpts,
+    data.tool_choice
   );
   data.tools = outTools;
   if (toolChoice !== undefined) {
@@ -93,22 +95,20 @@ function applyHostedToolsToOpenAiChatRecord(
 function applyPlatformMessagesToOpenAiChatRecord(
   data: Record<string, unknown>,
   baseUrl: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"]
+  matchOpts: PlatformMatchOptions
 ): void {
   const messages = data.messages;
   if (!Array.isArray(messages) || messages.length === 0) {
     return;
   }
-  data.messages = applyPlatformMessageTransforms(messages as OpenAIMessage[], baseUrl, {
-    openaiCompat,
-  });
+  data.messages = applyPlatformMessageTransforms(messages as OpenAIMessage[], baseUrl, matchOpts);
 }
 
 function applyPlatformTransformsToOpenAiChatBody(
   body: Buffer,
   baseUrl: string,
-  clientModelHint?: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"],
+  clientModelHint: string | undefined,
+  matchOpts: PlatformMatchOptions,
   singleLeadingSystem?: boolean
 ): Buffer {
   if (!body.length) {
@@ -122,14 +122,13 @@ function applyPlatformTransformsToOpenAiChatBody(
     if (singleLeadingSystem === true && Array.isArray(data.messages)) {
       data.messages = coalesceLeadingSystemMessages(data.messages as OpenAIMessage[]);
     }
-    const matchOpts = { openaiCompat };
     normalizeOpenAiChatMaxOutputFields(data, clientModelHint);
     ensureOpenAiChatStreamUsageIncluded(data);
-    applyHostedToolsToOpenAiChatRecord(data, baseUrl, openaiCompat);
+    applyHostedToolsToOpenAiChatRecord(data, baseUrl, matchOpts);
     openaiChatStrictToolsSanitize(data, baseUrl, matchOpts);
     // OpenAI Chat Completions hard limit — after strictTools so truncation sees the filtered list.
     capOpenAiChatTools(data);
-    applyPlatformMessagesToOpenAiChatRecord(data, baseUrl, openaiCompat);
+    applyPlatformMessagesToOpenAiChatRecord(data, baseUrl, matchOpts);
     applyPlatformRequestSanitize(data, baseUrl, matchOpts);
     sanitizeOpenAiChatToolArgumentsInMessages(data.messages);
     // Grok cleanup already mapped reasoning_effort. The generic sanitizer treats
@@ -306,9 +305,10 @@ export class BodyProcessor {
       const keepStream =
         upstreamResponseFormat === undefined &&
         isOpenAiChatCompletionsTargetPath(routing.targetPath) &&
-        !platformRequiresBufferedChatResponse(routing.provider.baseUrl, {
-          openaiCompat: routing.provider.openaiCompat,
-        });
+        !platformRequiresBufferedChatResponse(
+          routing.provider.baseUrl,
+          platformMatchOptions(routing.provider)
+        );
       if (!keepStream) {
         body = forceDisableStreamInBody(body, `${clientSurface}->${upstreamWire}`);
       }
@@ -372,7 +372,7 @@ export class BodyProcessor {
             parsed,
             result.newPath,
             routing.provider.baseUrl,
-            { openaiCompat: routing.provider.openaiCompat }
+            platformMatchOptions(routing.provider)
           );
           if (override) {
             nextBody = Buffer.from(JSON.stringify(override.body), "utf-8");
@@ -445,7 +445,7 @@ export class BodyProcessor {
           body,
           routing.provider.baseUrl,
           clientWireModel,
-          routing.provider.openaiCompat,
+          platformMatchOptions(routing.provider),
           routing.provider.singleLeadingSystem === true
         );
       }
@@ -467,9 +467,8 @@ export class BodyProcessor {
       routing.method === "POST" &&
       routing.targetPath === "/v1/messages" &&
       body.length > 0 &&
-      matchAnthropicSseRule(routing.provider.baseUrl, {
-        openaiCompat: routing.provider.openaiCompat,
-      })?.anthropicSse
+      matchAnthropicSseRule(routing.provider.baseUrl, platformMatchOptions(routing.provider))
+        ?.anthropicSse
     ) {
       try {
         const d = JSON.parse(body.toString("utf-8")) as Record<string, unknown>;
@@ -507,7 +506,10 @@ export class BodyProcessor {
       const conversionResult = convertRequestToOpenAI(
         anthropicRequest as unknown as Parameters<typeof convertRequestToOpenAI>[0],
         routing.targetPath,
-        { providerBaseUrl: routing.provider.baseUrl }
+        {
+          providerBaseUrl: routing.provider.baseUrl,
+          platformMatch: platformMatchOptions(routing.provider),
+        }
       );
       return {
         body: Buffer.from(JSON.stringify(conversionResult.request), "utf-8"),
@@ -536,6 +538,7 @@ export class BodyProcessor {
       const originalResponsesEcho = extractResponsesEcho(raw);
       const c = convertResponsesRequestToChatCompletions(raw, routing.targetPath, {
         providerBaseUrl: routing.provider.baseUrl,
+        platformMatch: platformMatchOptions(routing.provider),
       });
       return {
         body: Buffer.from(JSON.stringify(c.request), "utf-8"),
@@ -565,12 +568,13 @@ export class BodyProcessor {
       const originalResponsesEcho = extractResponsesEcho(raw);
       const chat = convertResponsesRequestToChatCompletions(raw, routing.path, {
         providerBaseUrl: routing.provider.baseUrl,
+        platformMatch: platformMatchOptions(routing.provider),
       });
       const chatReq = chat.request as unknown as Record<string, unknown>;
       applyHostedToolsToOpenAiChatRecord(
         chatReq,
         routing.provider.baseUrl,
-        routing.provider.openaiCompat
+        platformMatchOptions(routing.provider)
       );
       const c = convertOpenAIRequestToAnthropic(
         chatReq as unknown as Parameters<typeof convertOpenAIRequestToAnthropic>[0],
@@ -600,7 +604,7 @@ export class BodyProcessor {
       applyHostedToolsToOpenAiChatRecord(
         oai,
         routing.provider.baseUrl,
-        routing.provider.openaiCompat
+        platformMatchOptions(routing.provider)
       );
       const c = convertOpenAIRequestToAnthropic(
         oai as unknown as Parameters<typeof convertOpenAIRequestToAnthropic>[0],

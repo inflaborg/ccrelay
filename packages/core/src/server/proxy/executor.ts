@@ -64,6 +64,7 @@ import {
   parseAnthropicSseRows,
   serializeAnthropicSseRows,
   platformBuffersChatContentForToolParse,
+  platformMatchOptions,
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
 import type { ApiSurface } from "../../types";
@@ -857,9 +858,7 @@ export class ProxyExecutor {
     const anthropicClientWantsLiveChatStream =
       Boolean(task.streamRequested && clientRes) &&
       task.upstreamResponseFormat !== "responses" &&
-      !platformRequiresBufferedChatResponse(provider.baseUrl, {
-        openaiCompat: provider.openaiCompat,
-      });
+      !platformRequiresBufferedChatResponse(provider.baseUrl, platformMatchOptions(provider));
 
     if (
       !skipStructuredChatJsonConverters &&
@@ -1105,7 +1104,7 @@ export class ProxyExecutor {
       status === 200 &&
       isSSEResponse &&
       clientRes &&
-      matchAnthropicSseRule(provider.baseUrl)?.anthropicSseStream;
+      matchAnthropicSseRule(provider.baseUrl, platformMatchOptions(provider))?.anthropicSseStream;
 
     if (shouldStreamAnthropicSsePlatformTransform) {
       this.handleAnthropicSseStreamingPlatformTransform(
@@ -1632,7 +1631,7 @@ export class ProxyExecutor {
         applyPlatformChatResponseSanitize(
           openaiResponse as unknown as Record<string, unknown>,
           provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+          platformMatchOptions(provider)
         );
         const anthropicResponse = convertResponseToAnthropic(
           openaiResponse,
@@ -1642,7 +1641,7 @@ export class ProxyExecutor {
           openaiResponse as unknown as Record<string, unknown>,
           anthropicResponse.content,
           provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+          platformMatchOptions(provider)
         );
 
         if (task.streamRequested) {
@@ -1779,7 +1778,7 @@ export class ProxyExecutor {
           parsed,
           anthropicResponse.content,
           provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+          platformMatchOptions(provider)
         );
 
         if (task.streamRequested) {
@@ -2023,7 +2022,7 @@ export class ProxyExecutor {
         applyPlatformChatResponseSanitize(
           openaiResponse as unknown as Record<string, unknown>,
           provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+          platformMatchOptions(provider)
         );
         const out = convertChatCompletionToResponses(
           openaiResponse,
@@ -2139,9 +2138,10 @@ export class ProxyExecutor {
 
     const state = createStreamingState({
       echo: task.originalResponsesEcho,
-      bufferContentForToolParse: platformBuffersChatContentForToolParse(provider.baseUrl, {
-        openaiCompat: provider.openaiCompat,
-      }),
+      bufferContentForToolParse: platformBuffersChatContentForToolParse(
+        provider.baseUrl,
+        platformMatchOptions(provider)
+      ),
     });
     const upstreamLog: Buffer[] = [];
 
@@ -2453,7 +2453,11 @@ export class ProxyExecutor {
 
       try {
         let rows = parseAnthropicSseRows(rawConcat);
-        rows = applyAnthropicSseRowsPlatformTransform(rows, provider.baseUrl);
+        rows = applyAnthropicSseRowsPlatformTransform(
+          rows,
+          provider.baseUrl,
+          platformMatchOptions(provider)
+        );
         const outgoing = serializeAnthropicSseRows(rows);
 
         if (ctx.captureResponse) {
@@ -2535,7 +2539,11 @@ export class ProxyExecutor {
       if (ctx.clientDisconnected) {
         return;
       }
-      const rows = applyAnthropicSseRowsPlatformTransform([{ data: envelope }], provider.baseUrl);
+      const rows = applyAnthropicSseRowsPlatformTransform(
+        [{ data: envelope }],
+        provider.baseUrl,
+        platformMatchOptions(provider)
+      );
       const outgoing = serializeAnthropicSseRows(rows);
       if (outgoing.length > 0) {
         this.writeClientStreamForLog(clientRes, outgoing, ctx);

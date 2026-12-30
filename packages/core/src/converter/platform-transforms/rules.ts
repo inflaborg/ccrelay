@@ -5,6 +5,8 @@
 
 /* eslint-disable @typescript-eslint/naming-convention -- wire tool.type literals */
 
+import { platformRuleCatalogEntry } from "../../shared/platformRules";
+
 export interface PlatformTransformRule {
   provider: string;
   /** Exact hostname matches (case-insensitive). */
@@ -70,7 +72,7 @@ export type PlatformRequestOverrideTransform = (
 export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   {
     provider: "glm",
-    domains: ["api.z.ai", "open.bigmodel.cn"],
+    domains: platformRuleCatalogEntry("glm").domains,
     messages: "glm-flatten-content",
     anthropicSse: "glm-web-search-prime-normalize",
     requestSanitize: "glm-chat-sanitize",
@@ -78,26 +80,26 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "xiaomimimo",
-    domains: ["api.xiaomimimo.com"],
+    domains: platformRuleCatalogEntry("xiaomimimo").domains,
     tools: { web_search: "mimo-web-search" },
     responses: "mimo-annotations-web-search",
     strictTools: true,
   },
   {
     provider: "xiaomimimo-token-plan",
-    domainParents: ["xiaomimimo.com"],
+    domainParents: platformRuleCatalogEntry("xiaomimimo-token-plan").domainParents,
     strictTools: true,
   },
   {
     provider: "minimax",
-    domains: ["api.minimax.io", "api.minimaxi.com"],
+    domains: platformRuleCatalogEntry("minimax").domains,
     requestSanitize: "minimax-chat-sanitize",
     responses: "minimax-reasoning-details",
     strictTools: true,
   },
   {
     provider: "azure-openai",
-    domainParents: ["cognitiveservices.azure.com"],
+    domainParents: platformRuleCatalogEntry("azure-openai").domainParents,
     requestOverride: "azure-web-search-to-responses",
     responses: "azure-responses-web-search",
     requestSanitize: "azure-chat-sanitize",
@@ -106,7 +108,7 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "gemini",
-    domains: ["generativelanguage.googleapis.com"],
+    domains: platformRuleCatalogEntry("gemini").domains,
     stripQuery: true,
     requestSanitize: "gemini-chat-sanitize",
     responses: "gemini-thought-tags",
@@ -114,13 +116,13 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "deepseek",
-    domains: ["api.deepseek.com"],
+    domains: platformRuleCatalogEntry("deepseek").domains,
     requestSanitize: "deepseek-chat-sanitize",
     strictTools: true,
   },
   {
     provider: "longcat",
-    domains: ["api.longcat.chat"],
+    domains: platformRuleCatalogEntry("longcat").domains,
     anthropicSse: "longcat-message-start-usage",
     anthropicSseStream: true,
     chatResponseSanitize: "longcat-xml-tool-calls",
@@ -128,7 +130,7 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "xai",
-    domainParents: ["api.x.ai", "api.grok.com"],
+    domainParents: platformRuleCatalogEntry("xai").domainParents,
     requestSanitize: "xai-chat-sanitize",
     strictTools: true,
   },

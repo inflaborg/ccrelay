@@ -132,7 +132,9 @@ describe("transformGlmAnthropicSearchSseRows", () => {
 describe("applyAnthropicSseRowsPlatformTransform", () => {
   it("no-ops for unrelated baseUrl", () => {
     const rows: AnthropicSseEventRow[] = [{ data: { type: "ping" } }];
-    expect(applyAnthropicSseRowsPlatformTransform(rows, "https://api.openai.com")).toEqual(rows);
+    expect(applyAnthropicSseRowsPlatformTransform(rows, "https://api.openai.com", {})).toEqual(
+      rows
+    );
   });
 
   it("applies GLM rule for api.z.ai hostname", () => {
@@ -149,7 +151,7 @@ describe("applyAnthropicSseRowsPlatformTransform", () => {
         },
       },
     ];
-    const transformed = applyAnthropicSseRowsPlatformTransform(rows, "https://api.z.ai/v1");
+    const transformed = applyAnthropicSseRowsPlatformTransform(rows, "https://api.z.ai/v1", {});
     const cb = transformed[0].data.content_block as Record<string, unknown>;
     expect(cb.name).toBe("web_search");
   });

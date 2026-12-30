@@ -219,7 +219,7 @@ export function azureGrokResponsesSanitize(body: Record<string, unknown>): void 
 export function grokSanitizeOwnsChatRequest(
   baseUrl: string,
   model: unknown,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): boolean {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   if (rule?.provider === "xai") {

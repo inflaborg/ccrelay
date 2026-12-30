@@ -71,7 +71,7 @@ describe("applyPlatformResponseTransforms (MiniMax)", () => {
   it("runs minimax reasoning transform for api.minimax.io", () => {
     const body = bodyWithReasoningDetails([{ text: "r" }]);
     const blocks: AnthropicContentBlock[] = [{ type: "text", text: "Hello" }];
-    const out = applyPlatformResponseTransforms(body, blocks, MINIMAX_BASE);
+    const out = applyPlatformResponseTransforms(body, blocks, MINIMAX_BASE, {});
     expect(out[0]).toEqual({ type: "thinking", thinking: "r" });
     expect(out[1]).toEqual({ type: "text", text: "Hello" });
   });
@@ -82,7 +82,8 @@ describe("applyPlatformResponseTransforms (MiniMax)", () => {
     const out = applyPlatformResponseTransforms(
       body,
       blocks,
-      "https://api.minimaxi.com/v1/chat/completions"
+      "https://api.minimaxi.com/v1/chat/completions",
+      {}
     );
     expect(out[0]).toEqual({ type: "thinking", thinking: "cn" });
   });

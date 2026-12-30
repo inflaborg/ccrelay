@@ -119,13 +119,13 @@ describe("Grok changes do not alter other platforms", () => {
 
 describe("xAI hostname matching", () => {
   it("matches official and regional xAI hosts", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://api.x.ai/v1")?.provider).toBe("xai");
-    expect(matchHostedToolRuleForBaseUrl("https://us.api.x.ai/v1")?.provider).toBe("xai");
-    expect(matchHostedToolRuleForBaseUrl("https://api.grok.com/v1")?.provider).toBe("xai");
+    expect(matchHostedToolRuleForBaseUrl("https://api.x.ai/v1", {})?.provider).toBe("xai");
+    expect(matchHostedToolRuleForBaseUrl("https://us.api.x.ai/v1", {})?.provider).toBe("xai");
+    expect(matchHostedToolRuleForBaseUrl("https://api.grok.com/v1", {})?.provider).toBe("xai");
   });
 
   it("does not steal GLM or partial hosts", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://api.z.ai/v1")?.provider).toBe("glm");
-    expect(matchHostedToolRuleForBaseUrl("https://notapi.x.ai/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://api.z.ai/v1", {})?.provider).toBe("glm");
+    expect(matchHostedToolRuleForBaseUrl("https://notapi.x.ai/v1", {})).toBeUndefined();
   });
 });

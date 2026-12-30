@@ -132,7 +132,7 @@ describe("applyPlatformChatResponseSanitize", () => {
         },
       ],
     };
-    applyPlatformChatResponseSanitize(body, LONGCAT_BASE);
+    applyPlatformChatResponseSanitize(body, LONGCAT_BASE, {});
     const msg = (body.choices as Record<string, unknown>[])[0].message as Record<string, unknown>;
     expect((msg.tool_calls as unknown[]).length).toBe(1);
   });
@@ -152,15 +152,15 @@ describe("applyPlatformChatResponseSanitize", () => {
         },
       ],
     };
-    applyPlatformChatResponseSanitize(body, "https://api.openai.com/v1");
+    applyPlatformChatResponseSanitize(body, "https://api.openai.com/v1", {});
     const msg = (body.choices as Record<string, unknown>[])[0].message as Record<string, unknown>;
     expect(msg.tool_calls).toBeUndefined();
     expect(typeof msg.content).toBe("string");
   });
 
   it("platformBuffersChatContentForToolParse matches LongCat only", () => {
-    expect(platformBuffersChatContentForToolParse(LONGCAT_BASE)).toBe(true);
-    expect(platformBuffersChatContentForToolParse("https://api.openai.com/v1")).toBe(false);
+    expect(platformBuffersChatContentForToolParse(LONGCAT_BASE, {})).toBe(true);
+    expect(platformBuffersChatContentForToolParse("https://api.openai.com/v1", {})).toBe(false);
   });
 });
 
@@ -187,7 +187,7 @@ describe("LongCat Chat → Responses conversion", () => {
         },
       ],
     };
-    applyPlatformChatResponseSanitize(chat as unknown as Record<string, unknown>, LONGCAT_BASE);
+    applyPlatformChatResponseSanitize(chat as unknown as Record<string, unknown>, LONGCAT_BASE, {});
     const out = convertChatCompletionToResponses(chat, "LongCat-2.0");
     const fcs = out.output.filter(
       (o): o is Record<string, unknown> =>

@@ -6,7 +6,11 @@ import type { AnthropicSseEventRow } from "./glm/anthropic-sse-emitter";
 
 import type { OpenAIMessage } from "../adapters/anthropic-to-openai-chat-request";
 import type { AnthropicContentBlock } from "../adapters/openai-chat-to-anthropic-response";
-import { matchHostedToolRuleForBaseUrl, type PlatformMatchOptions } from "./matchRule";
+import {
+  matchHostedToolRuleForBaseUrl,
+  platformMatchOptions,
+  type PlatformMatchOptions,
+} from "./matchRule";
 import { type HostedToolRule, type PlatformRequestOverrideResult } from "./rules";
 import {
   MESSAGE_TRANSFORM_REGISTRY,
@@ -28,7 +32,7 @@ export type {
 } from "./rules";
 
 export type { PlatformMatchOptions } from "./matchRule";
-export { matchHostedToolRuleForBaseUrl } from "./matchRule";
+export { matchHostedToolRuleForBaseUrl, platformMatchOptions } from "./matchRule";
 
 export type {
   HostedToolTransform,
@@ -112,7 +116,11 @@ export interface PlatformOutboundQueryRouting {
   targetUrl: string;
   targetQuery: string;
   targetPath: string;
-  provider: { baseUrl: string; openaiCompat?: PlatformMatchOptions["openaiCompat"] };
+  provider: {
+    baseUrl: string;
+    openaiCompat?: PlatformMatchOptions["openaiCompat"];
+    platformRule?: string;
+  };
 }
 
 /**
@@ -120,9 +128,10 @@ export interface PlatformOutboundQueryRouting {
  * without a query string (hostname-driven; no provider-specific code in callers).
  */
 export function applyPlatformQueryPolicy(routing: PlatformOutboundQueryRouting): void {
-  const rule = matchHostedToolRuleForBaseUrl(routing.provider.baseUrl, {
-    openaiCompat: routing.provider.openaiCompat,
-  });
+  const rule = matchHostedToolRuleForBaseUrl(
+    routing.provider.baseUrl,
+    platformMatchOptions(routing.provider)
+  );
   if (!rule?.stripQuery || !routing.targetQuery) {
     return;
   }
@@ -135,7 +144,7 @@ export function applyPlatformQueryPolicy(routing: PlatformOutboundQueryRouting):
 /** Match first rule that declares outbound `responses` transforms. */
 function matchPlatformResponseRule(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): HostedToolRule | undefined {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   return rule?.responses ? rule : undefined;
@@ -144,7 +153,7 @@ function matchPlatformResponseRule(
 /** Match first rule that declares `messages` transforms. */
 function matchPlatformMessageRule(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): HostedToolRule | undefined {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   return rule?.messages ? rule : undefined;
@@ -153,7 +162,7 @@ function matchPlatformMessageRule(
 /** Match first rule that declares `requestOverride` transforms. */
 function matchRequestOverrideRule(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): HostedToolRule | undefined {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   return rule?.requestOverride ? rule : undefined;
@@ -162,7 +171,7 @@ function matchRequestOverrideRule(
 /** Match first rule that declares inbound Anthropic SSE buffered transforms. */
 export function matchAnthropicSseRule(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): HostedToolRule | undefined {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   return rule?.anthropicSse ? rule : undefined;
@@ -175,7 +184,7 @@ export function matchAnthropicSseRule(
 export function normalizeToolForProvider(
   tool: Record<string, unknown>,
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): Record<string, unknown> {
   const toolType = typeof tool.type === "string" ? tool.type : "";
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
@@ -195,8 +204,8 @@ export interface NormalizeToolsResult {
 export function normalizeToolsForProvider(
   tools: Record<string, unknown>[],
   baseUrl: string,
-  toolChoice?: unknown,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions,
+  toolChoice?: unknown
 ): NormalizeToolsResult {
   if (tools.length === 0) {
     return { tools, toolChoice };
@@ -210,10 +219,10 @@ export function normalizeToolsForProvider(
 export function applyPlatformToolTransforms(
   tools: Record<string, unknown>[],
   baseUrl: string,
-  toolChoice?: unknown,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions,
+  toolChoice?: unknown
 ): NormalizeToolsResult {
-  return normalizeToolsForProvider(tools, baseUrl, toolChoice, options);
+  return normalizeToolsForProvider(tools, baseUrl, options, toolChoice);
 }
 
 /**
@@ -223,7 +232,7 @@ export function applyPlatformRequestOverride(
   chatBody: Record<string, unknown>,
   chatPath: string,
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): PlatformRequestOverrideResult | null {
   const rule = matchRequestOverrideRule(baseUrl, options);
   if (!rule?.requestOverride) {
@@ -237,7 +246,7 @@ export function applyPlatformRequestOverride(
 export function applyPlatformMessageTransforms(
   messages: OpenAIMessage[],
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): OpenAIMessage[] {
   const rule = matchPlatformMessageRule(baseUrl, options);
   if (!rule?.messages) {
@@ -256,7 +265,7 @@ export function applyPlatformMessageTransforms(
 export function applyPlatformRequestSanitize(
   body: Record<string, unknown>,
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): void {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   const key = rule?.requestSanitize;
@@ -274,7 +283,7 @@ export function applyPlatformRequestSanitize(
 export function applyPlatformChatResponseSanitize(
   body: Record<string, unknown>,
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): void {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   const key = rule?.chatResponseSanitize;
@@ -288,7 +297,7 @@ export function applyPlatformChatResponseSanitize(
 /** True when the platform rule buffers streamed assistant text to rewrite tool XML at finish. */
 export function platformBuffersChatContentForToolParse(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): boolean {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   return typeof rule?.chatResponseSanitize === "string" && rule.chatResponseSanitize.length > 0;
@@ -300,7 +309,7 @@ export function platformBuffersChatContentForToolParse(
  */
 export function platformRequiresBufferedChatResponse(
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): boolean {
   if (platformBuffersChatContentForToolParse(baseUrl, options)) {
     return true;
@@ -316,7 +325,7 @@ export function applyPlatformResponseTransforms(
   openaiCompletionBody: Record<string, unknown>,
   anthropicContent: AnthropicContentBlock[],
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): AnthropicContentBlock[] {
   const rule = matchPlatformResponseRule(baseUrl, options);
   if (!rule?.responses) {
@@ -336,7 +345,7 @@ export function applyPlatformResponseTransforms(
 export function applyAnthropicSseRowsPlatformTransform(
   rows: AnthropicSseEventRow[],
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): AnthropicSseEventRow[] {
   const rule = matchAnthropicSseRule(baseUrl, options);
   if (!rule?.anthropicSse) {

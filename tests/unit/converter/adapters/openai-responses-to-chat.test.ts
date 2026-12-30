@@ -212,6 +212,7 @@ describe("convertResponsesRequestToChatCompletions", () => {
     const { tools } = normalizeToolsForProvider(
       request.tools as Record<string, unknown>[],
       "https://api.z.ai/v1",
+      {},
       request.tool_choice
     );
     expect(tools).toEqual([{ type: "web_search", search_context_size: "medium" }]);
@@ -457,7 +458,7 @@ describe("convertResponsesRequestToChatCompletions", () => {
       "/v1/responses"
     );
     const body = { ...request } as unknown as Record<string, unknown>;
-    openaiChatStrictToolsSanitize(body, "https://api.z.ai/v1");
+    openaiChatStrictToolsSanitize(body, "https://api.z.ai/v1", {});
     const tools = body.tools as Record<string, unknown>[];
     expect(tools).toHaveLength(1);
     expect(tools[0]).toMatchObject({
@@ -518,7 +519,11 @@ describe("convertResponsesRequestToChatCompletions", () => {
       "/v1/responses"
     );
     const body = { ...request } as unknown as Record<string, unknown>;
-    openaiChatStrictToolsSanitize(body, "https://example.cognitiveservices.azure.com/openai/v1");
+    openaiChatStrictToolsSanitize(
+      body,
+      "https://example.cognitiveservices.azure.com/openai/v1",
+      {}
+    );
     azureChatSanitize(body);
 
     const messages = body.messages as { role: string; content: string }[];

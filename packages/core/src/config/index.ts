@@ -750,6 +750,14 @@ export class ConfigManager {
         ...(config.singleLeadingSystem === true || config.single_leading_system === true
           ? { singleLeadingSystem: true }
           : {}),
+        ...((config.platformRule ?? config.platform_rule) !== undefined &&
+        (config.platformRule ?? config.platform_rule) !== "auto"
+          ? {
+              platformRule: config.platformRule ?? config.platform_rule,
+              // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
+              platform_rule: config.platform_rule ?? config.platformRule,
+            }
+          : {}),
       };
 
       rawConfig.providers = sortProviderMapKeys(providers);

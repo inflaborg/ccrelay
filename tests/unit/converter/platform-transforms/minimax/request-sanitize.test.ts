@@ -14,19 +14,19 @@ describe("minimaxChatSanitize", () => {
 describe("applyPlatformRequestSanitize (MiniMax)", () => {
   it("injects reasoning_split for api.minimax.io baseUrl", () => {
     const body: Record<string, unknown> = { model: "x", messages: [] };
-    applyPlatformRequestSanitize(body, `${MINIMAX_BASE}/chat/completions`);
+    applyPlatformRequestSanitize(body, `${MINIMAX_BASE}/chat/completions`, {});
     expect(body.reasoning_split).toBe(true);
   });
 
   it("injects reasoning_split for api.minimaxi.com baseUrl", () => {
     const body: Record<string, unknown> = { model: "x", messages: [] };
-    applyPlatformRequestSanitize(body, "https://api.minimaxi.com/v1/");
+    applyPlatformRequestSanitize(body, "https://api.minimaxi.com/v1/", {});
     expect(body.reasoning_split).toBe(true);
   });
 
   it("does not mutate unrelated upstream", () => {
     const body: Record<string, unknown> = { model: "x", messages: [] };
-    applyPlatformRequestSanitize(body, "https://api.openai.com/v1");
+    applyPlatformRequestSanitize(body, "https://api.openai.com/v1", {});
     expect(body.reasoning_split).toBeUndefined();
   });
 });

@@ -152,8 +152,8 @@ describe("azure Grok sanitize", () => {
 
 describe("grokSanitizeOwnsChatRequest", () => {
   it("owns xAI hosts and Azure Grok, not Azure GPT or unknown hosts", () => {
-    expect(grokSanitizeOwnsChatRequest("https://api.grok.com/v1", "grok-4.7")).toBe(true);
-    expect(grokSanitizeOwnsChatRequest("https://api.x.ai/v1", "grok-4.6")).toBe(true);
+    expect(grokSanitizeOwnsChatRequest("https://api.grok.com/v1", "grok-4.7", {})).toBe(true);
+    expect(grokSanitizeOwnsChatRequest("https://api.x.ai/v1", "grok-4.6", {})).toBe(true);
     expect(
       grokSanitizeOwnsChatRequest("https://llm-router.internal.hysp.org/v1", "grok-4.6", {
         openaiCompat: "azure_openai",
@@ -162,9 +162,10 @@ describe("grokSanitizeOwnsChatRequest", () => {
     expect(
       grokSanitizeOwnsChatRequest(
         "https://example.cognitiveservices.azure.com/openai/v1",
-        "gpt-5.4"
+        "gpt-5.4",
+        {}
       )
     ).toBe(false);
-    expect(grokSanitizeOwnsChatRequest("https://example.com/v1", "grok-4.7")).toBe(false);
+    expect(grokSanitizeOwnsChatRequest("https://example.com/v1", "grok-4.7", {})).toBe(false);
   });
 });
