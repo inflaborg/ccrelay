@@ -47,10 +47,6 @@ export class Router {
     return this.config.getProvider(this.currentProviderId);
   }
 
-  getOfficialProvider(): Provider | undefined {
-    return this.config.getProvider("official");
-  }
-
   async switchProvider(id: string): Promise<boolean> {
     if (!this.config.getProvider(id)) {
       return false;
@@ -141,7 +137,7 @@ export class Router {
         return {
           type: "forward",
           provider,
-          isRouted: rule.provider !== "official",
+          isRouted: rule.provider !== "auto",
           forwardRuleProvider: rule.provider,
         };
       }
@@ -153,20 +149,17 @@ export class Router {
 
   /**
    * Resolve a provider by ID. "auto" → current provider.
-   * Falls back through current → official → first available.
+   * Falls back through current → first available.
    */
   private resolveProvider(providerId: string): Provider | undefined {
     if (providerId === "auto") {
       if (this.isSmartRoutingActive()) {
         return SMART_ROUTING_VIRTUAL_PROVIDER;
       }
-      return this.getCurrentProvider() ?? this.getOfficialProvider() ?? this.getFirstProvider();
+      return this.getCurrentProvider() ?? this.getFirstProvider();
     }
     return (
-      this.config.getProvider(providerId) ??
-      this.getCurrentProvider() ??
-      this.getOfficialProvider() ??
-      this.getFirstProvider()
+      this.config.getProvider(providerId) ?? this.getCurrentProvider() ?? this.getFirstProvider()
     );
   }
 

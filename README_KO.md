@@ -356,8 +356,12 @@ VS Code 창이 여러 개 열려 있을 때:
 
 | 모드          | 인증 동작                           | 용도                                          |
 | ------------- | ----------------------------------- | --------------------------------------------- |
-| `passthrough` | 원래 인증 헤더를 유지합니다         | OAuth가 있는 공식 Claude API                  |
+| `passthrough` | 원래 인증 헤더를 유지합니다         | 클라이언트 자신의 로그인을 보내야 하는 경우   |
 | `inject`      | 인증을 제공자 API 키로 바꿉니다     | 서드파티 제공자(GLM, OpenRouter 등)           |
+
+새 제공자의 기본값은 `inject`입니다. 클라이언트가 자신의 로그인을 전달해야 할 때만 `passthrough`를 사용합니다. 그 로그인은 그대로 업스트림으로 전달되며, Anthropic, OpenAI 등은 이를 비표준 클라이언트로 볼 수 있습니다.
+
+**0.3.7**부터 CCRelay는 Claude Official을 기본 제공하지 않습니다. 업스트림은 직접 추가합니다. 업그레이드 때 삭제되는 것은 출고 상태이고 사용 중이 아닌 Official뿐입니다. 수정했거나 현재 사용 중인 Official은 남으며, 다른 제공자와 같이 비활성화, 이름 변경, 삭제할 수 있습니다.
 
 ### 모델 매핑
 
@@ -545,8 +549,8 @@ gemini:
 
 | 설정              | 기본값     | 설명                    |
 | ----------------- | ---------- | ----------------------- |
-| `defaultProvider` | `official` | 기본 제공자 ID          |
-| `providers`       | `{...}`    | 제공자 맵(아래 참고)    |
+| `defaultProvider` | 비어 있음  | 기본 제공자 ID. 제공자를 추가하기 전에는 비어 있음 |
+| `providers`       | `{}`       | 제공자 맵(아래 참고). 새 설치에서는 비어 있음 |
 
 각 제공자가 지원하는 항목:
 
@@ -554,7 +558,7 @@ gemini:
 | -------------- | ----------------- | -------------------------------------------------------------------------------------------- |
 | `name`         | —                 | 표시 이름                                                                                    |
 | `baseUrl`      | —                 | API 베이스 URL                                                                               |
-| `mode`         | `"passthrough"`   | `passthrough`(인증 유지) 또는 `inject`(인증 교체)                                            |
+| `mode`         | `"inject"`        | `passthrough`(인증 유지) 또는 `inject`(인증 교체). 새 제공자의 기본값은 `inject` |
 | `providerType` | `"anthropic"`     | `"anthropic"`(Anthropic Messages), `"openai"`(OpenAI Chat + Responses), `"openai_chat"`(OpenAI Chat), 또는 `"openai_responses"`(OpenAI Responses). 이전 버전은 `openai_responses`를 거부합니다. |
 | `platformRule` | `auto`            | 선택. `auto`는 호스트 이름으로 맞춥니다. 규칙 id(`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`)는 해당 규칙을 강제합니다. `none`은 플랫폼 규칙을 적용하지 않습니다. YAML은 `platform_rule`도 받습니다. |
 | `openaiCompat` | —                 | 선택 레거시 필드. `platformRule`이 없고 호스트 이름이 맞지 않을 때 `azure_openai`는 계속 Azure Chat 형태를 적용합니다. `platformRule`을 권장합니다. |
@@ -588,7 +592,7 @@ gemini:
 
 | 설정              | 기본값                                 | 설명                                                                                                                       |
 | ----------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `configVersion`   | `"0.2.5"`                              | 구성 스키마 버전. 더 오래된 구성은 시작 시 자동으로 올려집니다.                                                            |
+| `configVersion`   | `"0.3.7"`                              | 구성 스키마 버전. 더 오래된 구성은 시작 시 자동으로 올려집니다. 0.3.7부터 사용하지 않는 출고 Official은 업그레이드 때 삭제됩니다. |
 | `routing.forward` | `[{path, provider}]`                   | 전달 규칙 — 첫 일치가 우선합니다. `provider: "auto"` = 스마트 라우팅이 켜져 있으면 스마트 라우팅(알 수 없는 모델 → 404), 아니면 현재 제공자. 일치하지 않으면 → 404. |
 | `routing.block`   | `[{path, response, code, condition?}]` | 차단 규칙 — 사용자 지정 응답을 반환합니다. 선택적 `condition.providers`(허용 목록)와 `condition.providerNot`(제외 목록).   |
 
@@ -640,7 +644,7 @@ curl http://127.0.0.1:7575/openai/models \
   -H "Authorization: Bearer sk-ccrelay-your-key"
 ```
 
-**패스스루 제공자**(예: `official`)는 `Authorization`에서 클라이언트 자신의 로그인을 사용하므로, CCRelay 키에는 별도의 헤더가 필요합니다. Claude Code에서는 `~/.claude/settings.json`에서 `ANTHROPIC_AUTH_TOKEN`을 지우고 다음을 추가합니다:
+**패스스루 제공자**는 `Authorization`에서 클라이언트 자신의 로그인을 사용하므로, CCRelay 키에는 별도의 헤더가 필요합니다. 그 로그인은 업스트림으로 전달되며, Anthropic, OpenAI 등은 이를 비표준 클라이언트로 볼 수 있습니다. Claude Code에서는 `~/.claude/settings.json`에서 `ANTHROPIC_AUTH_TOKEN`을 지우고 다음을 추가합니다:
 
 ```json
 {
@@ -755,7 +759,7 @@ webSearch:
 ### 전체 예
 
 ```yaml
-configVersion: "0.2.5"
+configVersion: "0.3.7"
 
 server:
   port: 7575
@@ -763,13 +767,6 @@ server:
   autoStart: true
 
 providers:
-  official:
-    name: "Claude Official"
-    baseUrl: "https://api.anthropic.com"
-    mode: "passthrough"
-    providerType: "anthropic"
-    enabled: true
-
   glm:
     name: "Z.AI-GLM-5"
     baseUrl: "https://api.z.ai/api/anthropic"
@@ -795,7 +792,7 @@ providers:
         model: "gemini-2.5-pro"
     enabled: true
 
-defaultProvider: "official"
+defaultProvider: "glm"
 
 routing:
   forward:

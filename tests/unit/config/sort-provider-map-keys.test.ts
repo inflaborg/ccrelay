@@ -10,7 +10,7 @@ describe("sortProviderMapKeys", () => {
     expect(sortProviderMapKeys({})).toEqual({});
   });
 
-  it("places official first, then sorts other ids by en locale with numeric: true", () => {
+  it("sorts ids by en locale with numeric: true, including official", () => {
     const input: Record<string, { n: number }> = {
       zeta: { n: 1 },
       official: { n: 0 },
@@ -18,12 +18,12 @@ describe("sortProviderMapKeys", () => {
     };
     input["item-2"] = { n: 2 };
     const out = sortProviderMapKeys(input);
-    expect(Object.keys(out)).toEqual(["official", "alpha", "item-2", "zeta"]);
+    expect(Object.keys(out)).toEqual(["alpha", "item-2", "official", "zeta"]);
     expect(out.official).toEqual({ n: 0 });
     expect(out.alpha).toEqual({ n: 3 });
   });
 
-  it("sorts all keys when official is absent", () => {
+  it("sorts numeric ids before letters", () => {
     const input: Record<string, number> = { b: 1, a: 2 };
     input["10"] = 3;
     input["2"] = 4;

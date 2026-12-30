@@ -1,7 +1,7 @@
 import * as yaml from "js-yaml";
 import { FileConfigSchema, type BlockRule, type FileConfigInput, type ForwardRule } from "../types";
 
-export const CONFIG_VERSION = "0.2.5";
+export const CONFIG_VERSION = "0.3.7";
 
 /** Previous bundled default for `concurrency.requestTimeout` (seconds). */
 export const LEGACY_CONCURRENCY_REQUEST_TIMEOUT = 60;
@@ -25,13 +25,8 @@ server:
   # apiBearerToken: (optional — auto-generated and written on first load if omitted)
 
 # ==================== Provider Configuration ====================
-providers:
-  official:
-    name: "Claude Official"
-    baseUrl: "https://api.anthropic.com"
-    mode: "passthrough"         # passthrough | inject
-    providerType: "anthropic"   # anthropic | openai | openai_chat | openai_responses
-    enabled: true
+# Add upstreams here. New providers default to inject mode.
+providers: {}
 
   # Example: Astraflow (UCloud) — OpenAI-compatible, 200+ models
   # astraflow:
@@ -56,8 +51,8 @@ providers:
   #   model_mapping_enabled: false   # optional: keep maps in config but disable remap (default: true)
   #   enabled: true
 
-# Default provider ID
-defaultProvider: "official"
+# Default provider ID (empty until you add a provider)
+defaultProvider: ""
 
 # ==================== Smart Routing ====================
 # Aggregates all provider model lists; routes by <providerId>:<modelId>.

@@ -56,6 +56,20 @@ describe("Router.resolve with smart routing", () => {
     expect(r.type === "forward" && r.provider.id).toBe("other");
   });
 
+  it("returns not_found when no providers are configured", () => {
+    const config = {
+      blockRules: [],
+      forwardRules: [{ path: "/v1/messages", provider: "auto" }],
+      getCurrentProviderId: () => "",
+      getCurrentProvider: () => undefined,
+      getProvider: () => undefined,
+      providers: {},
+      configValue: { smartRouting: { enabled: false } },
+    };
+    const r = new Router(config as unknown as ConfigManager).resolve("/v1/messages");
+    expect(r.type).toBe("not_found");
+  });
+
   it("keeps explicitly pinned rules on their provider", () => {
     const fwd: ForwardRule = { path: "/v1/messages/count_tokens", provider: "official" };
     const r = makeRouter("other", [], [fwd], true).resolve("/v1/messages/count_tokens");

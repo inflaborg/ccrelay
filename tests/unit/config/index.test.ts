@@ -123,6 +123,17 @@ describe("config: schema validation", () => {
       expect(result2.success).toBe(true);
     });
 
+    it("defaults omitted mode to inject", () => {
+      const result = ProviderConfigSchema.safeParse({
+        name: "Test",
+        baseUrl: "https://api.test.com",
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.mode).toBe("inject");
+      }
+    });
+
     it("should validate mode enum values", () => {
       const validModes = ["passthrough", "inject"] as const;
 

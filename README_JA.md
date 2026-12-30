@@ -356,8 +356,12 @@ base_url = "http://localhost:7575/openai"
 
 | モード        | 認証の動作                          | 用途                                          |
 | ------------- | ----------------------------------- | --------------------------------------------- |
-| `passthrough` | 元の認証ヘッダーを保持する          | OAuth 付きの公式 Claude API                   |
+| `passthrough` | 元の認証ヘッダーを保持する          | クライアント自身のログインを送る必要がある場合 |
 | `inject`      | 認証をプロバイダーの API キーに置き換える | サードパーティのプロバイダー（GLM、OpenRouter など） |
+
+新しいプロバイダーの既定は `inject` です。クライアント自身のログインを転送する必要があるときだけ `passthrough` を使います。そのログインはそのまま上流へ送られ、Anthropic や OpenAI などは非標準のクライアントとみなすことがあります。
+
+**0.3.7** から、CCRelay は Claude Official を内蔵しません。上流は自分で追加します。アップグレード時に削除されるのは、出荷時のまま使われていない Official だけです。編集済み、または現在使用中の Official は残り、ほかのプロバイダーと同じく無効化、名前変更、削除ができます。
 
 ### モデルマッピング
 
@@ -545,8 +549,8 @@ gemini:
 
 | 設定              | デフォルト | 説明                         |
 | ----------------- | ---------- | ---------------------------- |
-| `defaultProvider` | `official` | デフォルトのプロバイダー ID  |
-| `providers`       | `{...}`    | プロバイダーのマップ（下記） |
+| `defaultProvider` | 空         | デフォルトのプロバイダー ID。プロバイダーを追加するまで空 |
+| `providers`       | `{}`       | プロバイダーのマップ（下記）。新規インストールでは空 |
 
 各プロバイダーがサポートする項目:
 
@@ -554,7 +558,7 @@ gemini:
 | -------------- | ----------------- | -------------------------------------------------------------------------------------------- |
 | `name`         | —                 | 表示名                                                                                       |
 | `baseUrl`      | —                 | API のベース URL                                                                             |
-| `mode`         | `"passthrough"`   | `passthrough`（認証を保持）または `inject`（認証を置き換え）                                 |
+| `mode`         | `"inject"`        | `passthrough`（認証を保持）または `inject`（認証を置き換え）。新しいプロバイダーの既定は `inject` |
 | `providerType` | `"anthropic"`     | `"anthropic"`（Anthropic Messages）、`"openai"`（OpenAI Chat + Responses）、`"openai_chat"`（OpenAI Chat）、または `"openai_responses"`（OpenAI Responses）。古いバージョンは `openai_responses` を拒否します。 |
 | `platformRule` | `auto`            | 任意。`auto` はホスト名で照合します。規則 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）はその規則を強制します。`none` はプラットフォーム規則を適用しません。YAML では `platform_rule` も使えます。 |
 | `openaiCompat` | —                 | 任意の旧フィールド。`platformRule` が未設定でホスト名が一致しないとき、`azure_openai` は引き続き Azure Chat の整形を行います。`platformRule` を推奨します。 |
@@ -588,7 +592,7 @@ gemini:
 
 | 設定              | デフォルト                             | 説明                                                                                                                       |
 | ----------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `configVersion`   | `"0.2.5"`                              | 設定スキーマのバージョン。古い設定は起動時に自動アップグレードされます。                                                   |
+| `configVersion`   | `"0.3.7"`                              | 設定スキーマのバージョン。古い設定は起動時に自動アップグレードされます。0.3.7 以降、未使用の出荷時 Official はアップグレード時に削除されます。 |
 | `routing.forward` | `[{path, provider}]`                   | 転送ルール — 最初の一致が優先されます。`provider: "auto"` = スマートルーティング有効時はスマートルーティング（未知のモデル → 404）、それ以外は現在のプロバイダー。未一致 → 404。 |
 | `routing.block`   | `[{path, response, code, condition?}]` | ブロックルール — カスタムレスポンスを返します。任意の `condition.providers`（許可リスト）と `condition.providerNot`（除外リスト）。 |
 
@@ -640,7 +644,7 @@ curl http://127.0.0.1:7575/openai/models \
   -H "Authorization: Bearer sk-ccrelay-your-key"
 ```
 
-**パススルーのプロバイダー**（`official` など）は、`Authorization` でクライアント自身のログインを使います。そのため CCRelay のキーには専用のヘッダーが必要です。Claude Code では、`~/.claude/settings.json` から `ANTHROPIC_AUTH_TOKEN` を削除し、次を追加します:
+**パススルーのプロバイダー**は、`Authorization` でクライアント自身のログインを使います。そのため CCRelay のキーには専用のヘッダーが必要です。そのログインは上流へ転送され、Anthropic や OpenAI などは非標準のクライアントとみなすことがあります。Claude Code では、`~/.claude/settings.json` から `ANTHROPIC_AUTH_TOKEN` を削除し、次を追加します:
 
 ```json
 {
@@ -755,7 +759,7 @@ webSearch:
 ### 完全な例
 
 ```yaml
-configVersion: "0.2.5"
+configVersion: "0.3.7"
 
 server:
   port: 7575
@@ -763,13 +767,6 @@ server:
   autoStart: true
 
 providers:
-  official:
-    name: "Claude Official"
-    baseUrl: "https://api.anthropic.com"
-    mode: "passthrough"
-    providerType: "anthropic"
-    enabled: true
-
   glm:
     name: "Z.AI-GLM-5"
     baseUrl: "https://api.z.ai/api/anthropic"
@@ -795,7 +792,7 @@ providers:
         model: "gemini-2.5-pro"
     enabled: true
 
-defaultProvider: "official"
+defaultProvider: "glm"
 
 routing:
   forward:

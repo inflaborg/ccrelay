@@ -41,6 +41,7 @@ import {
   computeLegacyMigratedRouting,
   needsConfigUpgrade,
   prepareConfigUpgrade025,
+  removeUnusedStockOfficial,
 } from "./migration";
 import { buildRoutingFromMerged } from "./builders/routing";
 import {
@@ -405,18 +406,6 @@ export class ConfigManager {
       }
     }
 
-    if (!providers.official) {
-      providers.official = {
-        id: "official",
-        name: "Claude Official",
-        baseUrl: "https://api.anthropic.com",
-        mode: "passthrough",
-        providerType: "anthropic",
-        headers: {},
-        enabled: true,
-      };
-    }
-
     const database = buildDatabaseConfig(merged.logging);
 
     const rawFileObj = ((): Record<string, unknown> => {
@@ -430,6 +419,8 @@ export class ConfigManager {
     const fileConfigVersion =
       typeof rawFileObj.configVersion === "string" ? rawFileObj.configVersion : null;
     const needsLegacyRoutingMigration = !fileConfigVersion;
+    const persistedCurrentProvider = this.configState.readCurrentProviderId();
+    let stockOfficialRemoved = false;
 
     const rawRouting = merged.routing ?? {};
     let forwardRules: ForwardRule[];
@@ -458,30 +449,57 @@ export class ConfigManager {
         if (concurrencyTimeoutMigrated && merged.concurrency) {
           merged.concurrency.requestTimeout = 0;
         }
+        stockOfficialRemoved = removeUnusedStockOfficial(writeTarget, persistedCurrentProvider);
+        if (stockOfficialRemoved) {
+          if (typeof writeTarget.defaultProvider === "string") {
+            merged.defaultProvider = writeTarget.defaultProvider;
+          } else {
+            delete merged.defaultProvider;
+          }
+        }
         this.writeConfigYamlToDisk(writeTarget);
         console.log(`[ConfigManager] Migrated config to version ${CONFIG_VERSION}`);
       } catch (err) {
         console.error("[ConfigManager] Failed to write migrated config:", err);
+        stockOfficialRemoved = false;
       }
     }
 
     if (!needsLegacyRoutingMigration && needsConfigUpgrade(fileConfigVersion)) {
       try {
-        const upgrade = prepareConfigUpgrade025(rawFileObj, fileConfigVersion);
+        const upgrade = prepareConfigUpgrade025(
+          rawFileObj,
+          fileConfigVersion,
+          persistedCurrentProvider
+        );
         if (upgrade.changed) {
           if (upgrade.concurrencyTimeoutMigrated && merged.concurrency) {
             merged.concurrency.requestTimeout = 0;
           }
           merged.configVersion = CONFIG_VERSION;
+          stockOfficialRemoved = upgrade.stockOfficialRemoved;
+          if (stockOfficialRemoved) {
+            if (typeof rawFileObj.defaultProvider === "string") {
+              merged.defaultProvider = rawFileObj.defaultProvider;
+            } else {
+              delete merged.defaultProvider;
+            }
+          }
           this.writeConfigYamlToDisk(rawFileObj);
           console.log(
             `[ConfigManager] Upgraded config to version ${CONFIG_VERSION}` +
-              (upgrade.concurrencyTimeoutMigrated ? " (concurrency.requestTimeout 60 → 0)" : "")
+              (upgrade.concurrencyTimeoutMigrated ? " (concurrency.requestTimeout 60 → 0)" : "") +
+              (stockOfficialRemoved ? " (removed unused factory official)" : "")
           );
         }
       } catch (err) {
         console.error("[ConfigManager] Failed to upgrade config version:", err);
+        stockOfficialRemoved = false;
       }
+    }
+
+    if (stockOfficialRemoved) {
+      delete providers.official;
     }
 
     const routing = { forward: forwardRules, block: blockRules };
@@ -510,7 +528,7 @@ export class ConfigManager {
       host: merged.server?.host || "127.0.0.1",
       autoStart: merged.server?.autoStart ?? true,
       apiBearerToken: apiBearerTok,
-      defaultProvider: merged.defaultProvider || "official",
+      defaultProvider: merged.defaultProvider || "",
       providers,
       routing,
       concurrency,
@@ -579,7 +597,7 @@ export class ConfigManager {
     if (available.length > 0) {
       return available[0];
     }
-    return "official";
+    return "";
   }
 
   getApiBearerToken(): string {
@@ -726,7 +744,7 @@ export class ConfigManager {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         vl_model_map: config.vl_model_map,
         headers: config.headers,
-        enabled: id === "official" ? true : (config.enabled ?? true),
+        enabled: config.enabled ?? true,
         useCustomModelsList: config.useCustomModelsList,
         // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
         use_custom_models_list: config.use_custom_models_list,
@@ -801,11 +819,6 @@ export class ConfigManager {
         return false;
       }
 
-      if (resolved === "official") {
-        console.error("[ConfigManager] Cannot delete the official provider");
-        return false;
-      }
-
       delete providers[resolved];
 
       const dfp = rawConfig.defaultProvider;
@@ -815,7 +828,8 @@ export class ConfigManager {
           const defKey =
             resolveProviderKeyInMap(keys, dfpStr) ?? (keys.includes(dfpStr) ? dfpStr : null);
           if (defKey === resolved) {
-            rawConfig.defaultProvider = "official";
+            const remaining = Object.keys(providers);
+            rawConfig.defaultProvider = remaining[0] ?? "";
           }
         }
       }
@@ -848,11 +862,6 @@ export class ConfigManager {
    */
   renameProvider(oldId: string, newId: string): boolean {
     try {
-      if (oldId === "official" || newId === "official") {
-        console.error("[ConfigManager] Cannot rename the official provider");
-        return false;
-      }
-
       const content = fs.readFileSync(this.configPath, "utf-8");
       const rawConfig = yaml.load(content) as Record<string, unknown>;
 

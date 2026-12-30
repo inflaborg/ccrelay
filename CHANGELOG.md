@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 `providerType` now means the protocol the upstream accepts. Clients can still connect with Claude, Chat Completions, or Responses. Only OpenAI Chat + Responses lets a platform rule switch between Chat and Responses.
 
+From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Passthrough is still available, but new providers default to inject. Passthrough forwards the client's own login to the upstream, and Anthropic, OpenAI, and similar services may treat that as a non-standard client. On upgrade, a factory Official entry is removed only when it is unused; an edited or currently selected Official provider is kept.
+
 ### Added
 
 **Protocol/Conversion**
@@ -25,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The provider form and wizard can pick a platform rule, show what automatic matching detected, and run **Pick for me** to test the applicable rules and adopt a recommendation.
 
 ### Changed
+
+**Config**
+
+- New installs no longer include Claude Official. `providers` starts empty, and `defaultProvider` stays empty until you add an upstream.
+- New providers default to `inject`. `passthrough` remains available for clients that must send their own login.
+- On upgrade to `0.3.7`, factory Official is deleted only when it is still the stock passthrough entry and `state.json` records a different current provider. If Official is in use, or no current provider is recorded, it is kept. A kept Official provider can be disabled, renamed, or deleted like any other.
 
 **Protocol/Conversion**
 

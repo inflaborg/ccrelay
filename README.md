@@ -356,8 +356,12 @@ When multiple VS Code windows are open:
 
 | Mode          | Auth behavior                       | Use case                                      |
 | ------------- | ----------------------------------- | --------------------------------------------- |
-| `passthrough` | Preserves original auth headers     | Official Claude API with OAuth                |
+| `passthrough` | Preserves original auth headers     | Clients that must send their own login        |
 | `inject`      | Replaces auth with provider API key | Third-party providers (GLM, OpenRouter, etc.) |
+
+New providers default to `inject`. Use `passthrough` only when the client must forward its own login. That login is sent to the upstream as-is, and Anthropic, OpenAI, and similar services may treat it as a non-standard client.
+
+From **0.3.7**, CCRelay no longer includes a built-in Claude Official provider. Add your own upstreams. On upgrade, factory Official is removed only when it is unused. If you edited it, or it is the current provider, it is kept and can be disabled, renamed, or deleted like any other provider.
 
 ### Model Mapping
 
@@ -545,8 +549,8 @@ All settings are in `~/.ccrelay/config.yaml`, which is created on first launch.
 
 | Setting           | Default    | Description              |
 | ----------------- | ---------- | ------------------------ |
-| `defaultProvider` | `official` | Default provider ID      |
-| `providers`       | `{...}`    | Provider map (see below) |
+| `defaultProvider` | empty      | Default provider ID. Empty until you add a provider |
+| `providers`       | `{}`       | Provider map (see below). New installs start with no providers |
 
 Each provider supports:
 
@@ -554,7 +558,7 @@ Each provider supports:
 | -------------- | ----------------- | ---------------------------------------------------------------------------------------- |
 | `name`         | —                 | Display name                                                                             |
 | `baseUrl`      | —                 | API base URL                                                                             |
-| `mode`         | `"passthrough"`   | `passthrough` (keep auth) or `inject` (replace auth)                                     |
+| `mode`         | `"inject"`        | `passthrough` (keep auth) or `inject` (replace auth). New providers default to `inject` |
 | `providerType` | `"anthropic"`     | `"anthropic"` (Anthropic Messages), `"openai"` (OpenAI Chat + Responses), `"openai_chat"` (OpenAI Chat), or `"openai_responses"` (OpenAI Responses). Older versions reject `openai_responses`. |
 | `platformRule` | `auto`            | Optional. `auto` matches by hostname. A rule id (`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`) forces that rule. `none` applies no platform rule. YAML also accepts `platform_rule`. |
 | `openaiCompat` | —                 | Optional legacy field. `azure_openai` still applies Azure Chat shaping when `platformRule` is unset and the hostname does not match. Prefer `platformRule`. |
@@ -588,7 +592,7 @@ Smart Routing combines the models of all enabled providers into one list and sen
 
 | Setting           | Default                                | Description                                                                                                                    |
 | ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `configVersion`   | `"0.2.5"`                              | Config schema version. Older configs auto-upgraded on startup.                                                                 |
+| `configVersion`   | `"0.3.7"`                              | Config schema version. Older configs auto-upgraded on startup. From 0.3.7, unused factory Official is removed on upgrade. |
 | `routing.forward` | `[{path, provider}]`                   | Forward rules — first match wins. `provider: "auto"` = Smart Routing when it is on (unknown models → 404), otherwise the current provider. Unmatched → 404. |
 | `routing.block`   | `[{path, response, code, condition?}]` | Block rules — return custom response. Optional `condition.providers` (allowlist) and `condition.providerNot` (exclusion list). |
 
@@ -640,7 +644,7 @@ curl http://127.0.0.1:7575/openai/models \
   -H "Authorization: Bearer sk-ccrelay-your-key"
 ```
 
-**Passthrough providers** (such as `official`) use the client's own login in `Authorization`, so the CCRelay key needs its own header. For Claude Code, remove `ANTHROPIC_AUTH_TOKEN` from `~/.claude/settings.json` and add:
+**Passthrough providers** use the client's own login in `Authorization`, so the CCRelay key needs its own header. That login is forwarded to the upstream, and Anthropic, OpenAI, and similar services may treat it as a non-standard client. For Claude Code, remove `ANTHROPIC_AUTH_TOKEN` from `~/.claude/settings.json` and add:
 
 ```json
 {
@@ -755,7 +759,7 @@ Edit the same fields from the dashboard **Capabilities** tab.
 ### Full Example
 
 ```yaml
-configVersion: "0.2.5"
+configVersion: "0.3.7"
 
 server:
   port: 7575
@@ -763,13 +767,6 @@ server:
   autoStart: true
 
 providers:
-  official:
-    name: "Claude Official"
-    baseUrl: "https://api.anthropic.com"
-    mode: "passthrough"
-    providerType: "anthropic"
-    enabled: true
-
   glm:
     name: "Z.AI-GLM-5"
     baseUrl: "https://api.z.ai/api/anthropic"
@@ -795,7 +792,7 @@ providers:
         model: "gemini-2.5-pro"
     enabled: true
 
-defaultProvider: "official"
+defaultProvider: "glm"
 
 routing:
   forward:
