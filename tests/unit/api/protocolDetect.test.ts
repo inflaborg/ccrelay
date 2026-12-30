@@ -46,6 +46,22 @@ describe("classifyProtocolProbe", () => {
     ).toMatchObject({ status: "inconclusive", reason: "model" });
   });
 
+  it("treats a model parameter rejection as inconclusive", () => {
+    expect(
+      classifyProtocolProbe({
+        wire: "chat",
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            message:
+              "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+          },
+        }),
+      })
+    ).toMatchObject({ status: "inconclusive", reason: "bad_request" });
+  });
+
   it("does not recommend a switch on auth, rate limit, HTML, or timeout-class errors", () => {
     expect(
       classifyProtocolProbe({
@@ -110,5 +126,45 @@ describe("executeProtocolDetect", () => {
     expect(result.chat.status).toBe("supported");
     expect(result.responses.status).toBe("unsupported");
     expect(JSON.stringify(result)).not.toContain(secret);
+  });
+
+  it("sends Chat and Responses probes through model conversion rules", async () => {
+    const bodies: { url: string; body: Record<string, unknown> }[] = [];
+    const fetchImpl: ProtocolDetectFetch = (url, init) => {
+      bodies.push({
+        url,
+        body: JSON.parse(init.body.toString("utf-8")) as Record<string, unknown>,
+      });
+      const chat = url.includes("chat/completions");
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            chat ? { object: "chat.completion", choices: [] } : { object: "response", output: [] }
+          ),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      );
+    };
+    const result = await executeProtocolDetect(
+      {
+        modelId: "gpt-5.6-terra",
+        variant: {
+          id: "router",
+          name: "router",
+          baseUrl: "https://llm-router.example.com/v1",
+          providerType: "openai",
+        },
+      },
+      "sk-test",
+      fetchImpl
+    );
+    expect(result.chat.status).toBe("supported");
+    expect(result.responses.status).toBe("supported");
+    const chat = bodies.find(item => item.url.includes("chat/completions"));
+    const responses = bodies.find(item => item.url.endsWith("/responses"));
+    expect(chat?.body.max_tokens).toBeUndefined();
+    expect(chat?.body.max_completion_tokens).toBe(16);
+    expect(responses?.body.max_output_tokens).toBe(16);
+    expect(responses?.body.max_tokens).toBeUndefined();
   });
 });

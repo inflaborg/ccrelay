@@ -1441,6 +1441,7 @@ export default function Providers() {
                 modelId={
                   customFirstModelId || (upstreamModels.models && upstreamModels.models[0]) || null
                 }
+                variant={testVariants?.[0] ?? null}
                 detectNonce={protocolDetectNonce}
                 onSwitch={next =>
                   setFormData(prev => ({
