@@ -356,8 +356,12 @@ base_url = "http://localhost:7575/openai"
 
 | 模式          | 认证行为                  | 适用场景                           |
 | ------------- | ------------------------- | ---------------------------------- |
-| `passthrough` | 保留原始认证头            | 官方 Claude API（OAuth）           |
+| `passthrough` | 保留原始认证头            | 必须由客户端自己发送登录信息的场景 |
 | `inject`      | 用提供商 API Key 替换认证 | 第三方提供商（GLM、OpenRouter 等） |
+
+新建提供商默认使用 `inject`。只有客户端必须转发自己的登录信息时才用 `passthrough`。该登录信息会原样交给上游，Anthropic、OpenAI 等可能把它当成不规范客户端。
+
+从 **0.3.7** 起，CCRelay 不再内置 Claude Official。请自行添加上游。升级时，只有出厂且未使用的 Official 会被删除。如果你改过它，或当前正在使用它，则会保留，并且可以像普通提供商一样禁用、改名或删除。
 
 ### 模型映射
 
@@ -545,8 +549,8 @@ gemini:
 
 | 设置              | 默认值     | 描述                 |
 | ----------------- | ---------- | -------------------- |
-| `defaultProvider` | `official` | 默认提供商 ID        |
-| `providers`       | `{...}`    | 提供商配置（见下方） |
+| `defaultProvider` | 空         | 默认提供商 ID。添加提供商之前为空 |
+| `providers`       | `{}`       | 提供商配置（见下方）。新安装时为空 |
 
 每个提供商支持：
 
@@ -554,7 +558,7 @@ gemini:
 | -------------- | ----------------- | ------------------------------------------------------------------------------ |
 | `name`         | —                 | 显示名称                                                                       |
 | `baseUrl`      | —                 | API 基础 URL                                                                   |
-| `mode`         | `"passthrough"`   | `passthrough`（保留认证）或 `inject`（替换认证）                               |
+| `mode`         | `"inject"`        | `passthrough`（保留认证）或 `inject`（替换认证）。新建提供商默认为 `inject` |
 | `providerType` | `"anthropic"`     | `"anthropic"`（Anthropic Messages）、`"openai"`（OpenAI Chat + Responses）、`"openai_chat"`（OpenAI Chat）或 `"openai_responses"`（OpenAI Responses）。旧版本不认识 `openai_responses`。 |
 | `platformRule` | `auto`            | 可选。`auto` 按主机名匹配。规则 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）会强制使用该规则。`none` 不套用平台规则。YAML 也接受 `platform_rule`。 |
 | `openaiCompat` | —                 | 可选的旧字段。未设置 `platformRule` 且主机名未匹配时，`azure_openai` 仍会做 Azure Chat 整形。建议改用 `platformRule`。 |
@@ -588,7 +592,7 @@ gemini:
 
 | 设置              | 默认值                                 | 描述                                                                                                   |
 | ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `configVersion`   | `"0.2.5"`                              | 配置架构版本。低于该版本的配置在启动时自动升级。                                                         |
+| `configVersion`   | `"0.3.7"`                              | 配置架构版本。低于该版本的配置在启动时自动升级。从 0.3.7 起，升级时会删除未使用的出厂 Official。 |
 | `routing.forward` | `[{path, provider}]`                   | 转发规则——首条匹配生效。`provider: "auto"` = 开启智能路由时走智能路由（未知模型 → 404），否则为当前提供商。未匹配 → 404。 |
 | `routing.block`   | `[{path, response, code, condition?}]` | 拦截规则——返回自定义响应。可选 `condition.providers`（白名单）和 `condition.providerNot`（排除列表）。 |
 
@@ -640,7 +644,7 @@ curl http://127.0.0.1:7575/openai/models \
   -H "Authorization: Bearer sk-ccrelay-your-key"
 ```
 
-**透传提供商**（如 `official`）要用 `Authorization` 传递客户端自己的登录信息，因此 CCRelay 密钥需要单独的请求头。对于 Claude Code，请从 `~/.claude/settings.json` 中删除 `ANTHROPIC_AUTH_TOKEN`，并添加：
+**透传提供商**要用 `Authorization` 传递客户端自己的登录信息，因此 CCRelay 密钥需要单独的请求头。该登录信息会转发给上游，Anthropic、OpenAI 等可能把它当成不规范客户端。对于 Claude Code，请从 `~/.claude/settings.json` 中删除 `ANTHROPIC_AUTH_TOKEN`，并添加：
 
 ```json
 {
@@ -755,7 +759,7 @@ webSearch:
 ### 完整配置示例
 
 ```yaml
-configVersion: "0.2.5"
+configVersion: "0.3.7"
 
 server:
   port: 7575
@@ -763,13 +767,6 @@ server:
   autoStart: true
 
 providers:
-  official:
-    name: "Claude Official"
-    baseUrl: "https://api.anthropic.com"
-    mode: "passthrough"
-    providerType: "anthropic"
-    enabled: true
-
   glm:
     name: "Z.AI-GLM-5"
     baseUrl: "https://api.z.ai/api/anthropic"
@@ -795,7 +792,7 @@ providers:
         model: "gemini-2.5-pro"
     enabled: true
 
-defaultProvider: "official"
+defaultProvider: "glm"
 
 routing:
   forward:

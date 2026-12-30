@@ -77,7 +77,7 @@ const DEFAULT_FORM: AddProviderRequest = {
   name: "",
   baseUrl: "",
   providerType: "anthropic",
-  mode: "passthrough",
+  mode: "inject",
   apiKey: "",
   enabled: true,
   authHeader: undefined,
@@ -429,7 +429,7 @@ export default function Providers() {
       providerType: provider.providerType,
       mode: provider.mode,
       apiKey: provider.apiKey || "",
-      enabled: provider.id === "official" ? true : provider.enabled,
+      enabled: provider.enabled,
       modelMap,
       vlModelMap: undefined,
       headers: undefined,
@@ -495,7 +495,6 @@ export default function Providers() {
     if (!formData.id || !formData.name || !formData.baseUrl) {
       return null;
     }
-    const isOfficial = editingProvider?.id === "official" || formData.id === "official";
     const customLines = customModelsText
       .split("\n")
       .map(l => l.trim())
@@ -512,11 +511,11 @@ export default function Providers() {
           ...formData,
           id: effectiveId,
           apiKey: apiKeyChanged ? formData.apiKey : undefined,
-          enabled: isOfficial ? true : formData.enabled,
+          enabled: formData.enabled,
         }
       : {
           ...formData,
-          enabled: isOfficial ? true : formData.enabled,
+          enabled: formData.enabled,
         };
 
     return {
@@ -604,7 +603,6 @@ export default function Providers() {
   const fieldEditIdInvalid =
     fieldEdit === "id" &&
     (fieldEditValue.trim() === "" ||
-      fieldEditValue === "official" ||
       (existingProviderIds.has(fieldEditValue) && fieldEditValue !== editingProvider?.id));
 
   const requestDelete = (provider: Provider) => {
@@ -647,9 +645,7 @@ export default function Providers() {
 
   const handleProviderCardClick = (provider: Provider) => {
     if (selectMode) {
-      if (provider.id !== "official") {
-        toggleSelect(provider.id);
-      }
+      toggleSelect(provider.id);
       return;
     }
     if (!provider.enabled) {
@@ -778,20 +774,14 @@ export default function Providers() {
   }, [aliasPrefix, customModelsText, formData.id, formData.modelMap]);
 
   const providers = (providersData?.providers || []).sort((a, b) => {
-    const sortGroup = (p: Provider) => {
-      if (p.id === "official") {
-        return 0;
-      }
-      return p.enabled ? 1 : 2;
-    };
-    const groupDiff = sortGroup(a) - sortGroup(b);
+    const groupDiff = Number(!a.enabled) - Number(!b.enabled);
     if (groupDiff !== 0) {
       return groupDiff;
     }
     return a.id.localeCompare(b.id, "en", { sensitivity: "base", numeric: true });
   });
 
-  const selectableProviders = providers.filter(p => p.id !== "official");
+  const selectableProviders = providers;
   const isAllSelected =
     selectedIds.size === selectableProviders.length && selectableProviders.length > 0;
   const pendingDeleteProviders = providers.filter(p => pendingDeleteIds.includes(p.id));
@@ -1088,36 +1078,30 @@ export default function Providers() {
                     <Card
                       title={
                         selectMode
-                          ? provider.id === "official"
-                            ? undefined
-                            : t("providers.selectProvider", { name: provider.name })
+                          ? t("providers.selectProvider", { name: provider.name })
                           : provider.enabled
                             ? t("providers.clickToSelect")
                             : t("providers.clickToEdit")
                       }
                       onClick={() => handleProviderCardClick(provider)}
-                      className={`p-0 gap-0 h-full min-w-0 overflow-hidden border group ${isActive ? srActiveClass : isPending ? "border-amber-600/50 bg-amber-600/5" : isSelected ? "border-foreground/30 bg-muted/40" : "border-border"} ${canPick || (selectMode && provider.id !== "official") || (!selectMode && !provider.enabled) ? "cursor-pointer" : ""} ${canPick && !isPending && !isActive ? "hover:border-primary/50" : ""} ${!provider.enabled ? "opacity-50" : ""}`}
+                      className={`p-0 gap-0 h-full min-w-0 overflow-hidden border group ${isActive ? srActiveClass : isPending ? "border-amber-600/50 bg-amber-600/5" : isSelected ? "border-foreground/30 bg-muted/40" : "border-border"} ${canPick || selectMode || (!selectMode && !provider.enabled) ? "cursor-pointer" : ""} ${canPick && !isPending && !isActive ? "hover:border-primary/50" : ""} ${!provider.enabled ? "opacity-50" : ""}`}
                     >
                       <CardHeader className="p-3 pb-1 overflow-hidden">
                         <div className="flex min-w-0 items-center gap-1">
                           {selectMode ? (
-                            provider.id !== "official" ? (
-                              <div
-                                className="shrink-0"
-                                onClick={e => e.stopPropagation()}
-                                onKeyDown={e => e.stopPropagation()}
-                              >
-                                <Checkbox
-                                  checked={isSelected}
-                                  onCheckedChange={() => toggleSelect(provider.id)}
-                                  aria-label={t("providers.selectProvider", {
-                                    name: provider.name,
-                                  })}
-                                />
-                              </div>
-                            ) : (
-                              <span className="size-4 shrink-0" />
-                            )
+                            <div
+                              className="shrink-0"
+                              onClick={e => e.stopPropagation()}
+                              onKeyDown={e => e.stopPropagation()}
+                            >
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() => toggleSelect(provider.id)}
+                                aria-label={t("providers.selectProvider", {
+                                  name: provider.name,
+                                })}
+                              />
+                            </div>
                           ) : null}
                           <CardTitle
                             className="min-w-0 flex-1 truncate text-xs font-medium leading-tight"
@@ -1242,14 +1226,9 @@ export default function Providers() {
                     <ContextMenuItem onClick={() => openDuplicateModal(provider)}>
                       {t("providers.contextMenu.duplicate")}
                     </ContextMenuItem>
-                    {provider.id !== "official" ? (
-                      <ContextMenuItem
-                        variant="destructive"
-                        onClick={() => requestDelete(provider)}
-                      >
-                        {t("providers.contextMenu.delete")}
-                      </ContextMenuItem>
-                    ) : null}
+                    <ContextMenuItem variant="destructive" onClick={() => requestDelete(provider)}>
+                      {t("providers.contextMenu.delete")}
+                    </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
               );
@@ -1338,18 +1317,16 @@ export default function Providers() {
                         value={formData.id}
                         disabled
                       />
-                      {editingProvider.id !== "official" ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-8 w-8 shrink-0 p-0"
-                          title={t("providers.modal.editField")}
-                          onClick={() => openFieldEdit("id")}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      ) : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 w-8 shrink-0 p-0"
+                        title={t("providers.modal.editField")}
+                        onClick={() => openFieldEdit("id")}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   ) : (
                     <Input
@@ -1370,25 +1347,12 @@ export default function Providers() {
                   <div className="flex items-center gap-2 h-8">
                     <Checkbox
                       id="enabled"
-                      disabled={editingProvider?.id === "official" || formData.id === "official"}
-                      checked={
-                        editingProvider?.id === "official" || formData.id === "official"
-                          ? true
-                          : (formData.enabled ?? true)
-                      }
+                      checked={formData.enabled ?? true}
                       onCheckedChange={checked => updateForm("enabled", checked === true)}
                     />
                     <Label htmlFor="enabled" className="text-xs font-normal whitespace-nowrap">
                       {t("providers.modal.enabled")}
                     </Label>
-                    {(editingProvider?.id === "official" || formData.id === "official") && (
-                      <span
-                        className="text-[10px] text-muted-foreground"
-                        title={t("providers.modal.alwaysOnTooltip")}
-                      >
-                        {t("providers.modal.alwaysOn")}
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1823,11 +1787,6 @@ export default function Providers() {
                 }}
                 autoFocus
               />
-              {fieldEdit === "id" && fieldEditValue === "official" ? (
-                <p className="text-[10px] text-destructive">
-                  {t("providers.modal.idCannotBeOfficial")}
-                </p>
-              ) : null}
               {fieldEdit === "id" &&
               fieldEditValue &&
               existingProviderIds.has(fieldEditValue) &&

@@ -88,7 +88,7 @@ export const ProviderConfigSchema = z.object({
   name: z.string().min(1),
   baseUrl: z.string().url().or(z.string().min(1)).optional(),
   base_url: z.string().url().or(z.string().min(1)).optional(),
-  mode: ProviderModeSchema.default("passthrough"),
+  mode: ProviderModeSchema.default("inject"),
   providerType: ProviderTypeSchema.optional(),
   provider_type: ProviderTypeSchema.optional(),
   apiKey: z.string().optional(),

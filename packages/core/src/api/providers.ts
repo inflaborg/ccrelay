@@ -178,7 +178,7 @@ export async function handleAddProvider(
     const existingProvider = configManager.getProvider(body.id);
 
     // Build provider config - preserve existing apiKey when editing
-    const effectiveEnabled = body.id === "official" ? true : (body.enabled ?? true);
+    const effectiveEnabled = body.enabled ?? true;
     const providerConfig: ProviderConfigInput = {
       name: body.name,
       baseUrl: body.baseUrl,
@@ -333,11 +333,6 @@ export async function handleRenameProvider(
 
     if (body.newId === body.oldId) {
       sendJson(res, 400, { status: "error", message: "newId must differ from oldId" });
-      return;
-    }
-
-    if (body.oldId === "official" || body.newId === "official") {
-      sendJson(res, 400, { status: "error", message: "Cannot rename the official provider" });
       return;
     }
 
@@ -533,7 +528,7 @@ export async function handleExportProviders(
 
   try {
     const body = await parseJsonBody<{ ids?: string[] }>(req);
-    const ids = (body.ids ?? []).filter(id => id !== "official");
+    const ids = body.ids ?? [];
 
     if (ids.length === 0) {
       sendJson(res, 400, { status: "error", message: "No provider ids provided" });
@@ -599,9 +594,6 @@ export async function handleImportProviders(
 
     for (const p of providers) {
       if (!p.id || !p.name || !p.baseUrl || !p.providerType || !p.mode) {
-        continue;
-      }
-      if (p.id === "official") {
         continue;
       }
       const providerConfig: ProviderConfigInput = {

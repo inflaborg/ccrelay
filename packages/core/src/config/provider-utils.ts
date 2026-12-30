@@ -48,15 +48,14 @@ export function parseProvider(id: string, config: ProviderConfigInput): Provider
     id,
     name: config.name || id,
     baseUrl,
-    mode: config.mode,
+    mode: config.mode ?? "inject",
     providerType,
     apiKey,
     authHeader: authHeader || "authorization",
     modelMap: modelMap && modelMap.length > 0 ? modelMap : undefined,
     vlModelMap: vlModelMap && vlModelMap.length > 0 ? vlModelMap : undefined,
     headers: config.headers ?? {},
-    // `official` is always on; YAML may be hand-edited to false
-    enabled: id === "official" ? true : config.enabled !== false,
+    enabled: config.enabled !== false,
     ...(useCustomModelsList
       ? {
           useCustomModelsList: true,
@@ -71,19 +70,17 @@ export function parseProvider(id: string, config: ProviderConfigInput): Provider
 }
 
 /**
- * Rebuild a providers map with stable key order for YAML: `official` first when present,
- * then remaining ids sorted with English locale and numeric awareness.
+ * Rebuild a providers map with stable key order for YAML: ids sorted with English
+ * locale and numeric awareness.
  */
 export function sortProviderMapKeys<T>(providers: Record<string, T>): Record<string, T> {
   const keys = Object.keys(providers);
   if (keys.length === 0) {
     return {};
   }
-  const rest = keys.filter(k => k !== "official");
-  rest.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true }));
-  const ordered = keys.includes("official") ? (["official", ...rest] as const) : rest;
+  keys.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true }));
   const out: Record<string, T> = {};
-  for (const k of ordered) {
+  for (const k of keys) {
     out[k] = providers[k];
   }
   return out;
