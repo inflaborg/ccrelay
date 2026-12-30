@@ -155,7 +155,7 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 아래 각 행은 동작을 확인한 제공자입니다. CCRelay는 `baseUrl`의 호스트 이름으로 제공자를 구분합니다.
 
 - **표에 있는 호스트**: 형식을 변환하고, 도구, 메시지, 요청 세부 사항을 벤더에 맞게 조정합니다.
-- **그 밖의 호스트**: 형식만 변환합니다.
+- **그 밖의 호스트**: `platformRule`을 설정하거나 “골라 주기”를 쓰지 않으면 형식만 변환합니다.
 - **클라이언트와 제공자의 형식이 같을 필요는 없습니다.** 표는 제공자가 지원하는 API를 보여 줍니다. 서로 다르면 CCRelay가 변환합니다.
 - **웹 검색 서버 도구** 열은 제공자 자체 API 중 어디에서 웹 검색을 할 수 있는지 보여 줍니다.
 
@@ -171,7 +171,7 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 | **xAI Grok**(`api.x.ai`, `api.grok.com`)                               | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | _그 밖의 호스트_                                                       | _경우에 따라 다름_       | _경우에 따라 다름_         | _경우에 따라 다름_     | 일반 변환만              |
 
-Azure에 올라간 Grok은 Azure OpenAI 행을 사용합니다. 제공자를 Azure 호환 호스트로 지정하고 Azure OpenAI 호환을 켜야 CCRelay가 Grok 도구 보정을 적용합니다.
+Azure에 올라간 Grok은 Azure OpenAI 행을 사용합니다. 제공자를 Azure 호환 호스트로 지정하고 `platformRule`을 `azure-openai`로 설정해야 CCRelay가 Grok 도구 보정을 적용합니다. 회사 도메인에서는 제공자 양식이나 일반 마법사 엔드포인트에서 “골라 주기”를 누르세요. 테스트는 소량의 과금 요청을 보내고 규칙을 추천합니다.
 
 **스크린샷(CCRelay를 거친 Claude Code)**
 
@@ -553,7 +553,8 @@ gemini:
 | `baseUrl`      | —                 | API 베이스 URL                                                                               |
 | `mode`         | `"passthrough"`   | `passthrough`(인증 유지) 또는 `inject`(인증 교체)                                            |
 | `providerType` | `"anthropic"`     | `"anthropic"`, `"openai"`(완전 통과), 또는 `"openai_chat"`(Chat Completions만)              |
-| `openaiCompat` | —                 | 선택. 사용자 지정 도메인에서 Azure Chat 형태를 쓰려면 `azure_openai`를 설정합니다(공식 `*.cognitiveservices.azure.com`은 자동 감지됩니다) |
+| `platformRule` | `auto`            | 선택. `auto`는 호스트 이름으로 맞춥니다. 규칙 id(`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`)는 해당 규칙을 강제합니다. `none`은 플랫폼 규칙을 적용하지 않습니다. YAML은 `platform_rule`도 받습니다. |
+| `openaiCompat` | —                 | 선택 레거시 필드. `platformRule`이 없고 호스트 이름이 맞지 않을 때 `azure_openai`는 계속 Azure Chat 형태를 적용합니다. `platformRule`을 권장합니다. |
 | `singleLeadingSystem` | —          | 선택. `true`이면 Chat Completions 요청의 system과 developer를 하나로 합쳐 맨 앞에 둡니다. YAML은 `single_leading_system`도 받습니다. |
 | `apiKey`       | —                 | inject 모드용 API 키. `${ENV_VAR}`를 지원합니다.                                             |
 | `authHeader`   | `"authorization"` | 인증 헤더 이름                                                                               |

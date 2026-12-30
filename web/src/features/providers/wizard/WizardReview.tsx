@@ -37,6 +37,12 @@ export function WizardReview({ previewResult }: WizardReviewProps) {
             <div className="text-muted-foreground truncate mt-0.5" title={p.baseUrl}>
               {p.baseUrl}
             </div>
+            <div className="text-muted-foreground mt-0.5">
+              {t("providers.platformRule.label")}:{" "}
+              {t(
+                `providers.platformRule.ids.${p.platformRule && p.platformRule !== "auto" ? p.platformRule : "auto"}`
+              )}
+            </div>
           </li>
         ))}
       </ul>

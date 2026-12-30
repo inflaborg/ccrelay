@@ -29,6 +29,8 @@ import type {
   WizardProbeModelsResponse,
   WizardEndpointTestRequest,
   WizardEndpointTestResponse,
+  RuleTestRequest,
+  RuleTestEvent,
   SmartRoutingCatalogResponse,
   AliasDriftResponse,
   WebSearchStatusResponse,
@@ -340,6 +342,51 @@ export const api = {
     signal?: AbortSignal
   ): Promise<WizardEndpointTestResponse> =>
     fetchWizardPostJson<WizardEndpointTestResponse>("/wizard/endpoint-test", body, signal),
+
+  wizardRuleTest: async (
+    body: RuleTestRequest,
+    signal: AbortSignal | undefined,
+    onEvent: (event: RuleTestEvent) => void
+  ): Promise<void> => {
+    const response = await fetch(`${API_BASE}/wizard/rule-test`, {
+      method: "POST",
+      headers: buildDefaultHeaders(true),
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+      };
+      throw new Error(data.message || data.error || `HTTP ${response.status}`);
+    }
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error("Empty rule-test stream");
+    }
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed) {
+          onEvent(JSON.parse(trimmed) as RuleTestEvent);
+        }
+      }
+    }
+    const tail = buffer.trim();
+    if (tail) {
+      onEvent(JSON.parse(tail) as RuleTestEvent);
+    }
+  },
 
   getSmartRoutingCatalog: (): Promise<SmartRoutingCatalogResponse> =>
     fetchAPI("/smart-routing/catalog"),

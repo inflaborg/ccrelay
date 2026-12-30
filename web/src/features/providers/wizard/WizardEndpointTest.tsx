@@ -26,6 +26,8 @@ export interface WizardEndpointTestProps {
   /** Upstream GET /models result when custom list is off */
   probeModels: string[] | null;
   disabled?: boolean;
+  /** Shown when a connection test returns 400, so the user can pick a platform rule. */
+  onPickRules?: () => void;
 }
 
 function StatusGlyph({ line }: { line: VariantTestLine }) {
@@ -74,6 +76,7 @@ export function WizardEndpointTest({
   customFirstModelId,
   probeModels,
   disabled = false,
+  onPickRules,
 }: WizardEndpointTestProps) {
   const { t } = useTranslation();
   const { state, runTest, abort } = useEndpointTest();
@@ -236,6 +239,16 @@ export function WizardEndpointTest({
               </span>
             ))}
           </div>
+        ) : null}
+        {onPickRules &&
+        state.variants.some(line => line.status === "fail" && line.httpStatus === 400) ? (
+          <button
+            type="button"
+            className="text-xs text-primary underline-offset-2 hover:underline"
+            onClick={onPickRules}
+          >
+            {t("providers.platformRule.pickForMe")}
+          </button>
         ) : null}
       </div>
 

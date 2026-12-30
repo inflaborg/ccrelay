@@ -24,6 +24,9 @@ import { WizardReview, type WizardPreviewResult } from "./WizardReview";
 import { useUpstreamModels } from "./useUpstreamModels";
 import { WizardEndpointTest } from "./WizardEndpointTest";
 import type { TestVariantInput } from "./useEndpointTest";
+import { PlatformRuleField } from "../PlatformRuleField";
+import { RuleTestDialog } from "../RuleTestDialog";
+import type { PlatformRuleSetting } from "@ccrelay/shared/platformRules";
 
 export type WizardPhase = "choose" | "brand";
 
@@ -74,6 +77,8 @@ export function WizardDialog({
   const [useCustomModels, setUseCustomModels] = useState(true);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [platformRule, setPlatformRule] = useState<PlatformRuleSetting>("auto");
+  const [ruleTestOpen, setRuleTestOpen] = useState(false);
 
   const resolvedBaseForProbe = useMemo(() => {
     if (!preset) {
@@ -123,6 +128,8 @@ export function WizardDialog({
         setUseCustomModels(r.useCustomModels);
         setSubmitError(null);
         setBusy(false);
+        setPlatformRule("auto");
+        setRuleTestOpen(false);
       }
       onOpenChange(next);
     },
@@ -145,6 +152,8 @@ export function WizardDialog({
     setModelIdsText(p.defaultCustomModels ? defaultModelIdsAsText(p) : "");
     setClaudeSupport(true);
     setSubmitError(null);
+    const presetRule = p.variants[0]?.overrides?.platformRule;
+    setPlatformRule(typeof presetRule === "string" ? (presetRule as PlatformRuleSetting) : "auto");
   }, []);
 
   const handleBackToChoose = useCallback(() => {
@@ -159,6 +168,8 @@ export function WizardDialog({
     setClaudeSupport(r.claudeSupport);
     setUseCustomModels(r.useCustomModels);
     setSubmitError(null);
+    setPlatformRule("auto");
+    setRuleTestOpen(false);
   }, []);
 
   const previewResult: WizardPreviewResult | null = useMemo(() => {
@@ -180,6 +191,7 @@ export function WizardDialog({
       useCustomModels,
       aliasPrefix,
       existingProviderIds,
+      platformRule,
     };
     try {
       return { ok: true, preview: generateProviders(preset, wi) };
@@ -197,6 +209,7 @@ export function WizardDialog({
     useCustomModels,
     aliasPrefix,
     existingProviderIds,
+    platformRule,
   ]);
 
   const credentialFields: WizardCredentialsFields = useMemo(
@@ -306,6 +319,32 @@ export function WizardDialog({
                   claudeSupport={claudeSupport}
                   onClaudeSupportChange={setClaudeSupport}
                 />
+                {preset.id === "generic-openai-chat" ||
+                preset.id === "generic-anthropic" ||
+                preset.id === "azure-openai" ? (
+                  <div className="mt-4">
+                    <PlatformRuleField
+                      providerType={preset.variants[0]?.providerType ?? "openai_chat"}
+                      baseUrl={resolvedBaseForProbe}
+                      value={platformRule}
+                      onChange={setPlatformRule}
+                      onPickForMe={() => setRuleTestOpen(true)}
+                      pickDisabledReason={
+                        !resolvedBaseForProbe
+                          ? t("providers.ruleTest.needUrl")
+                          : !apiKey.trim()
+                            ? t("providers.ruleTest.needKey")
+                            : !(customFirstModelId || upstreamModels.models?.[0])
+                              ? t("providers.ruleTest.needModel")
+                              : undefined
+                      }
+                    />
+                  </div>
+                ) : (
+                  <p className="mt-4 text-[10px] text-muted-foreground">
+                    {t("wizard.help.enterpriseDomain")}
+                  </p>
+                )}
               </div>
 
               <div className="border-t border-border pt-8">
@@ -339,6 +378,7 @@ export function WizardDialog({
                 customFirstModelId={customFirstModelId}
                 probeModels={useCustomModels ? null : upstreamModels.models}
                 disabled={busy}
+                onPickRules={() => setRuleTestOpen(true)}
               />
               <div className="ml-auto flex w-full shrink-0 flex-wrap justify-end gap-2 sm:w-auto">
                 <Button
@@ -379,6 +419,29 @@ export function WizardDialog({
           )}
         </DialogFooter>
       </DialogContent>
+      <RuleTestDialog
+        open={ruleTestOpen}
+        onOpenChange={setRuleTestOpen}
+        variant={
+          previewResult?.ok && previewResult.preview[0]
+            ? {
+                ...previewResult.preview[0],
+                platformRule,
+              }
+            : null
+        }
+        apiKey={apiKey}
+        modelIds={
+          useCustomModels
+            ? modelIdsText
+                .split("\n")
+                .map(line => line.trim().split(";")[0]?.trim() ?? "")
+                .filter(Boolean)
+            : (upstreamModels.models ?? [])
+        }
+        fingerprint={[resolvedBaseForProbe, probeProviderType, apiKey, modelIdsText].join("|")}
+        onAdopt={setPlatformRule}
+      />
     </Dialog>
   );
 }

@@ -155,7 +155,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 下表每一行都是我们测试过的提供商。CCRelay 根据 `baseUrl` 中的主机名识别提供商。
 
 - **表中列出的主机**：转换格式，并针对该厂商修正工具、消息和请求细节。
-- **其他主机**：只转换格式。
+- **其他主机**：只转换格式，除非设置了 `platformRule`，或使用了「帮我选」。
 - **客户端不必与提供商使用同一种格式。** 表中列出的是提供商支持的接口；两边不同时由 CCRelay 转换。
 - **服务端联网搜索工具**一列表示提供商自己的哪个接口能联网搜索。
 
@@ -171,7 +171,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 | **xAI Grok**（`api.x.ai`、`api.grok.com`）                            | 不支持                   | 支持                       | 不支持                 | 不支持             |
 | _其他主机_                                                            | _视情况_                 | _视情况_                   | _视情况_               | 仅通用转换         |
 
-Azure 上的 Grok 使用 Azure OpenAI 这一行。把提供商指向 Azure 兼容主机，并打开 Azure OpenAI 兼容，CCRelay 才会应用 Grok 的工具修正。
+Azure 上的 Grok 使用 Azure OpenAI 这一行。把提供商指向 Azure 兼容主机，并把 `platformRule` 设为 `azure-openai`，CCRelay 才会应用 Grok 的工具修正。企业域名可在提供商表单或通用向导端点里点「帮我选」。测试会发送少量计费请求，并给出规则建议。
 
 **截图示例（Claude Code 经 CCRelay）**
 
@@ -553,7 +553,8 @@ gemini:
 | `baseUrl`      | —                 | API 基础 URL                                                                   |
 | `mode`         | `"passthrough"`   | `passthrough`（保留认证）或 `inject`（替换认证）                               |
 | `providerType` | `"anthropic"`     | `"anthropic"`、`"openai"`（完全透传）或 `"openai_chat"`（仅 Chat Completions） |
-| `openaiCompat` | —                 | 可选。自定义域名上的 Azure Chat 整形设为 `azure_openai`（官方 `*.cognitiveservices.azure.com` 会自动识别） |
+| `platformRule` | `auto`            | 可选。`auto` 按主机名匹配。规则 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）会强制使用该规则。`none` 不套用平台规则。YAML 也接受 `platform_rule`。 |
+| `openaiCompat` | —                 | 可选的旧字段。未设置 `platformRule` 且主机名未匹配时，`azure_openai` 仍会做 Azure Chat 整形。建议改用 `platformRule`。 |
 | `singleLeadingSystem` | —          | 可选。为 `true` 时，Chat Completions 请求会把全部 system 与 developer 合并成一条并放到最前。YAML 也接受 `single_leading_system`。 |
 | `apiKey`       | —                 | inject 模式的 API Key。支持 `${ENV_VAR}`。                                     |
 | `authHeader`   | `"authorization"` | 认证头名称                                                                     |

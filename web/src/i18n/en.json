@@ -614,7 +614,97 @@
     "inUse": "In use: {{name}}",
     "pendingSelect": "Selected: {{name}}",
     "clickToSelect": "Click to select this provider",
-    "clickToEdit": "Click to edit this provider"
+    "clickToEdit": "Click to edit this provider",
+    "platformRule": {
+      "label": "Platform rule",
+      "pickForMe": "Pick for me",
+      "detected": "Detected: {{name}}",
+      "unmatched": "No platform detected. If you are unsure, click Pick for me.",
+      "manualHelp": "This rule is used even when the hostname does not match.",
+      "openaiPassthrough": "OpenAI (Full) forwards Responses requests unchanged. If the upstream only speaks Chat Completions, choose OpenAI (Chat Only).",
+      "ids": {
+        "auto": "Automatic",
+        "none": "No platform rule",
+        "glm": "GLM",
+        "xiaomimimo": "Xiaomi MiMo",
+        "xiaomimimo-token-plan": "Xiaomi MiMo Token Plan",
+        "minimax": "MiniMax",
+        "azure-openai": "Azure OpenAI",
+        "gemini": "Google Gemini",
+        "deepseek": "DeepSeek",
+        "longcat": "LongCat",
+        "xai": "xAI Grok"
+      }
+    },
+    "ruleTest": {
+      "title": "Pick a platform rule",
+      "costHint": "This sends about 15 small requests. The upstream bills them as usual.",
+      "model": "Test model",
+      "webSearch": "Include web search",
+      "webSearchHelp": "Off by default for OpenAI providers because search may be billed separately. On by default for Anthropic providers.",
+      "needUrl": "Enter a base URL first.",
+      "needKey": "Enter an API key first.",
+      "needModel": "Enter at least one model first.",
+      "start": "Start",
+      "cancel": "Cancel test",
+      "progress": "Checked {{done}} of about {{total}}",
+      "details": "Per-rule results",
+      "useRule": "Use this rule",
+      "stale": "The endpoint settings changed. Run the test again before adopting a rule.",
+      "outcome": {
+        "recommended": "Recommended: {{rule}}",
+        "equivalent": "Several rules behaved the same. Suggested: {{rule}}",
+        "no_match": "No rule passed. Check the upstream error below.",
+        "unreachable": "Could not reach the endpoint. Fix the URL, key, or model first."
+      },
+      "case": {
+        "chat": "Chat",
+        "tools": "Tools",
+        "web_search": "Web search",
+        "stream": "Stream"
+      },
+      "status": {
+        "pass": "Pass",
+        "degraded": "Degraded",
+        "fail": "Fail",
+        "unsupported": "Unsupported",
+        "inconclusive": "Inconclusive"
+      },
+      "reason": {
+        "all_failed": "Every candidate failed.",
+        "all_inconclusive": "Results were inconclusive, often because of rate limits or timeouts.",
+        "equivalent_rules": "More than one rule produced the same result.",
+        "keep_auto": "Automatic matching already selects this rule.",
+        "single_best": "This rule ranked highest on the checks that ran.",
+        "only_tools_passed": "Only this rule passed the tool-call check.",
+        "fingerprint": "The upstream response included a known platform field.",
+        "missing_fields": "URL, key, or model is missing.",
+        "cancelled": "The test was cancelled.",
+        "auth": "Authentication failed.",
+        "html": "The endpoint returned HTML.",
+        "network": "The endpoint could not be reached.",
+        "empty_text": "The converted reply had no text.",
+        "think_tag_leak": "Thinking tags leaked into the visible reply.",
+        "effort_dropped": "The requested reasoning effort was dropped.",
+        "tools_dropped": "Tools were removed before the request was sent.",
+        "no_tool_call": "The model did not call the tool.",
+        "wrong_tool": "The model called the wrong tool.",
+        "invalid_tool_args": "Tool arguments were not valid JSON.",
+        "missing_tool_field": "A required tool argument was missing.",
+        "search_not_executed": "Web search did not run.",
+        "empty_stream": "The stream was empty.",
+        "stream_order": "Stream events were out of order.",
+        "stream_end": "The stream ended without a stop event.",
+        "stream_usage": "The stream start event was missing usage fields.",
+        "upstream_rejected": "The upstream rejected the request.",
+        "rate_limited": "The upstream rate-limited the request.",
+        "upstream_error": "The upstream returned a server error.",
+        "unreachable": "The endpoint could not be reached.",
+        "convert_failed": "The response could not be converted.",
+        "timeout": "The request timed out.",
+        "missing_response": "No response was stored for this rule."
+      }
+    }
   },
   "wizard": {
     "title": "Add provider",
@@ -672,7 +762,7 @@
       "empty": "Endpoint returned no models."
     },
     "test": {
-      "button": "Test",
+      "button": "Test connection",
       "testing": "Testing…",
       "pass": "OK",
       "fail": "Failed",
@@ -689,7 +779,7 @@
       "serverError": "Server error ({{status}})",
       "clientError": "Request rejected ({{status}})",
       "htmlResponse": "Got HTML (proxy misconfigured?)",
-      "timeout": "Timed out (5s)",
+      "timeout": "Timed out (30s)",
       "formatError": "Unexpected response format"
     },
     "placeholder": {
@@ -700,7 +790,8 @@
       "customEndpoint": "Paste your upstream base URL (must match the protocol you chose: OpenAI Chat or Anthropic Messages).",
       "presetEndpointDefault": "Official API URL by default; edit if you use another host or proxy.",
       "models": "One upstream model id per line. Use id;display name to set a custom display name (semicolon separates id from name).",
-      "claudeSupport": "Enables alias mapping for Cowork clients: each model gets a claude-{hash} alias in the model list; clients sending x-ccrelay-model-alias header will see aliases instead of real ids. Also adds claude-* and gpt-* wildcard patterns mapped to the first model for Claude Code and Codex."
+      "claudeSupport": "Enables alias mapping for Cowork clients: each model gets a claude-{hash} alias in the model list; clients sending x-ccrelay-model-alias header will see aliases instead of real ids. Also adds claude-* and gpt-* wildcard patterns mapped to the first model for Claude Code and Codex.",
+      "enterpriseDomain": "If you use a company domain, choose a generic endpoint instead of this official preset."
     },
     "confirm": {
       "lead": "These providers will be created:",

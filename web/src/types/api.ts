@@ -25,6 +25,8 @@ export interface Provider {
   webSearchEnabled?: boolean;
   /** When `azure_openai`, apply Azure Chat Completions sanitization (custom domains). */
   openaiCompat?: "default" | "azure_openai";
+  /** Manual platform rule. Omit or `auto` to match by hostname. */
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
 }
@@ -77,6 +79,8 @@ export interface AddProviderRequest {
   customModelsList?: string[];
   /** When `azure_openai`, apply Azure Chat Completions sanitization (custom domains). */
   openaiCompat?: "default" | "azure_openai";
+  /** Manual platform rule. Omit or `auto` to match by hostname. */
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
 }
@@ -687,11 +691,39 @@ export interface WizardEndpointVariantInput {
   vlModelMap?: ModelMapEntry[];
   modelMappingEnabled?: boolean;
   openaiCompat?: "default" | "azure_openai";
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
   useCustomModelsList?: boolean;
   customModelsList?: string[];
 }
+
+export interface RuleTestRequest {
+  apiKey?: string;
+  providerId?: string;
+  modelId: string;
+  variant: WizardEndpointVariantInput;
+  includeWebSearch?: boolean;
+}
+
+export type RuleTestEvent =
+  | { type: "start"; candidates: string[]; requestCount: number }
+  | {
+      type: "case";
+      rule: string;
+      case: "chat" | "tools" | "web_search" | "stream";
+      status: "pass" | "degraded" | "fail" | "unsupported" | "inconclusive";
+      reason?: string;
+      httpStatus?: number;
+      upstreamError?: string;
+    }
+  | {
+      type: "done";
+      outcome: "recommended" | "equivalent" | "no_match" | "unreachable";
+      rule?: string;
+      equivalentRules?: string[];
+      reasons: string[];
+    };
 
 export interface WizardEndpointTestRequest {
   apiKey?: string;

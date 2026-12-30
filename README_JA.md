@@ -155,7 +155,7 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 下表の各行は、動作を確認したプロバイダーです。CCRelay は `baseUrl` のホスト名でプロバイダーを判別します。
 
 - **表にあるホスト**: 形式の変換に加えて、ツール、メッセージ、リクエストの細部をベンダーに合わせて調整します。
-- **その他のホスト**: 形式の変換のみです。
+- **その他のホスト**: `platformRule` を設定するか「選んでもらう」を使わない限り、形式の変換のみです。
 - **クライアントとプロバイダーの形式が同じである必要はありません。** 表はプロバイダーが提供する API を示します。異なる場合は CCRelay が変換します。
 - **ウェブ検索サーバーツール** の列は、プロバイダー自身のどの API でウェブ検索ができるかを示します。
 
@@ -171,7 +171,7 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 | **xAI Grok**（`api.x.ai`、`api.grok.com`）                             | 非対応                   | 対応                       | 非対応                 | 非対応                   |
 | _その他のホスト_                                                       | _場合による_             | _場合による_               | _場合による_           | 汎用変換のみ             |
 
-Azure 上の Grok は Azure OpenAI の行を使います。プロバイダーを Azure 互換ホストに向け、Azure OpenAI 互換を有効にすると、CCRelay が Grok 向けのツール修正を適用します。
+Azure 上の Grok は Azure OpenAI の行を使います。プロバイダーを Azure 互換ホストに向け、`platformRule` を `azure-openai` にすると、CCRelay が Grok 向けのツール修正を適用します。企業ドメインでは、プロバイダーフォームまたは汎用ウィザードで「選んでもらう」を押します。テストは少数の課金リクエストを送り、規則を提案します。
 
 **スクリーンショット（CCRelay 経由の Claude Code）**
 
@@ -553,7 +553,8 @@ gemini:
 | `baseUrl`      | —                 | API のベース URL                                                                             |
 | `mode`         | `"passthrough"`   | `passthrough`（認証を保持）または `inject`（認証を置き換え）                                 |
 | `providerType` | `"anthropic"`     | `"anthropic"`、`"openai"`（完全パススルー）、または `"openai_chat"`（Chat Completions のみ） |
-| `openaiCompat` | —                 | 任意。カスタムドメインで Azure Chat の整形をするには `azure_openai` を設定します（公式の `*.cognitiveservices.azure.com` は自動検出されます） |
+| `platformRule` | `auto`            | 任意。`auto` はホスト名で照合します。規則 id（`glm`、`xiaomimimo`、`xiaomimimo-token-plan`、`minimax`、`azure-openai`、`gemini`、`deepseek`、`longcat`、`xai`）はその規則を強制します。`none` はプラットフォーム規則を適用しません。YAML では `platform_rule` も使えます。 |
+| `openaiCompat` | —                 | 任意の旧フィールド。`platformRule` が未設定でホスト名が一致しないとき、`azure_openai` は引き続き Azure Chat の整形を行います。`platformRule` を推奨します。 |
 | `singleLeadingSystem` | —          | 任意。`true` のとき、Chat Completions リクエストの system と developer を1件にまとめて先頭に置きます。YAML は `single_leading_system` も受け付けます。 |
 | `apiKey`       | —                 | inject モード用の API キー。`${ENV_VAR}` に対応します。                                      |
 | `authHeader`   | `"authorization"` | 認証ヘッダー名                                                                               |

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+**Config**
+
+- Each provider can set `platformRule` to keep automatic hostname matching, force one built-in rule, or turn platform rules off. Enterprise domains can use the same vendor fixes as the official hosts.
+
+**UI**
+
+- The provider form and wizard can pick a platform rule, show what automatic matching detected, and run **Pick for me** to test the applicable rules and adopt a recommendation.
+
+### Fixed
+
+**Protocol/Conversion**
+
+- Azure Grok tool schemas keep root-level properties when union branches only list required fields.
+
 ## [0.3.7] - 2026-12-28 (pre-release)
 
 Pre-release line for 0.3.7.

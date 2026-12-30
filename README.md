@@ -155,7 +155,7 @@ The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMa
 Each row below is a provider we have tested. CCRelay recognizes a provider by the hostname in its `baseUrl`.
 
 - **Listed hosts** get format conversion plus vendor-specific fixes for tools, messages, and request details.
-- **Other hosts** get format conversion only.
+- **Other hosts** get format conversion only, unless you set `platformRule` or use **Pick for me**.
 - **Your client does not need to use the same format as the provider.** The table shows what the provider offers; CCRelay converts when the two differ.
 - **Web Search Server Tools** shows which of the provider's own APIs can search the web.
 
@@ -171,7 +171,7 @@ Each row below is a provider we have tested. CCRelay recognizes a provider by th
 | **xAI Grok** (`api.x.ai`, `api.grok.com`)                                  | Not supported            | Supported                  | Not supported          | Not supported           |
 | _Other hosts_                                                              | _Varies_                 | _Varies_                   | _Varies_               | Generic conversion only |
 
-Azure-hosted Grok uses the Azure OpenAI row. Point the provider at the Azure-compatible host and set Azure OpenAI compatibility so CCRelay can apply the Grok tool fixes.
+Azure-hosted Grok uses the Azure OpenAI row. Point the provider at the Azure-compatible host and set `platformRule` to `azure-openai` so CCRelay can apply the Grok tool fixes. On a company domain, open the provider form or a generic wizard endpoint and click **Pick for me**. The test sends a small number of billed requests and recommends a rule.
 
 **Screenshots (Claude Code through CCRelay)**
 
@@ -553,7 +553,8 @@ Each provider supports:
 | `baseUrl`      | —                 | API base URL                                                                             |
 | `mode`         | `"passthrough"`   | `passthrough` (keep auth) or `inject` (replace auth)                                     |
 | `providerType` | `"anthropic"`     | `"anthropic"`, `"openai"` (full passthrough), or `"openai_chat"` (Chat Completions only) |
-| `openaiCompat` | —                 | Optional. Set `azure_openai` for Azure Chat shaping on custom domains (official `*.cognitiveservices.azure.com` is auto-detected) |
+| `platformRule` | `auto`            | Optional. `auto` matches by hostname. A rule id (`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`) forces that rule. `none` applies no platform rule. YAML also accepts `platform_rule`. |
+| `openaiCompat` | —                 | Optional legacy field. `azure_openai` still applies Azure Chat shaping when `platformRule` is unset and the hostname does not match. Prefer `platformRule`. |
 | `singleLeadingSystem` | —          | Optional. When `true`, Chat Completions requests merge every system and developer message into one and place it first. YAML also accepts `single_leading_system`. |
 | `apiKey`       | —                 | API key for inject mode. Supports `${ENV_VAR}`.                                          |
 | `authHeader`   | `"authorization"` | Auth header name                                                                         |

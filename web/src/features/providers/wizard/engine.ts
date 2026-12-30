@@ -346,6 +346,10 @@ export function generateProviders(preset: PartnerPreset, input: WizardInput): Ad
       ...(variant.overrides as Partial<AddProviderRequest> | undefined),
     };
 
+    if (input.platformRule && input.platformRule !== "auto") {
+      req.platformRule = input.platformRule;
+    }
+
     if (authHeader) {
       req.authHeader = authHeader;
     }
