@@ -168,7 +168,10 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 | **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                    | 対応                     | 対応                       | 非対応                 | 非対応                   |
 | **Google Gemini**（OpenAI 互換、`generativelanguage.googleapis.com`）  | 非対応                   | 対応                       | 非対応                 | 非対応                   |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                    | 非対応                   | 対応                       | 対応                   | Responses API のみ       |
+| **xAI Grok**（`api.x.ai`、`api.grok.com`）                             | 非対応                   | 対応                       | 非対応                 | 非対応                   |
 | _その他のホスト_                                                       | _場合による_             | _場合による_               | _場合による_           | 汎用変換のみ             |
+
+Azure 上の Grok は Azure OpenAI の行を使います。プロバイダーを Azure 互換ホストに向け、Azure OpenAI 互換を有効にすると、CCRelay が Grok 向けのツール修正を適用します。
 
 **スクリーンショット（CCRelay 経由の Claude Code）**
 

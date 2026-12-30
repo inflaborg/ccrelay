@@ -3,6 +3,8 @@
  * relaying from Responses, Anthropic, or Codex-shaped conversion.
  */
 
+import { azureGrokChatSanitize } from "../grok/request-sanitize";
+
 function stripCacheControlFromContent(content: unknown): unknown {
   if (content === null || typeof content === "string" || !Array.isArray(content)) {
     return content;
@@ -46,12 +48,13 @@ export function azureChatSanitize(data: Record<string, unknown>): void {
   delete data.reasoning;
 
   const messages = data.messages;
-  if (!Array.isArray(messages)) {
-    return;
-  }
-  for (const msg of messages) {
-    if (msg && typeof msg === "object") {
-      sanitizeMessageRecord(msg as Record<string, unknown>);
+  if (Array.isArray(messages)) {
+    for (const msg of messages) {
+      if (msg && typeof msg === "object") {
+        sanitizeMessageRecord(msg as Record<string, unknown>);
+      }
     }
   }
+
+  azureGrokChatSanitize(data);
 }

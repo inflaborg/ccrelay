@@ -6,6 +6,7 @@ import type { OpenAIMessageRequest } from "../../adapters/anthropic-to-openai-ch
 import { convertOpenAIMessageRequestToResponsesRequest } from "../../adapters/openai-chat-to-responses-request";
 import { chatBodyHasHostedTool } from "../../hosted-tools";
 
+import { azureGrokResponsesSanitize } from "../grok/request-sanitize";
 import type { PlatformRequestOverrideResult } from "../rules";
 import { sanitizeAzureResponsesRequestTools } from "./responses-request-tools";
 
@@ -19,6 +20,7 @@ export function azureWebSearchRequestOverride(
   const chat = chatBody as unknown as OpenAIMessageRequest;
   const result = convertOpenAIMessageRequestToResponsesRequest(chat);
   sanitizeAzureResponsesRequestTools(result.request);
+  azureGrokResponsesSanitize(result.request);
   return {
     body: result.request,
     path: result.newPath,

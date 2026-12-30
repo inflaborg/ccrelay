@@ -168,7 +168,10 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 | **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                   | 支持                     | 支持                       | 不支持                 | 不支持             |
 | **Google Gemini**（`generativelanguage.googleapis.com`，OpenAI 兼容） | 不支持                   | 支持                       | 不支持                 | 不支持             |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                   | 不支持                   | 支持                       | 支持                   | 仅 Responses API   |
+| **xAI Grok**（`api.x.ai`、`api.grok.com`）                            | 不支持                   | 支持                       | 不支持                 | 不支持             |
 | _其他主机_                                                            | _视情况_                 | _视情况_                   | _视情况_               | 仅通用转换         |
+
+Azure 上的 Grok 使用 Azure OpenAI 这一行。把提供商指向 Azure 兼容主机，并打开 Azure OpenAI 兼容，CCRelay 才会应用 Grok 的工具修正。
 
 **截图示例（Claude Code 经 CCRelay）**
 

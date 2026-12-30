@@ -168,7 +168,10 @@ Each row below is a provider we have tested. CCRelay recognizes a provider by th
 | **MiniMax** (`api.minimax.io`, `api.minimaxi.com`)                         | Supported                | Supported                  | Not supported          | Not supported           |
 | **Google Gemini** (OpenAI-compatible, `generativelanguage.googleapis.com`) | Not supported            | Supported                  | Not supported          | Not supported           |
 | **Azure OpenAI** (`*.cognitiveservices.azure.com`)                         | Not supported            | Supported                  | Supported              | Responses API only      |
+| **xAI Grok** (`api.x.ai`, `api.grok.com`)                                  | Not supported            | Supported                  | Not supported          | Not supported           |
 | _Other hosts_                                                              | _Varies_                 | _Varies_                   | _Varies_               | Generic conversion only |
+
+Azure-hosted Grok uses the Azure OpenAI row. Point the provider at the Azure-compatible host and set Azure OpenAI compatibility so CCRelay can apply the Grok tool fixes.
 
 **Screenshots (Claude Code through CCRelay)**
 

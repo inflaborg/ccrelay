@@ -21,6 +21,7 @@ import { glmChatSanitize } from "./glm/request-sanitize";
 import { geminiChatSanitize } from "./gemini/request-sanitize";
 import { geminiThoughtTagsResponseTransform } from "./gemini/response-thoughts";
 import { deepseekChatSanitize } from "./deepseek/request-sanitize";
+import { xaiChatSanitize } from "./grok/request-sanitize";
 import { minimaxChatSanitize } from "./minimax/request-sanitize";
 import { minimaxReasoningDetailsResponseTransform } from "./minimax/response-reasoning";
 import { passthroughTransform } from "./passthrough";
@@ -85,6 +86,7 @@ export const REQUEST_SANITIZE_REGISTRY: Readonly<Record<string, PlatformRequestS
     "gemini-chat-sanitize": geminiChatSanitize,
     "glm-chat-sanitize": glmChatSanitize,
     "minimax-chat-sanitize": minimaxChatSanitize,
+    "xai-chat-sanitize": xaiChatSanitize,
   };
 
 export const CHAT_RESPONSE_SANITIZE_REGISTRY: Readonly<
@@ -105,6 +107,19 @@ export {
 } from "./azure-openai/responses-request-tools";
 export { azureChatSanitize } from "./azure-openai/chat-sanitize";
 export { deepseekChatSanitize, normalizeDeepseekEffort } from "./deepseek/request-sanitize";
+export {
+  azureGrokChatSanitize,
+  azureGrokResponsesSanitize,
+  grokSanitizeOwnsChatRequest,
+  isGrokModel,
+  normalizeGrokReasoningEffort,
+  xaiChatSanitize,
+} from "./grok/request-sanitize";
+export {
+  isXaiCompliantToolSchema,
+  normalizeGrokToolParameters,
+  type GrokSchemaStrategy,
+} from "./grok/tool-schema";
 export { glmChatSanitize } from "./glm/request-sanitize";
 export {
   canGeminiDisableThinking,
