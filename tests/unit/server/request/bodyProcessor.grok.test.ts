@@ -194,7 +194,7 @@ describe("BodyProcessor Grok Claude Code (Anthropic → Chat)", () => {
   });
 
   it("routes Azure Grok Claude web_search to Responses and merges tool schemas", () => {
-    const rt = routing(AZURE_GROK, "anthropic", "/v1/messages");
+    const rt = routing({ ...AZURE_GROK, providerType: "openai" }, "anthropic", "/v1/messages");
     const out = new BodyProcessor().process(
       Buffer.from(
         JSON.stringify(

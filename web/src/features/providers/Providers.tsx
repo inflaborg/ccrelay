@@ -46,8 +46,17 @@ import { api } from "@/api/client";
 import type { AddProviderRequest, Provider, ModelMapEntry } from "@/types/api";
 import { WizardDialog } from "./wizard/WizardDialog";
 import { WizardEndpointTest } from "./wizard/WizardEndpointTest";
+import { ProtocolDetectField } from "./ProtocolDetectField";
 import { useUpstreamModels } from "./wizard/useUpstreamModels";
 import type { TestVariantInput } from "./wizard/useEndpointTest";
+import { PlatformRuleField } from "./PlatformRuleField";
+import { RuleTestDialog } from "./RuleTestDialog";
+import {
+  displayedPlatformRule,
+  persistPlatformRule,
+  ruleAppliesToProtocol,
+} from "./platformRuleUi";
+import type { PlatformRuleSetting } from "@ccrelay/shared/platformRules";
 import { CoworkAliasHelper } from "./CoworkAliasHelper";
 
 function looksLikeMaskedApiKey(apiKey: string | undefined): boolean {
@@ -57,6 +66,10 @@ const PROVIDER_PROTOCOL_LABEL: Record<string, { label: string; className: string
   anthropic: { label: "providers.protocol.anthropic", className: "bg-indigo-500 text-white" },
   openai: { label: "providers.protocol.openai", className: "bg-emerald-600 text-white" },
   openai_chat: { label: "providers.protocol.openaiChat", className: "bg-teal-500 text-white" },
+  openai_responses: {
+    label: "providers.protocol.openaiResponses",
+    className: "bg-cyan-600 text-white",
+  },
 };
 
 const DEFAULT_FORM: AddProviderRequest = {
@@ -97,6 +110,8 @@ export default function Providers() {
   const [fieldEditValue, setFieldEditValue] = useState("");
   const [idChanged, setIdChanged] = useState(false);
   const [apiKeyChanged, setApiKeyChanged] = useState(false);
+  const [ruleTestOpen, setRuleTestOpen] = useState(false);
+  const [protocolDetectNonce, setProtocolDetectNonce] = useState(0);
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false);
   // Raw text states for YAML fields (allow editing invalid YAML temporarily)
   const [modelMapText, setModelMapText] = useState("");
@@ -182,7 +197,12 @@ export default function Providers() {
 
   const probeProviderType = useMemo(() => {
     const pt = formData.providerType;
-    if (pt === "anthropic" || pt === "openai" || pt === "openai_chat") {
+    if (
+      pt === "anthropic" ||
+      pt === "openai" ||
+      pt === "openai_chat" ||
+      pt === "openai_responses"
+    ) {
       return pt;
     }
     return "openai" as const;
@@ -223,7 +243,12 @@ export default function Providers() {
       return null;
     }
     const pt = formData.providerType;
-    if (pt !== "anthropic" && pt !== "openai" && pt !== "openai_chat") {
+    if (
+      pt !== "anthropic" &&
+      pt !== "openai" &&
+      pt !== "openai_chat" &&
+      pt !== "openai_responses"
+    ) {
       return null;
     }
     if (!formData.baseUrl.trim() || !formData.id.trim()) {
@@ -243,11 +268,14 @@ export default function Providers() {
         useCustomModelsList: formData.useCustomModelsList === true,
         customModelsList: formData.useCustomModelsList === true ? customLines : undefined,
         openaiCompat:
-          pt === "openai" || pt === "openai_chat"
+          pt === "openai" || pt === "openai_chat" || pt === "openai_responses"
             ? formData.openaiCompat === "azure_openai"
               ? "azure_openai"
               : undefined
             : undefined,
+        platformRule: persistPlatformRule(
+          (formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"
+        ),
         singleLeadingSystem:
           pt === "openai" || pt === "openai_chat"
             ? formData.singleLeadingSystem === true
@@ -409,6 +437,7 @@ export default function Providers() {
       useCustomModelsList: Boolean(provider.useCustomModelsList),
       customModelsList: provider.customModelsList,
       openaiCompat: provider.openaiCompat,
+      platformRule: displayedPlatformRule(provider),
       singleLeadingSystem: provider.singleLeadingSystem === true ? true : undefined,
     });
     setModelMapText(modelMap ? yaml.dump(modelMap, { indent: 2, lineWidth: -1 }) : "");
@@ -429,6 +458,7 @@ export default function Providers() {
     setModelMapText("");
     setModelMapError(null);
     setCustomModelsText("");
+    setRuleTestOpen(false);
   };
 
   const openDuplicateModal = (provider: Provider) => {
@@ -493,12 +523,10 @@ export default function Providers() {
       ...payload,
       useCustomModelsList: formData.useCustomModelsList === true,
       customModelsList: formData.useCustomModelsList === true ? customLines : undefined,
-      openaiCompat:
-        formData.providerType === "openai" || formData.providerType === "openai_chat"
-          ? formData.openaiCompat === "azure_openai"
-            ? "azure_openai"
-            : undefined
-          : undefined,
+      openaiCompat: undefined,
+      platformRule: persistPlatformRule(
+        (formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"
+      ),
       singleLeadingSystem:
         formData.providerType === "openai" || formData.providerType === "openai_chat"
           ? formData.singleLeadingSystem === true
@@ -1149,6 +1177,16 @@ export default function Providers() {
                             </span>
                           )}
                         </div>
+                        {provider.platformRule && provider.platformRule !== "auto" ? (
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="shrink-0 leading-4 text-muted-foreground">
+                              {t("providers.platformRule.label")}:
+                            </span>
+                            <span className="truncate text-[10px]">
+                              {t(`providers.platformRule.ids.${provider.platformRule}`)}
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="shrink-0 leading-4 text-muted-foreground">
                             {t("providers.card.mode")}:
@@ -1393,15 +1431,25 @@ export default function Providers() {
                       { value: "anthropic", label: t("providers.protocol.anthropic") },
                       { value: "openai", label: t("providers.modal.typeOpenaiFull") },
                       { value: "openai_chat", label: t("providers.modal.typeOpenaiChatOnly") },
+                      {
+                        value: "openai_responses",
+                        label: t("providers.modal.typeOpenaiResponsesOnly"),
+                      },
                     ]}
                     onChange={v => {
-                      const t = v as "anthropic" | "openai" | "openai_chat";
+                      const t = v as "anthropic" | "openai" | "openai_chat" | "openai_responses";
                       setFormData(prev => ({
                         ...prev,
                         providerType: t,
                         ...(t === "anthropic"
                           ? { openaiCompat: undefined, singleLeadingSystem: undefined }
                           : {}),
+                        platformRule: ruleAppliesToProtocol(
+                          (prev.platformRule as PlatformRuleSetting | undefined) ?? "auto",
+                          t
+                        )
+                          ? prev.platformRule
+                          : "auto",
                       }));
                     }}
                     className="h-8 text-xs"
@@ -1421,29 +1469,57 @@ export default function Providers() {
                 </div>
               </div>
 
-              {(formData.providerType === "openai" || formData.providerType === "openai_chat") && (
-                <div className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2">
-                  <Checkbox
-                    id="openai-compat-azure"
-                    checked={formData.openaiCompat === "azure_openai"}
-                    onCheckedChange={checked =>
-                      setFormData(prev => ({
-                        ...prev,
-                        openaiCompat: checked === true ? "azure_openai" : undefined,
-                      }))
-                    }
-                    className="mt-0.5"
-                  />
-                  <div className="space-y-0.5">
-                    <Label htmlFor="openai-compat-azure" className="text-xs font-medium">
-                      {t("providers.modal.azureChatCompat")}
-                    </Label>
-                    <p className="text-[10px] text-muted-foreground">
-                      {t("providers.modal.azureChatCompatHelp")}
-                    </p>
-                  </div>
-                </div>
-              )}
+              <ProtocolDetectField
+                providerType={formData.providerType}
+                baseUrl={formData.baseUrl}
+                apiKey={endpointTestApiKey}
+                providerId={endpointTestProviderId}
+                modelId={
+                  customFirstModelId || (upstreamModels.models && upstreamModels.models[0]) || null
+                }
+                detectNonce={protocolDetectNonce}
+                onSwitch={next =>
+                  setFormData(prev => ({
+                    ...prev,
+                    providerType: next,
+                  }))
+                }
+              />
+              {editingProvider && editingProvider.providerType !== formData.providerType ? (
+                <p className="text-[10px] text-muted-foreground">
+                  {t("providers.protocolDetect.aliasHint")}
+                </p>
+              ) : null}
+
+              <PlatformRuleField
+                providerType={
+                  formData.providerType === "openai" ||
+                  formData.providerType === "openai_chat" ||
+                  formData.providerType === "openai_responses"
+                    ? formData.providerType
+                    : "anthropic"
+                }
+                baseUrl={formData.baseUrl}
+                openaiCompat={formData.openaiCompat}
+                value={(formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"}
+                onChange={rule =>
+                  setFormData(prev => ({
+                    ...prev,
+                    platformRule: rule,
+                    openaiCompat: undefined,
+                  }))
+                }
+                onPickForMe={() => setRuleTestOpen(true)}
+                pickDisabledReason={
+                  !formData.baseUrl.trim()
+                    ? t("providers.ruleTest.needUrl")
+                    : !endpointTestApiKey.trim() && !endpointTestProviderId
+                      ? t("providers.ruleTest.needKey")
+                      : !(customFirstModelId || (upstreamModels.models && upstreamModels.models[0]))
+                        ? t("providers.ruleTest.needModel")
+                        : undefined
+                }
+              />
 
               {(formData.providerType === "openai" || formData.providerType === "openai_chat") && (
                 <div className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2">
@@ -1646,6 +1722,8 @@ export default function Providers() {
                 customFirstModelId={customFirstModelId}
                 probeModels={formData.useCustomModelsList === true ? null : upstreamModels.models}
                 disabled={saveProviderMutation.isPending}
+                onPickRules={() => setRuleTestOpen(true)}
+                onTestStarted={() => setProtocolDetectNonce(n => n + 1)}
               />
               <div className="ml-auto flex w-full shrink-0 flex-wrap justify-end gap-2 sm:w-auto">
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={closeModal}>
@@ -1676,6 +1754,36 @@ export default function Providers() {
           </Card>
         </div>
       )}
+
+      <RuleTestDialog
+        open={ruleTestOpen}
+        onOpenChange={setRuleTestOpen}
+        variant={testVariants?.[0] ?? null}
+        apiKey={endpointTestApiKey}
+        providerId={endpointTestProviderId}
+        modelIds={
+          formData.useCustomModelsList === true
+            ? customModelsText
+                .split("\n")
+                .map(line => line.trim().split(";")[0]?.trim() ?? "")
+                .filter(Boolean)
+            : (upstreamModels.models ?? [])
+        }
+        fingerprint={[
+          formData.baseUrl,
+          formData.providerType,
+          endpointTestApiKey,
+          customModelsText,
+          JSON.stringify(formData.headers ?? {}),
+        ].join("|")}
+        onAdopt={rule =>
+          setFormData(prev => ({
+            ...prev,
+            platformRule: rule,
+            openaiCompat: undefined,
+          }))
+        }
+      />
 
       {/* Field edit popup (ID / API Key) */}
       {fieldEdit && (

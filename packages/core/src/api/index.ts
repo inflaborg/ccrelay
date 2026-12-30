@@ -61,6 +61,8 @@ import {
   handleWizardEndpointTest,
   setServer as setWizardUpstreamServer,
 } from "./wizardUpstream";
+import { handleWizardRuleTest } from "./ruleTest";
+import { handleProtocolDetect } from "./protocolDetect";
 import {
   handleWebSearch,
   handleWebSearchStatus,
@@ -433,6 +435,26 @@ export function handleApiRequest(req: http.IncomingMessage, res: http.ServerResp
   if (reqPath === "/ccrelay/api/wizard/endpoint-test" && method === "POST") {
     handleWizardEndpointTest(req, res).catch(err => {
       log.error("Error handling POST /wizard/endpoint-test", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/wizard/protocol-detect" && method === "POST") {
+    handleProtocolDetect(req, res).catch(err => {
+      log.error("Error handling POST /wizard/protocol-detect", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      }
+    });
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/wizard/rule-test" && method === "POST") {
+    handleWizardRuleTest(req, res).catch(err => {
+      log.error("Error handling POST /wizard/rule-test", err);
       if (!res.headersSent) {
         sendJson(res, 500, { error: "Internal server error" });
       }

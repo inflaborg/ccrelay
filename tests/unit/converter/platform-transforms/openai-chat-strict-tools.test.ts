@@ -27,13 +27,13 @@ function fnTool(name: string): Record<string, unknown> {
 
 describe("matchHostedToolRuleForBaseUrl — xiaomimimo token-plan", () => {
   it("matches api.xiaomimimo.com to xiaomimimo rule", () => {
-    const r = matchHostedToolRuleForBaseUrl(MIMO_API);
+    const r = matchHostedToolRuleForBaseUrl(MIMO_API, {});
     expect(r?.provider).toBe("xiaomimimo");
     expect(r?.strictTools).toBe(true);
   });
 
   it("matches token-plan subdomain to xiaomimimo-token-plan rule", () => {
-    const r = matchHostedToolRuleForBaseUrl(MIMO_TOKEN_PLAN);
+    const r = matchHostedToolRuleForBaseUrl(MIMO_TOKEN_PLAN, {});
     expect(r?.provider).toBe("xiaomimimo-token-plan");
     expect(r?.strictTools).toBe(true);
     expect(r?.tools).toBeUndefined();
@@ -65,7 +65,7 @@ describe("openaiChatStrictToolsSanitize", () => {
     const body: Record<string, unknown> = {
       tools: [{ type: "web_search" }, fnTool("a")],
     };
-    openaiChatStrictToolsSanitize(body, UNKNOWN);
+    openaiChatStrictToolsSanitize(body, UNKNOWN, {});
     expect(body.tools).toHaveLength(2);
   });
 
@@ -79,7 +79,7 @@ describe("openaiChatStrictToolsSanitize", () => {
         { type: "image_generation", output_format: "png" },
       ],
     };
-    openaiChatStrictToolsSanitize(body, MIMO_API);
+    openaiChatStrictToolsSanitize(body, MIMO_API, {});
     const tools = body.tools as Record<string, unknown>[];
     expect(tools).toHaveLength(3);
     expect(tools.some(t => (t.function as Record<string, unknown>)?.name === "exec_command")).toBe(
@@ -97,7 +97,7 @@ describe("openaiChatStrictToolsSanitize", () => {
     const body: Record<string, unknown> = {
       tools: [fnTool("a"), { type: "web_search" }, { type: "image_generation" }],
     };
-    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN);
+    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN, {});
     const tools = body.tools as Record<string, unknown>[];
     expect(tools).toHaveLength(1);
     expect((tools[0].function as Record<string, unknown>).name).toBe("a");
@@ -110,7 +110,7 @@ describe("openaiChatStrictToolsSanitize", () => {
         { type: "custom", name: "apply_patch", description: "freeform patch tool" },
       ],
     };
-    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN);
+    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN, {});
     const tools = body.tools as Record<string, unknown>[];
     expect(tools).toHaveLength(2);
     const patch = tools.find(t => (t.function as Record<string, unknown>)?.name === "apply_patch");
@@ -122,7 +122,7 @@ describe("openaiChatStrictToolsSanitize", () => {
       tools: [fnTool("keep_me"), { type: "tool_search" }],
       tool_choice: { type: "function", function: { name: "missing_tool" } },
     };
-    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN);
+    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN, {});
     expect(body.tool_choice).toBe("auto");
   });
 
@@ -131,7 +131,7 @@ describe("openaiChatStrictToolsSanitize", () => {
       tools: [{ type: "custom", name: "apply_patch", description: "x" }],
       tool_choice: { type: "custom", name: "apply_patch" },
     };
-    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN);
+    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN, {});
     expect(body.tool_choice).toEqual({ type: "function", function: { name: "apply_patch" } });
   });
 
@@ -139,7 +139,7 @@ describe("openaiChatStrictToolsSanitize", () => {
     const body: Record<string, unknown> = {
       tools: [{ type: "tool_search" }, { type: "image_generation" }],
     };
-    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN);
+    openaiChatStrictToolsSanitize(body, MIMO_TOKEN_PLAN, {});
     expect(body.tools).toBeUndefined();
   });
 
@@ -155,7 +155,7 @@ describe("openaiChatStrictToolsSanitize", () => {
         fnTool("wait"),
       ],
     };
-    openaiChatStrictToolsSanitize(body, AZURE);
+    openaiChatStrictToolsSanitize(body, AZURE, {});
     const tools = body.tools as Record<string, unknown>[];
     expect(tools).toHaveLength(2);
     expect(tools[0]).toMatchObject({

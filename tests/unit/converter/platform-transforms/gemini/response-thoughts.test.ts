@@ -218,7 +218,7 @@ describe("applyPlatformResponseTransforms (Gemini)", () => {
     };
     const body = openai as unknown as Record<string, unknown>;
     const anthropic = convertResponseToAnthropic(openai, originalModel);
-    const out = applyPlatformResponseTransforms(body, anthropic.content, `${GEMINI_BASE}/`);
+    const out = applyPlatformResponseTransforms(body, anthropic.content, `${GEMINI_BASE}/`, {});
     expect(out).toEqual([
       { type: "thinking", thinking: "a" },
       { type: "text", text: "b" },
@@ -251,7 +251,7 @@ describe("applyPlatformResponseTransforms (Gemini)", () => {
     };
     const body = openai as unknown as Record<string, unknown>;
     const anthropic = convertResponseToAnthropic(openai, originalModel);
-    const out = applyPlatformResponseTransforms(body, anthropic.content, `${GEMINI_BASE}/`);
+    const out = applyPlatformResponseTransforms(body, anthropic.content, `${GEMINI_BASE}/`, {});
     expect(out).toEqual([
       { type: "thinking", thinking: "", signature: "sig-g" },
       { type: "text", text: "" },
@@ -278,7 +278,8 @@ describe("applyPlatformResponseTransforms (Gemini)", () => {
     const out = applyPlatformResponseTransforms(
       body,
       anthropic.content,
-      "https://api.openai.com/v1"
+      "https://api.openai.com/v1",
+      {}
     );
     expect(out).toEqual([{ type: "text", text: "<thought>fake</thought>rest" }]);
   });

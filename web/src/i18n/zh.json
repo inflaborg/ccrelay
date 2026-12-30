@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "排除",
         "hint": "被排除的模型不会写入 Codex 目录。按协议排除会去掉该协议下的全部模型，包括之后智能路由新加入的。",
         "protocols": "按协议排除",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "仅 Chat",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "逐个排除模型"
       },
       "configureModel": "配置模型",
@@ -490,9 +491,10 @@
     "reloadConfig": "重新加载配置",
     "add": "添加",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "使用",
@@ -529,8 +531,8 @@
       "name": "名称",
       "baseUrl": "API 基础 URL",
       "type": "类型",
-      "typeOpenaiFull": "OpenAI（完整）",
-      "typeOpenaiChatOnly": "OpenAI（仅 Chat）",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 兼容",
       "azureChatCompatHelp": "用于 Azure OpenAI 或自定义域名的 Azure 兼容网关（developer→system，custom 工具转 function）。官方 *.cognitiveservices.azure.com 会自动识别。",
       "singleLeadingSystem": "合并为一条前置 system",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "默认映射到列表中的第一个模型，可按需修改。兜底的 claude-* 与 gpt-* 仍指向第一个模型。",
       "coworkHelperFamilyMapsPlaceholder": "选择模型",
       "rebuildModelMap": "重建 modelMap",
-      "rebuildModelMapHelp": "根据自定义模型列表重建 alias 精确映射，并保留 wildcard 规则。"
+      "rebuildModelMapHelp": "根据自定义模型列表重建 alias 精确映射，并保留 wildcard 规则。",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "必须是 YAML 数组",
@@ -614,7 +617,114 @@
     "inUse": "当前：{{name}}",
     "pendingSelect": "新选中：{{name}}",
     "clickToSelect": "点击以选中此供应商",
-    "clickToEdit": "点击以编辑此供应商"
+    "clickToEdit": "点击以编辑此供应商",
+    "platformRule": {
+      "label": "平台规则",
+      "pickForMe": "帮我选",
+      "detected": "已识别：{{name}}",
+      "unmatched": "未识别到平台，不确定的话点“帮我选”。",
+      "manualHelp": "即使域名不匹配，也会使用这套规则。",
+      "openaiPassthrough": "OpenAI Chat + Responses 会原样转发 Responses 请求。如果上游只支持 Chat Completions，请选择 OpenAI Chat。",
+      "chatOnlySearch": "这套规则在 Responses 上搜索。OpenAI Chat 会留在 Chat 并丢弃搜索工具。要搜索请改用 OpenAI Chat + Responses 或 OpenAI Responses。",
+      "ids": {
+        "auto": "自动",
+        "none": "不套用平台规则",
+        "glm": "GLM",
+        "xiaomimimo": "小米 MiMo",
+        "xiaomimimo-token-plan": "小米 MiMo Token Plan",
+        "minimax": "MiniMax",
+        "azure-openai": "Azure OpenAI",
+        "gemini": "Google Gemini",
+        "deepseek": "DeepSeek",
+        "longcat": "LongCat",
+        "xai": "xAI Grok"
+      }
+    },
+    "ruleTest": {
+      "title": "选择平台规则",
+      "costHint": "大约会发送 15 次小请求，费用按上游计费。",
+      "model": "测试模型",
+      "webSearch": "包含联网搜索",
+      "webSearchHelp": "OpenAI 类提供商默认关闭，因为搜索可能单独计费。Anthropic 类提供商默认开启。",
+      "needUrl": "请先填写基础 URL。",
+      "needKey": "请先填写 API 密钥。",
+      "needModel": "请先填写至少一个模型。",
+      "start": "开始",
+      "cancel": "取消测试",
+      "progress": "已完成 {{done}} / 约 {{total}}",
+      "details": "各规则结果",
+      "useRule": "使用此规则",
+      "stale": "端点设置已变化，请重新测试后再采用规则。",
+      "outcome": {
+        "recommended": "推荐：{{rule}}",
+        "equivalent": "多套规则效果相同。建议：{{rule}}",
+        "no_match": "没有规则通过。请查看下方上游错误。",
+        "unreachable": "无法连通端点。请先修正地址、密钥或模型。"
+      },
+      "case": {
+        "chat": "对话",
+        "tools": "工具",
+        "web_search": "联网搜索",
+        "stream": "流式",
+        "chat_web_search": "Chat 联网搜索",
+        "codex_tools": "Codex 工具"
+      },
+      "status": {
+        "pass": "通过",
+        "degraded": "有损失",
+        "fail": "失败",
+        "unsupported": "未执行",
+        "inconclusive": "无法判定"
+      },
+      "reason": {
+        "all_failed": "所有候选都失败了。",
+        "all_inconclusive": "结果无法判定，常见原因是限流或超时。",
+        "equivalent_rules": "多套规则得到了相同结果。",
+        "keep_auto": "自动匹配已经会选中这套规则。",
+        "single_best": "这套规则在已测项目中排名最高。",
+        "only_tools_passed": "只有这套规则通过了工具调用。",
+        "fingerprint": "上游响应里出现了已知的平台字段。",
+        "missing_fields": "缺少地址、密钥或模型。",
+        "cancelled": "测试已取消。",
+        "auth": "鉴权失败。",
+        "html": "端点返回了 HTML。",
+        "network": "无法连接到端点。",
+        "empty_text": "转换后的回复没有正文。",
+        "think_tag_leak": "思考标签漏进了可见正文。",
+        "effort_dropped": "客户端设置的推理强度被丢掉了。",
+        "tools_dropped": "请求发出前工具被删掉了。",
+        "no_tool_call": "模型没有调用工具。",
+        "wrong_tool": "模型调用了错误的工具。",
+        "invalid_tool_args": "工具参数不是合法 JSON。",
+        "missing_tool_field": "缺少必填的工具参数。",
+        "search_not_executed": "联网搜索没有执行。",
+        "empty_stream": "流式响应为空。",
+        "stream_order": "流式事件顺序不正确。",
+        "stream_end": "流式响应没有结束标记。",
+        "stream_usage": "流式开始事件缺少用量字段。",
+        "upstream_rejected": "上游拒绝了请求。",
+        "rate_limited": "上游进行了限流。",
+        "upstream_error": "上游返回了服务器错误。",
+        "unreachable": "无法连接到端点。",
+        "convert_failed": "响应无法转换。",
+        "timeout": "请求超时。",
+        "missing_response": "没有保存这套规则的响应。",
+        "needs_responses": "当前类型只走 Chat。搜索需要 OpenAI Chat + Responses 或 OpenAI Responses。"
+      }
+    },
+    "protocolDetect": {
+      "button": "检测接口",
+      "running": "正在检测…",
+      "switch": "切换",
+      "stale": "地址、密钥、模型或请求头已变化，请重新检测。",
+      "pass": "所选模型 {{model}} 与当前类型一致。",
+      "both": "模型 {{model}} 同时支持两种接口，建议使用 OpenAI Chat + Responses；只想走一个接口可保持不变。",
+      "chatOnly": "模型 {{model}} 仅支持 Chat，建议改为 OpenAI Chat。",
+      "responsesOnly": "模型 {{model}} 仅支持 Responses，建议改为 OpenAI Responses。",
+      "neither": "未能确认模型 {{model}} 支持哪种接口。",
+      "inconclusive": "模型 {{model}} 的检测无法确定，因此不建议切换类型。",
+      "aliasHint": "切换类型会改变模型别名。若已在 Claude Desktop 使用该提供商，需要重建模型映射并重新 Apply。"
+    }
   },
   "wizard": {
     "title": "添加提供商",
@@ -637,7 +747,8 @@
       "geminiOpenai": "Gemini（OpenAI 兼容）",
       "deepseek": "DeepSeek（深度求索）",
       "astraflow": "Astraflow（优刻得）",
-      "tuningEngines": "Tuning Engines"
+      "tuningEngines": "Tuning Engines",
+      "genericOpenaiCompat": "OpenAI 兼容接口"
     },
     "toggle": {
       "off": "否",
@@ -672,7 +783,7 @@
       "empty": "端点未返回任何模型。"
     },
     "test": {
-      "button": "测试",
+      "button": "测试连接",
       "testing": "测试中…",
       "pass": "通过",
       "fail": "失败",
@@ -689,7 +800,7 @@
       "serverError": "服务端错误（{{status}}）",
       "clientError": "请求被拒绝（{{status}}）",
       "htmlResponse": "收到 HTML 响应（代理配置错误？）",
-      "timeout": "请求超时（5s）",
+      "timeout": "请求超时（30s）",
       "formatError": "响应格式异常"
     },
     "placeholder": {
@@ -700,7 +811,8 @@
       "customEndpoint": "填写上游基础 URL（需与所选协议一致：OpenAI Chat 或 Anthropic Messages）。",
       "presetEndpointDefault": "默认为官方 API 地址；若使用其它网关或代理请修改。",
       "models": "每行一个上游模型 id。使用 id;展示名 可设置自定义显示名（分号分隔 id 与名称）。",
-      "claudeSupport": "为 Cowork 客户端启用别名映射：每个模型在列表中获得 claude-{hash} 别名；发送 x-ccrelay-model-alias 头的客户端将看到别名而非真实 id。同时添加 claude-* 与 gpt-* 通配映射到第一个模型，供 Claude Code 和 Codex 使用。"
+      "claudeSupport": "为 Cowork 客户端启用别名映射：每个模型在列表中获得 claude-{hash} 别名；发送 x-ccrelay-model-alias 头的客户端将看到别名而非真实 id。同时添加 claude-* 与 gpt-* 通配映射到第一个模型，供 Claude Code 和 Codex 使用。",
+      "enterpriseDomain": "如果使用企业域名，请改选通用端点，不要用这个官方预设。"
     },
     "confirm": {
       "lead": "将创建以下提供商：",

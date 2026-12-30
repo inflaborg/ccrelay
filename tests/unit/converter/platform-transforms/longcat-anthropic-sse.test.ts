@@ -91,7 +91,8 @@ describe("applyAnthropicSseRowsPlatformTransform (longcat)", () => {
     ];
     const transformed = applyAnthropicSseRowsPlatformTransform(
       rows,
-      "https://api.longcat.chat/anthropic/v1/messages"
+      "https://api.longcat.chat/anthropic/v1/messages",
+      {}
     );
     expect((transformed[0].data.message as Record<string, unknown>).usage).toEqual({
       input_tokens: 0,

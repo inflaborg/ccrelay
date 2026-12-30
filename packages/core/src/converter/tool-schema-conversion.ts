@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- wire tool strings (`web_search`, `code_execution`, …) */
 
 import type { AnthropicServerToolDef } from "../types";
-import { normalizeToolForProvider } from "./platform-transforms";
+import { normalizeToolForProvider, type PlatformMatchOptions } from "./platform-transforms";
 
 export {
   normalizeToolForProvider,
@@ -58,7 +58,8 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
  */
 export function anthropicServerToolDefToOpenAIHosted(
   tool: AnthropicServerToolDef,
-  providerBaseUrl?: string
+  providerBaseUrl?: string,
+  options: PlatformMatchOptions = {}
 ): Record<string, unknown> {
   const shallow: Record<string, unknown> = { ...tool };
   const anthropicTypeUnknown = shallow.type;
@@ -68,7 +69,7 @@ export function anthropicServerToolDefToOpenAIHosted(
   const base = stripAnthropicToolVersionSuffix(anthropicType);
   const hostedType = anthropicToolBaseToChatHostedType(base);
   const raw = { ...shallow, type: hostedType };
-  return normalizeToolForProvider(raw, providerBaseUrl ?? "");
+  return normalizeToolForProvider(raw, providerBaseUrl ?? "", options);
 }
 
 /**

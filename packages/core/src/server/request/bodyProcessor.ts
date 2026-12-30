@@ -8,6 +8,7 @@ import {
   convertRequestToOpenAI,
   convertOpenAIRequestToAnthropic,
   convertResponsesRequestToChatCompletions,
+  convertOpenAIMessageRequestToResponsesRequest,
   extractResponsesEcho,
   isOpenAIChatCompletionsRequest,
   isOpenAIResponsesRequest,
@@ -16,9 +17,9 @@ import {
   stripBillingHeaderFromAnthropicBody,
   sanitizeAnthropicOutboundBody,
   rewriteEmbeddedModelAliasInAnthropicBody,
-  maybeUpgradeChatFunctionToolsToResponses,
   type ResponsesRequestEcho,
 } from "../../converter";
+import type { OpenAIMessageRequest } from "../../converter/adapters/anthropic-to-openai-chat-request";
 import { looksLikeAliasWireId } from "../../shared/aliasHash";
 import { coalesceLeadingSystemMessages } from "../../converter/chat-system-coalesce";
 import type { OpenAIMessage } from "../../converter/adapters/anthropic-to-openai-chat-request";
@@ -32,17 +33,28 @@ import {
   normalizeToolsForProvider,
   applyPlatformMessageTransforms,
   applyPlatformQueryPolicy,
-  applyPlatformRequestOverride,
   applyPlatformRequestSanitize,
+  applyPlatformResponsesSanitize,
   matchAnthropicSseRule,
+  matchHostedToolRuleForBaseUrl,
   openaiChatStrictToolsSanitize,
   capOpenAiChatTools,
   grokSanitizeOwnsChatRequest,
+  platformMatchOptions,
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
+import type { PlatformMatchOptions } from "../../converter/platform-transforms";
+import { sanitizeResponsesWebSearchTools } from "../../converter/platform-transforms/responses-web-search-tools";
 import { anthropicBodyHasHostedTool } from "../../converter/hosted-tools";
 import { ScopedLogger } from "../../utils/logger";
 import type { ApiSurface } from "../../types";
+import {
+  chatBodyRequestsWebSearch,
+  clientWireOf,
+  resolveUpstreamWire,
+  responsesBodyRequestsWebSearch,
+  type UpstreamWire,
+} from "./upstreamWire";
 
 const log = new ScopedLogger("BodyProcessor");
 
@@ -72,7 +84,7 @@ function applyAnthropicOutboundSanitizeIfNeeded(
 function applyHostedToolsToOpenAiChatRecord(
   data: Record<string, unknown>,
   baseUrl: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"]
+  matchOpts: PlatformMatchOptions
 ): void {
   const tools = data.tools;
   if (!Array.isArray(tools) || tools.length === 0) {
@@ -81,8 +93,8 @@ function applyHostedToolsToOpenAiChatRecord(
   const { tools: outTools, toolChoice } = normalizeToolsForProvider(
     tools as Record<string, unknown>[],
     baseUrl,
-    data.tool_choice,
-    { openaiCompat }
+    matchOpts,
+    data.tool_choice
   );
   data.tools = outTools;
   if (toolChoice !== undefined) {
@@ -93,22 +105,20 @@ function applyHostedToolsToOpenAiChatRecord(
 function applyPlatformMessagesToOpenAiChatRecord(
   data: Record<string, unknown>,
   baseUrl: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"]
+  matchOpts: PlatformMatchOptions
 ): void {
   const messages = data.messages;
   if (!Array.isArray(messages) || messages.length === 0) {
     return;
   }
-  data.messages = applyPlatformMessageTransforms(messages as OpenAIMessage[], baseUrl, {
-    openaiCompat,
-  });
+  data.messages = applyPlatformMessageTransforms(messages as OpenAIMessage[], baseUrl, matchOpts);
 }
 
 function applyPlatformTransformsToOpenAiChatBody(
   body: Buffer,
   baseUrl: string,
-  clientModelHint?: string,
-  openaiCompat?: RoutingContext["provider"]["openaiCompat"],
+  clientModelHint: string | undefined,
+  matchOpts: PlatformMatchOptions,
   singleLeadingSystem?: boolean
 ): Buffer {
   if (!body.length) {
@@ -122,14 +132,13 @@ function applyPlatformTransformsToOpenAiChatBody(
     if (singleLeadingSystem === true && Array.isArray(data.messages)) {
       data.messages = coalesceLeadingSystemMessages(data.messages as OpenAIMessage[]);
     }
-    const matchOpts = { openaiCompat };
     normalizeOpenAiChatMaxOutputFields(data, clientModelHint);
     ensureOpenAiChatStreamUsageIncluded(data);
-    applyHostedToolsToOpenAiChatRecord(data, baseUrl, openaiCompat);
+    applyHostedToolsToOpenAiChatRecord(data, baseUrl, matchOpts);
     openaiChatStrictToolsSanitize(data, baseUrl, matchOpts);
     // OpenAI Chat Completions hard limit — after strictTools so truncation sees the filtered list.
     capOpenAiChatTools(data);
-    applyPlatformMessagesToOpenAiChatRecord(data, baseUrl, openaiCompat);
+    applyPlatformMessagesToOpenAiChatRecord(data, baseUrl, matchOpts);
     applyPlatformRequestSanitize(data, baseUrl, matchOpts);
     sanitizeOpenAiChatToolArgumentsInMessages(data.messages);
     // Grok cleanup already mapped reasoning_effort. The generic sanitizer treats
@@ -155,10 +164,33 @@ function extractClientWireModel(rawBody: Buffer): string | undefined {
   }
 }
 
+function parseJsonRecord(body: Buffer): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(body.toString("utf-8")) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function matchOptsEarly(provider: RoutingContext["provider"]): PlatformMatchOptions {
+  return platformMatchOptions(provider);
+}
+
 function buildTargetUrl(baseUrl: string, path: string, query: string): string {
   const b = baseUrl.replace(/\/$/, "");
   const p = path.startsWith("/") ? path : `/${path}`;
   return `${b}${p}${query}`;
+}
+
+/** `ApiSurface` used by response handling for an upstream wire. */
+export function apiSurfaceOfWire(wire: UpstreamWire): ApiSurface {
+  if (wire === "anthropic") {
+    return "anthropic";
+  }
+  return wire === "responses" ? "openai_responses" : "openai";
 }
 
 function applyCrossProtocolUpstreamPath(
@@ -209,7 +241,8 @@ function forceDisableStreamInBody(body: Buffer, label: string): Buffer {
 }
 
 /**
- * BodyProcessor maps models and applies Anthropic<->OpenAI conversion when client and upstream protocols differ
+ * BodyProcessor maps models and converts the request into the upstream protocol chosen by
+ * `resolveUpstreamWire`.
  */
 export class BodyProcessor {
   /**
@@ -229,13 +262,10 @@ export class BodyProcessor {
 
     const clientSurface: ApiSurface = routing.clientSurface;
     const pt = routing.provider.providerType;
+    const clientWire = clientWireOf(clientSurface);
+    const defaultWire = resolveUpstreamWire({ provider: routing.provider, clientSurface }).wire;
     const upstreamWire: ApiSurface = pt === "anthropic" ? "anthropic" : "openai";
-    const needsConversion =
-      pt === "anthropic"
-        ? clientSurface !== "anthropic"
-        : pt === "openai_chat"
-          ? clientSurface !== "openai"
-          : clientSurface !== "openai" && clientSurface !== "openai_responses";
+    const needsConversion = clientWire !== defaultWire;
 
     applyPlatformQueryPolicy(routing);
     applyCrossProtocolUpstreamPath(routing, clientSurface, upstreamWire, needsConversion);
@@ -255,6 +285,7 @@ export class BodyProcessor {
         originalModel: undefined,
         originalRequestBody,
         requestBodyLog,
+        upstreamWire: defaultWire,
       };
     }
 
@@ -269,24 +300,46 @@ export class BodyProcessor {
       body = stripBillingHeaderFromAnthropicBody(body);
     }
 
-    let upstreamResponseFormat: string | undefined;
-
     let responsesStreamRequested = false;
     let streamRequested = false;
     let originalResponsesEcho: ResponsesRequestEcho | undefined;
+    const clientStream = parseJsonRecord(body)?.stream === true;
 
-    if (needsConversion && body.length > 0) {
-      try {
-        const d = JSON.parse(body.toString("utf-8")) as Record<string, unknown>;
-        if (d.stream === true) {
-          if (clientSurface === "openai_responses") {
-            responsesStreamRequested = true;
-          } else if (clientSurface === "openai" || clientSurface === "anthropic") {
-            streamRequested = true;
-          }
-        }
-      } catch {
-        // ignore
+    // OpenAI-family upstream whose protocol may differ from the default (rules, model preference).
+    if (pt !== "anthropic" && routing.method === "POST" && body.length > 0) {
+      const rerouted = this.processOpenAiFamilyRequest({
+        body,
+        routing,
+        clientSurface,
+        clientWireModel,
+        clientStream,
+      });
+      if (rerouted) {
+        body = rerouted.body;
+        responsesStreamRequested = rerouted.responsesStreamRequested;
+        streamRequested = rerouted.streamRequested;
+        originalResponsesEcho = rerouted.originalResponsesEcho;
+        return this.finish({
+          body,
+          routing,
+          databaseEnabled,
+          originalRequestBody,
+          clientWireModel,
+          upstreamWire: apiSurfaceOfWire(rerouted.wire),
+          responsesStreamRequested,
+          streamRequested,
+          originalResponsesEcho,
+          upstreamProtocol: rerouted.wire,
+          hostedWebSearch: rerouted.hostedWebSearch,
+        });
+      }
+    }
+
+    if (needsConversion && clientStream) {
+      if (clientSurface === "openai_responses") {
+        responsesStreamRequested = true;
+      } else if (clientSurface === "openai" || clientSurface === "anthropic") {
+        streamRequested = true;
       }
     }
 
@@ -304,11 +357,11 @@ export class BodyProcessor {
       }
       anthropicToChatStreamSettled = true;
       const keepStream =
-        upstreamResponseFormat === undefined &&
         isOpenAiChatCompletionsTargetPath(routing.targetPath) &&
-        !platformRequiresBufferedChatResponse(routing.provider.baseUrl, {
-          openaiCompat: routing.provider.openaiCompat,
-        });
+        !platformRequiresBufferedChatResponse(
+          routing.provider.baseUrl,
+          platformMatchOptions(routing.provider)
+        );
       if (!keepStream) {
         body = forceDisableStreamInBody(body, `${clientSurface}->${upstreamWire}`);
       }
@@ -363,33 +416,15 @@ export class BodyProcessor {
     } else if (needsConversion && clientSurface === "anthropic" && upstreamWire === "openai") {
       const result = this.convertAnthropicToOpenAIRequest(body, routing);
       if (result) {
-        let nextBody = result.body;
-        let nextPath = result.newPath;
-
-        try {
-          const parsed = JSON.parse(result.body.toString("utf-8")) as Record<string, unknown>;
-          const override = applyPlatformRequestOverride(
-            parsed,
-            result.newPath,
-            routing.provider.baseUrl,
-            { openaiCompat: routing.provider.openaiCompat }
-          );
-          if (override) {
-            nextBody = Buffer.from(JSON.stringify(override.body), "utf-8");
-            nextPath = override.path;
-            if (override.responseFormat !== undefined) {
-              upstreamResponseFormat = override.responseFormat;
-            }
-          }
-        } catch {
-          /* keep A→Chat */
-        }
-
-        body = nextBody;
-        routing.targetPath = nextPath;
-        routing.targetUrl = buildTargetUrl(routing.provider.baseUrl, nextPath, routing.targetQuery);
+        body = result.body;
+        routing.targetPath = result.newPath;
+        routing.targetUrl = buildTargetUrl(
+          routing.provider.baseUrl,
+          result.newPath,
+          routing.targetQuery
+        );
         log.info(
-          `[Router] A->O request: path ${routing.path} -> ${nextPath}, target="${routing.targetUrl}"`
+          `[Router] A->O request: path ${routing.path} -> ${result.newPath}, target="${routing.targetUrl}"`
         );
       }
     } else if (needsConversion && clientSurface === "openai" && upstreamWire === "anthropic") {
@@ -409,35 +444,6 @@ export class BodyProcessor {
     }
 
     if (isOpenAiChatCompletionsTargetPath(routing.targetPath)) {
-      // Full OpenAI upstreams (`providerType: openai`) speak Responses. Convert
-      // gpt-5.4+ / gpt-6 function-tool Chat bodies before Chat-only sanitization
-      // so reasoning_effort is not forced to none.
-      if (pt === "openai" && clientSurface === "anthropic" && body.length > 0) {
-        try {
-          const parsed = JSON.parse(body.toString("utf-8")) as Record<string, unknown>;
-          if (isOpenAIChatCompletionsRequest(parsed)) {
-            normalizeOpenAiChatMaxOutputFields(parsed, clientWireModel);
-            capOpenAiChatTools(parsed);
-            const upgraded = maybeUpgradeChatFunctionToolsToResponses(parsed);
-            if (upgraded) {
-              body = Buffer.from(JSON.stringify(upgraded.body), "utf-8");
-              routing.targetPath = upgraded.path;
-              routing.targetUrl = buildTargetUrl(
-                routing.provider.baseUrl,
-                upgraded.path,
-                routing.targetQuery
-              );
-              upstreamResponseFormat = upgraded.responseFormat;
-              log.info(
-                `[Router] Chat->Responses: path -> ${upgraded.path}, target="${routing.targetUrl}"`
-              );
-            }
-          }
-        } catch {
-          /* keep Chat */
-        }
-      }
-
       // Before Chat transforms: they add stream_options only when stream is still true.
       settleAnthropicToChatStream();
       if (isOpenAiChatCompletionsTargetPath(routing.targetPath)) {
@@ -445,31 +451,260 @@ export class BodyProcessor {
           body,
           routing.provider.baseUrl,
           clientWireModel,
-          routing.provider.openaiCompat,
+          platformMatchOptions(routing.provider),
           routing.provider.singleLeadingSystem === true
         );
       }
     }
     settleAnthropicToChatStream();
 
-    if (databaseEnabled && body && body.length > 0) {
-      try {
-        requestBodyLog = body.toString("utf-8");
-      } catch {
-        requestBodyLog = undefined;
+    return this.finish({
+      body,
+      routing,
+      databaseEnabled,
+      originalRequestBody,
+      clientWireModel,
+      upstreamWire,
+      responsesStreamRequested,
+      streamRequested,
+      originalResponsesEcho,
+      upstreamProtocol: defaultWire,
+      hostedWebSearch: false,
+    });
+  }
+
+  /**
+   * OpenAI-family upstreams (`openai`, `openai_chat`, `openai_responses`) for requests whose wire
+   * is not the plain default path handled below. Returns null to fall back to the legacy path,
+   * which stays byte-for-byte unchanged for Chat-bound requests.
+   */
+  private processOpenAiFamilyRequest(input: {
+    body: Buffer;
+    routing: RoutingContext;
+    clientSurface: ApiSurface;
+    clientWireModel: string | undefined;
+    clientStream: boolean;
+  }): {
+    body: Buffer;
+    wire: UpstreamWire;
+    responsesStreamRequested: boolean;
+    streamRequested: boolean;
+    originalResponsesEcho?: ResponsesRequestEcho;
+    hostedWebSearch: boolean;
+  } | null {
+    const { routing, clientSurface, clientWireModel, clientStream } = input;
+    const provider = routing.provider;
+    const pt = provider.providerType;
+    const clientWire = clientWireOf(clientSurface);
+    const parsed = parseJsonRecord(input.body);
+    if (!parsed) {
+      return null;
+    }
+
+    // Chat-bound request on a Chat-capable provider: keep the existing path.
+    const defaultWire = resolveUpstreamWire({ provider, clientSurface }).wire;
+    const legacyChatPath =
+      pt !== "openai_responses" && defaultWire === "chat" && clientWire !== "responses";
+
+    let chatView: Record<string, unknown> | undefined;
+    let anthropicBody: Record<string, unknown> | undefined;
+    if (clientSurface === "anthropic") {
+      anthropicBody = parsed;
+      const converted = this.convertAnthropicToOpenAIRequest(input.body, routing);
+      chatView = converted ? parseJsonRecord(converted.body) : undefined;
+      if (!chatView) {
+        return null;
+      }
+    } else if (clientSurface === "openai") {
+      chatView = parsed;
+    }
+
+    const decision = resolveUpstreamWire({
+      provider,
+      clientSurface,
+      chatView,
+      anthropicBody,
+      responsesBody: clientSurface === "openai_responses" ? parsed : undefined,
+    });
+
+    if (decision.wire === "chat" && legacyChatPath && decision.reason === undefined) {
+      const chatOnlySearch =
+        pt === "openai_chat" &&
+        (clientSurface === "openai_responses"
+          ? responsesBodyRequestsWebSearch(parsed)
+          : chatView
+            ? chatBodyRequestsWebSearch(chatView)
+            : false);
+      if (chatOnlySearch) {
+        log.info(
+          `[Router] ${provider.id}: hosted web search is unavailable on Chat; switch to Full or Responses only`
+        );
+      }
+      return null;
+    }
+    // Plain Responses passthrough on a provider without a Responses sanitize rule stays untouched.
+    if (
+      decision.wire === "responses" &&
+      clientSurface === "openai_responses" &&
+      decision.reason === undefined &&
+      !matchHostedToolRuleForBaseUrl(provider.baseUrl, matchOptsEarly(provider))?.responsesSanitize
+    ) {
+      return null;
+    }
+    if (decision.wire !== "chat" && decision.wire !== "responses") {
+      return null;
+    }
+
+    const matchOpts = platformMatchOptions(provider);
+    if (clientSurface === "openai" && chatView && decision.wire === "responses") {
+      chatView = { ...chatView };
+      normalizeOpenAiChatMaxOutputFields(chatView, clientWireModel);
+    }
+    const hostedWebSearch =
+      clientSurface === "openai_responses"
+        ? responsesBodyRequestsWebSearch(parsed)
+        : chatView
+          ? chatBodyRequestsWebSearch(chatView)
+          : false;
+
+    if (decision.reason === "responses_tools_unsupported") {
+      log.info(
+        `[Router] ${provider.id}: upstream Responses rejects tools in this request; sending it as Chat` +
+          (hostedWebSearch ? " (hosted web search is unavailable on Chat)" : "")
+      );
+    } else if (decision.reason) {
+      log.info(`[Router] ${provider.id}: sending request to Responses (${decision.reason})`);
+    } else if (provider.providerType === "openai_chat" && hostedWebSearch) {
+      log.info(
+        `[Router] ${provider.id}: hosted web search is unavailable on Chat; switch to Full or Responses only`
+      );
+    }
+
+    let responsesStreamRequested = false;
+    let streamRequested = false;
+    let originalResponsesEcho: ResponsesRequestEcho | undefined;
+    if (clientStream && clientWire !== decision.wire) {
+      if (clientSurface === "openai_responses") {
+        responsesStreamRequested = true;
+      } else {
+        streamRequested = true;
       }
     }
 
-    let hasHostedWebSearchFlag = false;
+    let body: Buffer;
+    let path: string;
+
+    if (decision.wire === "chat") {
+      if (clientSurface === "openai_responses") {
+        const result = this.convertResponsesToChatCompletionsOnly(input.body, routing);
+        if (!result) {
+          return null;
+        }
+        body = result.body;
+        path = result.newPath;
+        originalResponsesEcho = result.originalResponsesEcho;
+      } else if (clientSurface === "anthropic") {
+        const converted = this.convertAnthropicToOpenAIRequest(input.body, routing);
+        if (!converted) {
+          return null;
+        }
+        body = converted.body;
+        path = converted.newPath;
+      } else {
+        body = input.body;
+        path = "/chat/completions";
+      }
+      const keepStream =
+        clientStream &&
+        (clientSurface === "openai_responses" ||
+          (clientSurface === "anthropic" &&
+            !platformRequiresBufferedChatResponse(provider.baseUrl, matchOpts)));
+      if (clientStream && !keepStream) {
+        body = forceDisableStreamInBody(body, `${clientSurface}->chat`);
+      }
+      routing.targetPath = path;
+      body = applyPlatformTransformsToOpenAiChatBody(
+        body,
+        provider.baseUrl,
+        clientWireModel,
+        matchOpts,
+        provider.singleLeadingSystem === true
+      );
+    } else {
+      // Responses wire.
+      let responsesBody: Record<string, unknown>;
+      const convertedFromChat = clientSurface !== "openai_responses";
+      if (!convertedFromChat) {
+        responsesBody = { ...parsed };
+        originalResponsesEcho = extractResponsesEcho(parsed);
+      } else {
+        let chat = chatView as Record<string, unknown>;
+        if (clientSurface === "anthropic") {
+          // Same Chat normalization the Chat path applies before platform transforms.
+          chat = { ...chat };
+          normalizeOpenAiChatMaxOutputFields(chat, clientWireModel);
+          capOpenAiChatTools(chat);
+        }
+        // Live streaming only for Responses-only upstreams without hosted search.
+        const liveStream = pt === "openai_responses" && clientStream && !hostedWebSearch;
+        const converted = convertOpenAIMessageRequestToResponsesRequest(
+          chat as unknown as OpenAIMessageRequest,
+          { stream: liveStream }
+        );
+        responsesBody = converted.request;
+        sanitizeResponsesWebSearchTools(responsesBody);
+      }
+      applyPlatformResponsesSanitize(responsesBody, provider.baseUrl, matchOpts);
+      body = Buffer.from(JSON.stringify(responsesBody), "utf-8");
+      path = "/responses";
+      if (convertedFromChat && clientStream && responsesBody.stream !== true) {
+        // Buffered: the executor synthesizes the client stream from the full reply.
+        streamRequested = true;
+      }
+    }
+
+    routing.targetPath = path;
+    routing.targetUrl = buildTargetUrl(provider.baseUrl, path, routing.targetQuery);
+    log.info(
+      `[Router] ${clientSurface}->${decision.wire}: path ${routing.path} -> ${path}, target="${routing.targetUrl}"`
+    );
+
+    return {
+      body,
+      wire: decision.wire,
+      responsesStreamRequested,
+      streamRequested,
+      originalResponsesEcho,
+      hostedWebSearch: hostedWebSearch && decision.wire === "responses",
+    };
+  }
+
+  private finish(input: {
+    body: Buffer;
+    routing: RoutingContext;
+    databaseEnabled: boolean;
+    originalRequestBody: string | undefined;
+    clientWireModel: string | undefined;
+    upstreamWire: ApiSurface;
+    responsesStreamRequested: boolean;
+    streamRequested: boolean;
+    originalResponsesEcho: ResponsesRequestEcho | undefined;
+    upstreamProtocol: UpstreamWire;
+    hostedWebSearch: boolean;
+  }): BodyProcessResult {
+    const { routing, databaseEnabled } = input;
+    let body = input.body;
+    let requestBodyLog: string | undefined;
+
+    let hasHostedWebSearchFlag = input.hostedWebSearch;
     if (
-      !needsConversion &&
-      clientSurface === "anthropic" &&
+      input.upstreamProtocol === "anthropic" &&
+      routing.clientSurface === "anthropic" &&
       routing.method === "POST" &&
       routing.targetPath === "/v1/messages" &&
       body.length > 0 &&
-      matchAnthropicSseRule(routing.provider.baseUrl, {
-        openaiCompat: routing.provider.openaiCompat,
-      })?.anthropicSse
+      matchAnthropicSseRule(routing.provider.baseUrl, platformMatchOptions(routing.provider))
+        ?.anthropicSse
     ) {
       try {
         const d = JSON.parse(body.toString("utf-8")) as Record<string, unknown>;
@@ -479,18 +714,31 @@ export class BodyProcessor {
       }
     }
 
-    body = applyAnthropicOutboundSanitizeIfNeeded(body, routing, upstreamWire);
+    body = applyAnthropicOutboundSanitizeIfNeeded(body, routing, input.upstreamWire);
+
+    if (databaseEnabled && body && body.length > 0) {
+      try {
+        requestBodyLog = body.toString("utf-8");
+      } catch {
+        requestBodyLog = undefined;
+      }
+    }
 
     return {
       body,
-      originalModel: clientWireModel,
-      originalRequestBody,
+      originalModel: input.clientWireModel,
+      originalRequestBody: input.originalRequestBody,
       requestBodyLog,
-      ...(responsesStreamRequested ? { responsesStreamRequested: true } : {}),
-      ...(streamRequested ? { streamRequested: true } : {}),
-      ...(originalResponsesEcho !== undefined ? { originalResponsesEcho } : {}),
+      upstreamWire: input.upstreamProtocol,
+      ...(input.responsesStreamRequested ? { responsesStreamRequested: true } : {}),
+      ...(input.streamRequested ? { streamRequested: true } : {}),
+      ...(input.originalResponsesEcho !== undefined
+        ? { originalResponsesEcho: input.originalResponsesEcho }
+        : {}),
       ...(hasHostedWebSearchFlag ? { hasHostedWebSearch: true } : {}),
-      ...(upstreamResponseFormat !== undefined ? { upstreamResponseFormat } : {}),
+      ...(input.upstreamProtocol === "responses" && routing.clientSurface !== "openai_responses"
+        ? { upstreamResponseFormat: "responses" }
+        : {}),
     };
   }
 
@@ -507,7 +755,10 @@ export class BodyProcessor {
       const conversionResult = convertRequestToOpenAI(
         anthropicRequest as unknown as Parameters<typeof convertRequestToOpenAI>[0],
         routing.targetPath,
-        { providerBaseUrl: routing.provider.baseUrl }
+        {
+          providerBaseUrl: routing.provider.baseUrl,
+          platformMatch: platformMatchOptions(routing.provider),
+        }
       );
       return {
         body: Buffer.from(JSON.stringify(conversionResult.request), "utf-8"),
@@ -536,6 +787,7 @@ export class BodyProcessor {
       const originalResponsesEcho = extractResponsesEcho(raw);
       const c = convertResponsesRequestToChatCompletions(raw, routing.targetPath, {
         providerBaseUrl: routing.provider.baseUrl,
+        platformMatch: platformMatchOptions(routing.provider),
       });
       return {
         body: Buffer.from(JSON.stringify(c.request), "utf-8"),
@@ -565,12 +817,13 @@ export class BodyProcessor {
       const originalResponsesEcho = extractResponsesEcho(raw);
       const chat = convertResponsesRequestToChatCompletions(raw, routing.path, {
         providerBaseUrl: routing.provider.baseUrl,
+        platformMatch: platformMatchOptions(routing.provider),
       });
       const chatReq = chat.request as unknown as Record<string, unknown>;
       applyHostedToolsToOpenAiChatRecord(
         chatReq,
         routing.provider.baseUrl,
-        routing.provider.openaiCompat
+        platformMatchOptions(routing.provider)
       );
       const c = convertOpenAIRequestToAnthropic(
         chatReq as unknown as Parameters<typeof convertOpenAIRequestToAnthropic>[0],
@@ -600,7 +853,7 @@ export class BodyProcessor {
       applyHostedToolsToOpenAiChatRecord(
         oai,
         routing.provider.baseUrl,
-        routing.provider.openaiCompat
+        platformMatchOptions(routing.provider)
       );
       const c = convertOpenAIRequestToAnthropic(
         oai as unknown as Parameters<typeof convertOpenAIRequestToAnthropic>[0],

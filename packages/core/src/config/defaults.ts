@@ -30,7 +30,7 @@ providers:
     name: "Claude Official"
     baseUrl: "https://api.anthropic.com"
     mode: "passthrough"         # passthrough | inject
-    providerType: "anthropic"   # anthropic | openai | openai_chat
+    providerType: "anthropic"   # anthropic | openai | openai_chat | openai_responses
     enabled: true
 
   # Example: Astraflow (UCloud) — OpenAI-compatible, 200+ models

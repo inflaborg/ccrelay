@@ -221,4 +221,39 @@ describe("normalizeGrokToolParameters merge", () => {
     const schema = { type: "object", properties: { a: { type: "string" } } };
     expect(normalizeGrokToolParameters(schema, "merge").parameters).toBe(schema);
   });
+
+  it.each(["oneOf", "anyOf", "allOf"] as const)(
+    "keeps root properties when %s branches only list required fields",
+    keyword => {
+      const schema = {
+        type: "object",
+        properties: { a: { type: "string" }, b: { type: "string" } },
+        [keyword]: [{ required: ["a"] }, { required: ["b"] }],
+      };
+      const out = normalizeGrokToolParameters(schema, "merge");
+      expect(out.warning).toBeUndefined();
+      expect(out.parameters[keyword]).toBeUndefined();
+      expect(out.parameters.properties).toEqual({
+        a: { type: "string" },
+        b: { type: "string" },
+      });
+    }
+  );
+
+  it("merges a branch property into the same root property", () => {
+    const schema = {
+      type: "object",
+      properties: { n: { type: "string" }, keep: { type: "boolean" } },
+      oneOf: [
+        { type: "object", properties: { n: { type: "integer" } }, required: ["n"] },
+        { type: "object", properties: { extra: { type: "string" } } },
+      ],
+    };
+    const out = normalizeGrokToolParameters(schema, "merge");
+    expect(out.parameters.properties).toEqual({
+      n: { anyOf: [{ type: "string" }, { type: "integer" }] },
+      keep: { type: "boolean" },
+      extra: { type: "string" },
+    });
+  });
 });

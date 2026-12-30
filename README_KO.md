@@ -155,11 +155,11 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 아래 각 행은 동작을 확인한 제공자입니다. CCRelay는 `baseUrl`의 호스트 이름으로 제공자를 구분합니다.
 
 - **표에 있는 호스트**: 형식을 변환하고, 도구, 메시지, 요청 세부 사항을 벤더에 맞게 조정합니다.
-- **그 밖의 호스트**: 형식만 변환합니다.
+- **그 밖의 호스트**: `platformRule`을 설정하거나 “골라 주기”를 쓰지 않으면 형식만 변환합니다.
 - **클라이언트와 제공자의 형식이 같을 필요는 없습니다.** 표는 제공자가 지원하는 API를 보여 줍니다. 서로 다르면 CCRelay가 변환합니다.
 - **웹 검색 서버 도구** 열은 제공자 자체 API 중 어디에서 웹 검색을 할 수 있는지 보여 줍니다.
 
-**예:** Azure OpenAI는 Responses API에서만 웹 검색을 할 수 있습니다. Chat Completions를 쓰는 클라이언트도 검색할 수 있습니다. CCRelay가 그 요청을 Responses API로 보내기 때문입니다.
+**예:** Azure OpenAI는 Responses API에서만 웹 검색을 할 수 있습니다. 제공자 유형이 **OpenAI Chat + Responses** 또는 **OpenAI Responses**이면 Chat Completions 클라이언트도 검색할 수 있습니다. CCRelay가 그 요청을 Responses API로 보내기 때문입니다. **OpenAI Chat** 제공자는 Chat Completions에 머뭅니다.
 
 | 제공자(대상 호스트)                                                    | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | 웹 검색 서버 도구        |
 | ---------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------------ |
@@ -168,10 +168,10 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 | **MiniMax**(`api.minimax.io`, `api.minimaxi.com`)                      | 지원                     | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | **Google Gemini**(OpenAI 호환, `generativelanguage.googleapis.com`)    | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | **Azure OpenAI**(`*.cognitiveservices.azure.com`)                      | 지원하지 않음            | 지원                       | 지원                   | Responses API만          |
-| **xAI Grok**(`api.x.ai`, `api.grok.com`)                               | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
+| **xAI Grok**(`api.x.ai`, `api.grok.com`)                               | 지원하지 않음            | 지원                       | 지원                   | Responses API만          |
 | _그 밖의 호스트_                                                       | _경우에 따라 다름_       | _경우에 따라 다름_         | _경우에 따라 다름_     | 일반 변환만              |
 
-Azure에 올라간 Grok은 Azure OpenAI 행을 사용합니다. 제공자를 Azure 호환 호스트로 지정하고 Azure OpenAI 호환을 켜야 CCRelay가 Grok 도구 보정을 적용합니다.
+Azure에 올라간 Grok은 Azure OpenAI 행을 사용합니다. 제공자를 Azure 호환 호스트로 지정하고 `platformRule`을 `azure-openai`로 설정해야 CCRelay가 Grok 도구 보정을 적용합니다. 회사 도메인에서는 제공자 양식이나 일반 마법사 엔드포인트에서 “골라 주기”를 누르세요. 테스트는 소량의 과금 요청을 보내고 규칙을 추천합니다.
 
 **스크린샷(CCRelay를 거친 Claude Code)**
 
@@ -445,7 +445,9 @@ glm:
 
 ### OpenAI 형식 변환
 
-CCRelay는 세 가지 요청 형식을 받고, 제공자가 다른 형식을 쓰면 변환합니다. 형식은 경로로 정해집니다:
+`providerType`은 업스트림이 받는 프로토콜입니다. 모든 제공자는 Claude, Chat Completions, Responses 클라이언트를 받습니다. 같은 프로토콜은 그대로 전달하고, 다르면 변환한 뒤 응답을 클라이언트 프로토콜로 되돌립니다. **OpenAI Chat + Responses**(`openai`)만 플랫폼 규칙이 Chat과 Responses 사이를 바꿀 수 있습니다. 다른 유형은 설정한 프로토콜을 따릅니다.
+
+CCRelay는 세 가지 요청 형식을 받습니다. 클라이언트 형식은 경로로 정해집니다:
 
 | 인바운드 경로                                      | 클라이언트 프로토콜     |
 | -------------------------------------------------- | ----------------------- |
@@ -461,11 +463,12 @@ CCRelay는 세 가지 요청 형식을 받고, 제공자가 다른 형식을 쓰
 | ---------------------------------------------- | ------------------------------------------------------------ |
 | 클라이언트와 제공자의 형식이 같음              | 그대로 전달합니다. 모델 매핑과 인증은 적용됩니다             |
 | 형식이 다름                                    | 도구 호출을 포함해 요청과 응답을 모두 변환합니다             |
+| 유형이 OpenAI Chat + Responses이고 규칙이나 모델이 다른 OpenAI 인터페이스를 필요로 함 | Chat 또는 Responses로 보낸 뒤 응답을 되돌립니다 |
 | 모델 목록(`GET /models`)의 형식이 다름         | 목록을 변환합니다. 제공자 오류는 그대로 반환합니다           |
 
 **스트리밍**
 
-응답은 실시간으로 스트리밍됩니다. 변환된 응답도 대부분 그렇습니다. 다만 요청이 제공자의 Responses API로 가거나, 변환하기 전에 제공자의 전체 응답이 필요한 경우에는 변환된 응답이 마지막에 한꺼번에 도착합니다.
+응답은 실시간으로 스트리밍됩니다. 변환된 응답도 대부분 그렇습니다. **OpenAI Responses** 제공자는 검색이 아닌 응답을 도착하는 대로 변환합니다. 검색 응답과 OpenAI Chat + Responses 제공자가 Responses로 받은 응답은 검색 결과 블록이 빠지지 않도록 버퍼링합니다. 변환 전에 전체 응답이 필요할 때도 변환된 응답은 마지막에 한꺼번에 도착합니다.
 
 **예: OpenAI 호환 제공자(Gemini)**
 
@@ -473,7 +476,7 @@ CCRelay는 세 가지 요청 형식을 받고, 제공자가 다른 형식을 쓰
 gemini:
   name: "Gemini"
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-  providerType: "openai"
+  providerType: "openai_chat"
   mode: "inject"
   apiKey: "${GEMINI_API_KEY}"
   modelMap:
@@ -552,8 +555,9 @@ gemini:
 | `name`         | —                 | 표시 이름                                                                                    |
 | `baseUrl`      | —                 | API 베이스 URL                                                                               |
 | `mode`         | `"passthrough"`   | `passthrough`(인증 유지) 또는 `inject`(인증 교체)                                            |
-| `providerType` | `"anthropic"`     | `"anthropic"`, `"openai"`(완전 통과), 또는 `"openai_chat"`(Chat Completions만)              |
-| `openaiCompat` | —                 | 선택. 사용자 지정 도메인에서 Azure Chat 형태를 쓰려면 `azure_openai`를 설정합니다(공식 `*.cognitiveservices.azure.com`은 자동 감지됩니다) |
+| `providerType` | `"anthropic"`     | `"anthropic"`(Anthropic Messages), `"openai"`(OpenAI Chat + Responses), `"openai_chat"`(OpenAI Chat), 또는 `"openai_responses"`(OpenAI Responses). 이전 버전은 `openai_responses`를 거부합니다. |
+| `platformRule` | `auto`            | 선택. `auto`는 호스트 이름으로 맞춥니다. 규칙 id(`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`)는 해당 규칙을 강제합니다. `none`은 플랫폼 규칙을 적용하지 않습니다. YAML은 `platform_rule`도 받습니다. |
+| `openaiCompat` | —                 | 선택 레거시 필드. `platformRule`이 없고 호스트 이름이 맞지 않을 때 `azure_openai`는 계속 Azure Chat 형태를 적용합니다. `platformRule`을 권장합니다. |
 | `singleLeadingSystem` | —          | 선택. `true`이면 Chat Completions 요청의 system과 developer를 하나로 합쳐 맨 앞에 둡니다. YAML은 `single_leading_system`도 받습니다. |
 | `apiKey`       | —                 | inject 모드용 API 키. `${ENV_VAR}`를 지원합니다.                                             |
 | `authHeader`   | `"authorization"` | 인증 헤더 이름                                                                               |
@@ -783,7 +787,7 @@ providers:
   gemini:
     name: "Gemini"
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-    providerType: "openai"
+    providerType: "openai_chat"
     mode: "inject"
     apiKey: "${GEMINI_API_KEY}"
     modelMap:

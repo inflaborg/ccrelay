@@ -117,7 +117,7 @@ function normalizeToolChoiceAfterDrop(
 export function openaiChatStrictToolsSanitize(
   body: Record<string, unknown>,
   baseUrl: string,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): void {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   if (!rule?.strictTools) {

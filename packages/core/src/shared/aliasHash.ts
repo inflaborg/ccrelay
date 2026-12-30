@@ -1,6 +1,6 @@
 import { sha1Hex } from "./sha1";
 
-export type AliasHashProtocol = "anthropic" | "openai" | "openai_chat";
+export type AliasHashProtocol = "anthropic" | "openai" | "openai_chat" | "openai_responses";
 
 /** sha1(providerId:protocol:upstreamModelId).slice(0,8) with configurable prefix. */
 export function computeCanonicalAliasHash(

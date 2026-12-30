@@ -666,7 +666,7 @@ describe("converter: anthropic-to-openai-chat-request", () => {
         providerBaseUrl: "https://api.z.ai/",
       });
       const body = { ...result.request } as Record<string, unknown>;
-      openaiChatStrictToolsSanitize(body, "https://api.z.ai/");
+      openaiChatStrictToolsSanitize(body, "https://api.z.ai/", {});
 
       expect(body.tools).toEqual([
         {
@@ -709,6 +709,7 @@ describe("converter: anthropic-to-openai-chat-request", () => {
       const { tools } = normalizeToolsForProvider(
         result.request.tools as Record<string, unknown>[],
         "https://api.z.ai/",
+        {},
         result.request.tool_choice
       );
 
@@ -785,6 +786,7 @@ describe("converter: anthropic-to-openai-chat-request", () => {
       const { tools, toolChoice } = normalizeToolsForProvider(
         result.request.tools as Record<string, unknown>[],
         "https://api.z.ai/api/coding/paas/v4",
+        {},
         result.request.tool_choice
       );
 

@@ -155,11 +155,11 @@ The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMa
 Each row below is a provider we have tested. CCRelay recognizes a provider by the hostname in its `baseUrl`.
 
 - **Listed hosts** get format conversion plus vendor-specific fixes for tools, messages, and request details.
-- **Other hosts** get format conversion only.
+- **Other hosts** get format conversion only, unless you set `platformRule` or use **Pick for me**.
 - **Your client does not need to use the same format as the provider.** The table shows what the provider offers; CCRelay converts when the two differ.
 - **Web Search Server Tools** shows which of the provider's own APIs can search the web.
 
-**Example:** Azure OpenAI can search the web only through its Responses API. A client that uses Chat Completions can still search, because CCRelay sends those requests to the Responses API for you.
+**Example:** Azure OpenAI can search the web only through its Responses API. A client that uses Chat Completions can still search when the provider type is **OpenAI Chat + Responses** or **OpenAI Responses**, because CCRelay then sends those requests to the Responses API. An **OpenAI Chat** provider stays on Chat Completions.
 
 | Provider (target host)                                                     | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | Web Search Server Tools |
 | -------------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ----------------------- |
@@ -168,10 +168,10 @@ Each row below is a provider we have tested. CCRelay recognizes a provider by th
 | **MiniMax** (`api.minimax.io`, `api.minimaxi.com`)                         | Supported                | Supported                  | Not supported          | Not supported           |
 | **Google Gemini** (OpenAI-compatible, `generativelanguage.googleapis.com`) | Not supported            | Supported                  | Not supported          | Not supported           |
 | **Azure OpenAI** (`*.cognitiveservices.azure.com`)                         | Not supported            | Supported                  | Supported              | Responses API only      |
-| **xAI Grok** (`api.x.ai`, `api.grok.com`)                                  | Not supported            | Supported                  | Not supported          | Not supported           |
+| **xAI Grok** (`api.x.ai`, `api.grok.com`)                                  | Not supported            | Supported                  | Supported              | Responses API only      |
 | _Other hosts_                                                              | _Varies_                 | _Varies_                   | _Varies_               | Generic conversion only |
 
-Azure-hosted Grok uses the Azure OpenAI row. Point the provider at the Azure-compatible host and set Azure OpenAI compatibility so CCRelay can apply the Grok tool fixes.
+Azure-hosted Grok uses the Azure OpenAI row. Point the provider at the Azure-compatible host and set `platformRule` to `azure-openai` so CCRelay can apply the Grok tool fixes. On a company domain, open the provider form or a generic wizard endpoint and click **Pick for me**. The test sends a small number of billed requests and recommends a rule.
 
 **Screenshots (Claude Code through CCRelay)**
 
@@ -445,7 +445,9 @@ After you edit the list by hand, click **Rebuild model map** in the provider edi
 
 ### OpenAI Format Conversion
 
-CCRelay accepts three request formats and converts them when the provider uses a different one. The path decides the format:
+`providerType` is the protocol the upstream accepts. Every provider still accepts Claude, Chat Completions, and Responses clients. The same protocol is passed through; a different protocol is converted, and the reply is converted back. Only **OpenAI Chat + Responses** (`openai`) lets a platform rule switch between Chat and Responses. Other types stay on the protocol you set.
+
+CCRelay accepts three request formats. The path decides the client format:
 
 | Inbound path                                       | Client protocol         |
 | -------------------------------------------------- | ----------------------- |
@@ -461,11 +463,12 @@ CCRelay accepts three request formats and converts them when the provider uses a
 | ----------------------------------------------------- | -------------------------------------------------------------- |
 | Client and provider use the same format               | Passed through. Model mapping and auth still apply             |
 | They use different formats                            | Request and reply are both converted, including tool calls     |
+| Type is OpenAI Chat + Responses, and a rule or model needs the other OpenAI interface | The request is sent as Chat or Responses, then converted back |
 | Model list (`GET /models`) in a different format      | The list is converted. Provider errors are returned unchanged  |
 
 **Streaming**
 
-Replies stream live, including most converted ones. A converted reply arrives all at once at the end when the request is sent to a provider's Responses API, or when CCRelay needs the provider's full reply before converting it.
+Replies stream live, including most converted ones. An **OpenAI Responses** provider streams non-search replies as they arrive. Search replies, and Responses replies from an OpenAI Chat + Responses provider, are buffered so search result blocks stay complete. A converted reply also arrives at the end when CCRelay needs the provider's full reply before converting it.
 
 **Example: OpenAI-compatible provider (Gemini)**
 
@@ -473,7 +476,7 @@ Replies stream live, including most converted ones. A converted reply arrives al
 gemini:
   name: "Gemini"
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-  providerType: "openai"
+  providerType: "openai_chat"
   mode: "inject"
   apiKey: "${GEMINI_API_KEY}"
   modelMap:
@@ -552,8 +555,9 @@ Each provider supports:
 | `name`         | —                 | Display name                                                                             |
 | `baseUrl`      | —                 | API base URL                                                                             |
 | `mode`         | `"passthrough"`   | `passthrough` (keep auth) or `inject` (replace auth)                                     |
-| `providerType` | `"anthropic"`     | `"anthropic"`, `"openai"` (full passthrough), or `"openai_chat"` (Chat Completions only) |
-| `openaiCompat` | —                 | Optional. Set `azure_openai` for Azure Chat shaping on custom domains (official `*.cognitiveservices.azure.com` is auto-detected) |
+| `providerType` | `"anthropic"`     | `"anthropic"` (Anthropic Messages), `"openai"` (OpenAI Chat + Responses), `"openai_chat"` (OpenAI Chat), or `"openai_responses"` (OpenAI Responses). Older versions reject `openai_responses`. |
+| `platformRule` | `auto`            | Optional. `auto` matches by hostname. A rule id (`glm`, `xiaomimimo`, `xiaomimimo-token-plan`, `minimax`, `azure-openai`, `gemini`, `deepseek`, `longcat`, `xai`) forces that rule. `none` applies no platform rule. YAML also accepts `platform_rule`. |
+| `openaiCompat` | —                 | Optional legacy field. `azure_openai` still applies Azure Chat shaping when `platformRule` is unset and the hostname does not match. Prefer `platformRule`. |
 | `singleLeadingSystem` | —          | Optional. When `true`, Chat Completions requests merge every system and developer message into one and place it first. YAML also accepts `single_leading_system`. |
 | `apiKey`       | —                 | API key for inject mode. Supports `${ENV_VAR}`.                                          |
 | `authHeader`   | `"authorization"` | Auth header name                                                                         |
@@ -783,7 +787,7 @@ providers:
   gemini:
     name: "Gemini"
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai"
-    providerType: "openai"
+    providerType: "openai_chat"
     mode: "inject"
     apiKey: "${GEMINI_API_KEY}"
     modelMap:

@@ -27,7 +27,7 @@ export interface CompositeSegmentRule {
 }
 
 export interface PresetVariant {
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   urlTemplate: string;
   idSuffix: string;
   nameSuffix: string;
@@ -75,4 +75,6 @@ export interface WizardInput extends WizardModelInput {
   aliasPrefix?: string;
   /** Existing provider IDs — used to avoid collisions when deriving IDs from display names */
   existingProviderIds?: readonly string[];
+  /** Manual platform rule chosen in the wizard. Omit or `auto` to match by hostname. */
+  platformRule?: string;
 }

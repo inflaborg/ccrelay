@@ -21,9 +21,6 @@ import {
   formatOpenAIChatSseError,
   formatOpenAIResponsesSseError,
   extractUpstreamSseError,
-  convertResponseToAnthropic,
-  convertResponsesApiJsonToAnthropicMessageResponse,
-  isOpenAIResponsesApiResultBody,
   convertOpenAIModelsToAnthropic,
   convertAnthropicModelsToOpenAI,
   convertOpenAISingleModelToAnthropic,
@@ -51,22 +48,28 @@ import {
   createOpenAIChatToAnthropicSseState,
   processOpenAIChatSseChunkToAnthropic,
   flushOpenAIChatToAnthropicSse,
-  aggregateOpenAiChatSseToCompletion,
-  extractResponsesObjectFromSse,
-  parseSseDataPayloads,
-  type OpenAIChatCompletionResponse,
+  createResponsesToChatSseState,
+  processResponsesSsePayloadToChat,
+  flushResponsesSseToChat,
 } from "../../converter";
+import { clientWireOf, defaultUpstreamWire } from "../request/upstreamWire";
+import type { UpstreamWire } from "../request/upstreamWire";
 import {
-  applyPlatformResponseTransforms,
-  applyPlatformChatResponseSanitize,
   applyAnthropicSseRowsPlatformTransform,
   matchAnthropicSseRule,
   parseAnthropicSseRows,
   serializeAnthropicSseRows,
   platformBuffersChatContentForToolParse,
+  platformMatchOptions,
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
 import type { ApiSurface } from "../../types";
+import {
+  convertBufferedChatToAnthropic,
+  convertBufferedChatToResponses,
+  convertBufferedResponsesToAnthropic,
+  convertBufferedResponsesToChat,
+} from "./responseConversion";
 import { DEFAULT_UPSTREAM_TIMEOUT_SECONDS } from "../../config/defaults";
 import type { RequestTask, ProxyResult } from "../../types";
 import type { ResponseLogger } from "../responseLogger";
@@ -81,6 +84,17 @@ import {
 } from "../smartRouting/synthesizeModels";
 
 const log = new ScopedLogger("ProxyExecutor");
+
+function resolvedUpstreamProtocol(task: RequestTask): UpstreamWire {
+  if (
+    task.upstreamWire === "anthropic" ||
+    task.upstreamWire === "chat" ||
+    task.upstreamWire === "responses"
+  ) {
+    return task.upstreamWire;
+  }
+  return defaultUpstreamWire(task.provider.providerType, clientWireOf(task.clientSurface));
+}
 
 function filterCatalogEntriesForApiKey<T extends { providerId: string }>(
   entries: T[],
@@ -132,66 +146,6 @@ function headersForJsonBody(
   }
   out["content-type"] = "application/json";
   return out;
-}
-
-/** Message of the first `error` payload in a buffered SSE body, if any. */
-function firstSseErrorMessage(body: string): string | undefined {
-  for (const payload of parseSseDataPayloads(body)) {
-    const err = payload.error;
-    if (typeof err === "string") {
-      return err;
-    }
-    if (err && typeof err === "object") {
-      const msg = (err as Record<string, unknown>).message;
-      return typeof msg === "string" ? msg : JSON.stringify(err);
-    }
-  }
-  return undefined;
-}
-
-/**
- * Buffered upstream Chat body → `chat.completion`. Accepts plain JSON and SSE (full completion
- * in a `data:` line or `chat.completion.chunk` deltas) since some upstreams ignore `stream: false`.
- */
-function parseBufferedChatCompletion(body: string): OpenAIChatCompletionResponse {
-  if (body.trimStart().startsWith("{")) {
-    try {
-      return JSON.parse(body) as OpenAIChatCompletionResponse;
-    } catch {
-      /* fall through to SSE parsing */
-    }
-  }
-  const aggregated = aggregateOpenAiChatSseToCompletion(body);
-  if (aggregated) {
-    return aggregated;
-  }
-  const upstreamError = firstSseErrorMessage(body);
-  throw new Error(
-    upstreamError
-      ? `Upstream stream error: ${upstreamError}`
-      : "Upstream body is neither a chat.completion JSON nor a Chat SSE stream"
-  );
-}
-
-/** Buffered upstream Responses body (JSON or SSE) → final Responses API object. */
-function parseBufferedResponsesObject(body: string): Record<string, unknown> {
-  if (body.trimStart().startsWith("{")) {
-    try {
-      return JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      /* fall through to SSE parsing */
-    }
-  }
-  const extracted = extractResponsesObjectFromSse(body);
-  if (extracted) {
-    return extracted;
-  }
-  const upstreamError = firstSseErrorMessage(body);
-  throw new Error(
-    upstreamError
-      ? `Upstream stream error: ${upstreamError}`
-      : "Upstream body has no completed Responses API object"
-  );
 }
 
 // Headers to exclude when forwarding response
@@ -806,14 +760,14 @@ export class ProxyExecutor {
     _reject: (reason: unknown) => void
   ): void {
     const { clientId, provider, originalModel, res: clientRes, clientSurface } = task;
-    const pt = provider.providerType;
-    const upstreamWire: ApiSurface = pt === "anthropic" ? "anthropic" : "openai";
-    const needsResponseConversion =
-      pt === "anthropic"
-        ? clientSurface !== "anthropic"
-        : pt === "openai_chat"
-          ? clientSurface !== "openai"
-          : clientSurface !== "openai" && clientSurface !== "openai_responses";
+    const protocol = resolvedUpstreamProtocol(task);
+    const upstreamWire: ApiSurface =
+      protocol === "anthropic"
+        ? "anthropic"
+        : protocol === "responses"
+          ? "openai_responses"
+          : "openai";
+    const needsResponseConversion = clientWireOf(clientSurface) !== protocol;
 
     const ttfb = Date.now() - ctx.requestSentTime;
     const duration = Date.now() - ctx.startTime;
@@ -857,17 +811,15 @@ export class ProxyExecutor {
     const anthropicClientWantsLiveChatStream =
       Boolean(task.streamRequested && clientRes) &&
       task.upstreamResponseFormat !== "responses" &&
-      !platformRequiresBufferedChatResponse(provider.baseUrl, {
-        openaiCompat: provider.openaiCompat,
-      });
+      !platformRequiresBufferedChatResponse(provider.baseUrl, platformMatchOptions(provider));
 
     if (
       !skipStructuredChatJsonConverters &&
+      needsResponseConversion &&
       clientSurface === "openai_responses" &&
       upstreamWire === "openai" &&
       status === 200 &&
-      (isJsonResponse ||
-        (needsResponseConversion && isSSEResponse && !responsesClientWantsLiveStream))
+      (isJsonResponse || (isSSEResponse && !responsesClientWantsLiveStream))
     ) {
       this.handleOpenAIChatJsonToResponsesForClient(
         proxyRes,
@@ -884,6 +836,7 @@ export class ProxyExecutor {
 
     // Responses→Chat true SSE streaming: upstream returned SSE with stream=true
     if (
+      needsResponseConversion &&
       clientSurface === "openai_responses" &&
       upstreamWire === "openai" &&
       isSSEResponse &&
@@ -958,12 +911,84 @@ export class ProxyExecutor {
       return;
     }
 
+    const liveResponsesStream =
+      protocol === "responses" &&
+      provider.providerType === "openai_responses" &&
+      !task.hasHostedWebSearch &&
+      Boolean(clientRes) &&
+      isSSEResponse &&
+      status === 200 &&
+      (Boolean(task.streamRequested) || Boolean(task.responsesStreamRequested));
+
     if (
       !skipStructuredChatJsonConverters &&
       needsResponseConversion &&
-      upstreamWire === "openai" &&
+      protocol === "responses" &&
+      clientSurface === "openai" &&
+      status === 200 &&
+      liveResponsesStream
+    ) {
+      this.handleResponsesSseToChatSse(
+        proxyRes,
+        task,
+        ctx,
+        onClientDisconnect,
+        status,
+        responseHeaders,
+        originalModel,
+        resolve,
+        "chat"
+      );
+      return;
+    }
+
+    if (
+      !skipStructuredChatJsonConverters &&
+      needsResponseConversion &&
+      protocol === "responses" &&
       clientSurface === "anthropic" &&
-      task.upstreamResponseFormat === "responses" &&
+      liveResponsesStream
+    ) {
+      this.handleResponsesSseToChatSse(
+        proxyRes,
+        task,
+        ctx,
+        onClientDisconnect,
+        status,
+        responseHeaders,
+        originalModel,
+        resolve,
+        "anthropic"
+      );
+      return;
+    }
+
+    if (
+      !skipStructuredChatJsonConverters &&
+      needsResponseConversion &&
+      protocol === "responses" &&
+      clientSurface === "openai" &&
+      status === 200 &&
+      (isJsonResponse || isSSEResponse)
+    ) {
+      this.handleResponsesJsonToChatResponse(
+        proxyRes,
+        task,
+        ctx,
+        onClientDisconnect,
+        status,
+        responseHeaders,
+        originalModel,
+        resolve
+      );
+      return;
+    }
+
+    if (
+      !skipStructuredChatJsonConverters &&
+      needsResponseConversion &&
+      protocol === "responses" &&
+      clientSurface === "anthropic" &&
       status === 200 &&
       (isJsonResponse || isSSEResponse)
     ) {
@@ -1105,7 +1130,7 @@ export class ProxyExecutor {
       status === 200 &&
       isSSEResponse &&
       clientRes &&
-      matchAnthropicSseRule(provider.baseUrl)?.anthropicSseStream;
+      matchAnthropicSseRule(provider.baseUrl, platformMatchOptions(provider))?.anthropicSseStream;
 
     if (shouldStreamAnthropicSsePlatformTransform) {
       this.handleAnthropicSseStreamingPlatformTransform(
@@ -1628,21 +1653,10 @@ export class ProxyExecutor {
       const duration = Date.now() - ctx.startTime;
 
       try {
-        const openaiResponse = parseBufferedChatCompletion(responseBody);
-        applyPlatformChatResponseSanitize(
-          openaiResponse as unknown as Record<string, unknown>,
-          provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
-        );
-        const anthropicResponse = convertResponseToAnthropic(
-          openaiResponse,
-          originalModel || "none"
-        );
-        anthropicResponse.content = applyPlatformResponseTransforms(
-          openaiResponse as unknown as Record<string, unknown>,
-          anthropicResponse.content,
-          provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+        const { anthropic: anthropicResponse } = convertBufferedChatToAnthropic(
+          responseBody,
+          provider,
+          originalModel
         );
 
         if (task.streamRequested) {
@@ -1739,6 +1753,226 @@ export class ProxyExecutor {
   }
 
   /**
+   * Upstream Responses JSON -> client Chat Completions JSON (or synthetic Chat SSE).
+   */
+  private handleResponsesJsonToChatResponse(
+    proxyRes: http.IncomingMessage,
+    task: RequestTask,
+    ctx: ExecutionContext,
+    onClientDisconnect: () => void,
+    status: number,
+    responseHeaders: Record<string, string | string[]>,
+    originalModel: string | undefined,
+    resolve: (value: ProxyResult) => void
+  ): void {
+    const { clientId, res: clientRes } = task;
+    const bodyChunks: Buffer[] = [];
+    proxyRes.on("data", (chunk: Buffer) => {
+      bodyChunks.push(chunk);
+    });
+    proxyRes.on("end", () => {
+      if (clientRes) {
+        clientRes.off("close", onClientDisconnect);
+      }
+      const responseBody = Buffer.concat(bodyChunks).toString("utf-8");
+      ctx.originalResponseBody = responseBody;
+      const duration = Date.now() - ctx.startTime;
+      try {
+        const chat = convertBufferedResponsesToChat(responseBody, originalModel);
+        if (task.streamRequested) {
+          const sse = formatOpenAIChatCompletionsSse(chat);
+          ctx.responseChunks.push(Buffer.from(sse, "utf-8"));
+          this.responseLogger.logResponse(
+            clientId,
+            duration,
+            status,
+            ctx.responseChunks,
+            undefined,
+            ctx.originalResponseBody,
+            ttfbForStreamLog(ctx, false),
+            undefined,
+            ctx.responseHeadersMasked,
+            computeTiming(ctx, task)
+          );
+          resolve({
+            statusCode: status,
+            headers: headersForResponsesSse(responseHeaders),
+            body: sse,
+            duration,
+            responseBodyChunks: ctx.responseChunks,
+            originalResponseBody: ctx.originalResponseBody,
+          });
+          return;
+        }
+        const json = JSON.stringify(chat);
+        ctx.responseChunks.push(Buffer.from(json, "utf-8"));
+        this.responseLogger.logResponse(
+          clientId,
+          duration,
+          status,
+          ctx.responseChunks,
+          undefined,
+          ctx.originalResponseBody,
+          ttfbForStreamLog(ctx, false),
+          undefined,
+          ctx.responseHeadersMasked,
+          computeTiming(ctx, task)
+        );
+        resolve({
+          statusCode: status,
+          headers: { ...responseHeaders, "content-type": "application/json" },
+          body: json,
+          duration,
+          responseBodyChunks: ctx.responseChunks,
+          originalResponseBody: ctx.originalResponseBody,
+        });
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        resolve({
+          statusCode: 502,
+          headers: {},
+          duration,
+          errorMessage: `Responses conversion failed: ${errMsg}`,
+        });
+      }
+    });
+  }
+
+  /**
+   * Live Responses SSE → Chat SSE, optionally onward to Anthropic SSE.
+   */
+  private handleResponsesSseToChatSse(
+    proxyRes: http.IncomingMessage,
+    task: RequestTask,
+    ctx: ExecutionContext,
+    onClientDisconnect: () => void,
+    status: number,
+    responseHeaders: Record<string, string | string[]>,
+    originalModel: string | undefined,
+    resolve: (value: ProxyResult) => void,
+    client: "chat" | "anthropic"
+  ): void {
+    const { clientId, provider, res: clientRes } = task;
+    if (!clientRes) {
+      resolve({
+        statusCode: 500,
+        headers: {},
+        duration: Date.now() - ctx.startTime,
+        errorMessage: "Missing client response for Responses SSE conversion",
+      });
+      return;
+    }
+    const sseHeaders = headersForResponsesSse(responseHeaders);
+    clientRes.writeHead(status, sseHeaders);
+    const chatState = createResponsesToChatSseState(originalModel ?? task.originalModel ?? "");
+    const anthropicState =
+      client === "anthropic"
+        ? createOpenAIChatToAnthropicSseState(originalModel ?? task.originalModel ?? "")
+        : undefined;
+    const upstreamLog: Buffer[] = [];
+
+    const writeClient = (text: string): void => {
+      if (!ctx.clientDisconnected) {
+        this.writeClientStreamForLog(clientRes, text, ctx);
+      }
+    };
+
+    const emitChatEvents = (events: string[]): void => {
+      for (const event of events) {
+        if (!anthropicState) {
+          writeClient(event);
+          continue;
+        }
+        for (const line of event.split("\n")) {
+          if (!line.startsWith("data:")) {
+            continue;
+          }
+          const payload = line.slice(5).trim();
+          for (const anthropicEvent of processOpenAIChatSseChunkToAnthropic(
+            anthropicState,
+            payload
+          )) {
+            writeClient(anthropicEvent);
+          }
+        }
+      }
+    };
+
+    const lineBuffer = createSseLineBuffer(line => {
+      if (!line.startsWith("data:")) {
+        return;
+      }
+      const raw = line.slice(5).trim();
+      if (!raw || raw === "[DONE]") {
+        return;
+      }
+      try {
+        const payload = JSON.parse(raw) as Record<string, unknown>;
+        emitChatEvents(processResponsesSsePayloadToChat(chatState, payload));
+      } catch {
+        /* ignore malformed upstream lines */
+      }
+    });
+
+    proxyRes.on("data", (chunk: Buffer) => {
+      if (!ctx.upstreamTerminalSeen && chunkContainsTerminalMarker(chunk)) {
+        ctx.upstreamTerminalSeen = true;
+      }
+      this.recordUpstreamChunkForLog(chunk, upstreamLog, ctx);
+      lineBuffer.feed(chunk);
+    });
+
+    proxyRes.on("end", () => {
+      ctx.upstreamEndedNaturally = true;
+      lineBuffer.flush();
+      emitChatEvents(flushResponsesSseToChat(chatState));
+      if (anthropicState) {
+        for (const event of flushOpenAIChatToAnthropicSse(anthropicState)) {
+          writeClient(event);
+        }
+      }
+      if (!ctx.clientDisconnected) {
+        clientRes.end();
+      }
+      clientRes.off("close", onClientDisconnect);
+      const aborted = ctx.clientDisconnected && !ctx.upstreamEndedNaturally;
+      task.streamCompleted = !aborted;
+      ctx.streamCompleted = task.streamCompleted;
+      const duration = Date.now() - ctx.startTime;
+      const errorMessage = aborted ? "Client disconnected" : chatState.errorMessage;
+      this.responseLogger.logResponse(
+        clientId,
+        duration,
+        aborted ? 499 : status,
+        ctx.responseChunks,
+        errorMessage,
+        this.upstreamLogBody(upstreamLog),
+        ttfbForStreamLog(ctx, true),
+        undefined,
+        ctx.responseHeadersMasked,
+        computeTiming(ctx, task)
+      );
+      resolve({
+        statusCode: aborted ? 499 : status,
+        headers: sseHeaders,
+        duration,
+        responseBodyChunks: ctx.responseChunks,
+        originalResponseBody: this.upstreamLogBody(upstreamLog),
+        ...(errorMessage ? { errorMessage } : {}),
+      });
+    });
+
+    proxyRes.on("error", err => {
+      log.error(`[Responses SSE] upstream error for ${provider.id}`, err);
+      clientRes.end();
+    });
+    clientRes.on("error", (err: Error) => {
+      log.error(`[Responses SSE] client error for ${provider.id}: ${err.message}`);
+      proxyRes.destroy();
+    });
+  }
+
+  /**
    * Upstream OpenAI Responses API JSON -> client Anthropic Messages JSON (platform transforms enrich content).
    */
   private handleResponsesJsonToAnthropicResponse(
@@ -1767,19 +2001,10 @@ export class ProxyExecutor {
       const duration = Date.now() - ctx.startTime;
 
       try {
-        const parsed = parseBufferedResponsesObject(responseBody);
-        if (!isOpenAIResponsesApiResultBody(parsed)) {
-          throw new Error("Response is not a valid Responses API JSON object");
-        }
-        const anthropicResponse = convertResponsesApiJsonToAnthropicMessageResponse(
-          parsed,
-          originalModel || "none"
-        );
-        anthropicResponse.content = applyPlatformResponseTransforms(
-          parsed,
-          anthropicResponse.content,
-          provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
+        const anthropicResponse = convertBufferedResponsesToAnthropic(
+          responseBody,
+          provider,
+          originalModel
         );
 
         if (task.streamRequested) {
@@ -2019,15 +2244,10 @@ export class ProxyExecutor {
       ctx.originalResponseBody = responseBody;
       const duration = Date.now() - ctx.startTime;
       try {
-        const openaiResponse = parseBufferedChatCompletion(responseBody);
-        applyPlatformChatResponseSanitize(
-          openaiResponse as unknown as Record<string, unknown>,
-          provider.baseUrl,
-          { openaiCompat: provider.openaiCompat }
-        );
-        const out = convertChatCompletionToResponses(
-          openaiResponse,
-          originalModel || "none",
+        const out = convertBufferedChatToResponses(
+          responseBody,
+          provider,
+          originalModel,
           task.originalResponsesEcho
         );
         if (responsesStreamRequested) {
@@ -2139,9 +2359,10 @@ export class ProxyExecutor {
 
     const state = createStreamingState({
       echo: task.originalResponsesEcho,
-      bufferContentForToolParse: platformBuffersChatContentForToolParse(provider.baseUrl, {
-        openaiCompat: provider.openaiCompat,
-      }),
+      bufferContentForToolParse: platformBuffersChatContentForToolParse(
+        provider.baseUrl,
+        platformMatchOptions(provider)
+      ),
     });
     const upstreamLog: Buffer[] = [];
 
@@ -2453,7 +2674,11 @@ export class ProxyExecutor {
 
       try {
         let rows = parseAnthropicSseRows(rawConcat);
-        rows = applyAnthropicSseRowsPlatformTransform(rows, provider.baseUrl);
+        rows = applyAnthropicSseRowsPlatformTransform(
+          rows,
+          provider.baseUrl,
+          platformMatchOptions(provider)
+        );
         const outgoing = serializeAnthropicSseRows(rows);
 
         if (ctx.captureResponse) {
@@ -2535,7 +2760,11 @@ export class ProxyExecutor {
       if (ctx.clientDisconnected) {
         return;
       }
-      const rows = applyAnthropicSseRowsPlatformTransform([{ data: envelope }], provider.baseUrl);
+      const rows = applyAnthropicSseRowsPlatformTransform(
+        [{ data: envelope }],
+        provider.baseUrl,
+        platformMatchOptions(provider)
+      );
       const outgoing = serializeAnthropicSseRows(rows);
       if (outgoing.length > 0) {
         this.writeClientStreamForLog(clientRes, outgoing, ctx);

@@ -59,7 +59,7 @@ describe("applyPlatformRequestSanitize (GLM)", () => {
       messages: [],
       reasoning_effort: "high",
     };
-    applyPlatformRequestSanitize(body, `${GLM_Z_AI_BASE}/chat/completions`);
+    applyPlatformRequestSanitize(body, `${GLM_Z_AI_BASE}/chat/completions`, {});
     expect(body.thinking).toEqual({ type: "enabled" });
     expect(body.reasoning_effort).toBeUndefined();
     expect(body.reasoning).toBeUndefined();
@@ -71,7 +71,7 @@ describe("applyPlatformRequestSanitize (GLM)", () => {
       messages: [],
       reasoning_effort: "none",
     };
-    applyPlatformRequestSanitize(body, `${GLM_BIGMODEL_BASE}/chat/completions`);
+    applyPlatformRequestSanitize(body, `${GLM_BIGMODEL_BASE}/chat/completions`, {});
     expect(body.thinking).toEqual({ type: "disabled" });
     expect(body.reasoning_effort).toBeUndefined();
     expect(body.reasoning).toBeUndefined();
@@ -83,7 +83,7 @@ describe("applyPlatformRequestSanitize (GLM)", () => {
       messages: [],
       reasoning_effort: "medium",
     };
-    applyPlatformRequestSanitize(body, "https://api.openai.com/v1");
+    applyPlatformRequestSanitize(body, "https://api.openai.com/v1", {});
     expect(body.thinking).toBeUndefined();
     expect(body.reasoning_effort).toBe("medium");
   });

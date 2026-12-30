@@ -1,4 +1,26 @@
 import type { Provider, ProviderConfigInput } from "../types";
+import { isPlatformRuleSetting } from "../shared/platformRules";
+import { Logger } from "../utils/logger";
+
+const log = Logger.getInstance();
+
+/** Keep a known rule choice. Unknown YAML values fall back to automatic matching. */
+function normalizePlatformRule(providerId: string, raw: string | undefined): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const value = raw.trim();
+  if (!value || value === "auto") {
+    return undefined;
+  }
+  if (isPlatformRuleSetting(value)) {
+    return value;
+  }
+  log.warn(
+    `[Config] Provider "${providerId}" has unknown platformRule "${value}"; using automatic matching`
+  );
+  return undefined;
+}
 
 /**
  * Parse provider from validated config
@@ -16,6 +38,7 @@ export function parseProvider(id: string, config: ProviderConfigInput): Provider
   const rawList = config.customModelsList ?? config.custom_models_list;
   const customModelsListNormalized = Array.isArray(rawList) ? rawList : undefined;
   const openaiCompat = config.openaiCompat ?? config.openai_compat;
+  const platformRule = normalizePlatformRule(id, config.platformRule ?? config.platform_rule);
   const singleLeadingSystem =
     config.singleLeadingSystem === true || config.single_leading_system === true;
   const modelMappingExplicitlyDisabled =
@@ -41,6 +64,7 @@ export function parseProvider(id: string, config: ProviderConfigInput): Provider
         }
       : {}),
     ...(openaiCompat !== undefined ? { openaiCompat } : {}),
+    ...(platformRule !== undefined ? { platformRule } : {}),
     ...(singleLeadingSystem ? { singleLeadingSystem: true } : {}),
     ...(modelMappingExplicitlyDisabled ? { modelMappingEnabled: false } : {}),
   };

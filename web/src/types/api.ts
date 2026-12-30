@@ -10,7 +10,7 @@ export interface Provider {
   id: string;
   name: string;
   mode: "inject" | "passthrough";
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   baseUrl?: string;
   active: boolean;
   enabled: boolean;
@@ -25,6 +25,8 @@ export interface Provider {
   webSearchEnabled?: boolean;
   /** When `azure_openai`, apply Azure Chat Completions sanitization (custom domains). */
   openaiCompat?: "default" | "azure_openai";
+  /** Manual platform rule. Omit or `auto` to match by hostname. */
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
 }
@@ -61,7 +63,7 @@ export interface AddProviderRequest {
   id: string;
   name: string;
   baseUrl: string;
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   mode: "passthrough" | "inject";
   apiKey?: string;
   enabled?: boolean;
@@ -77,6 +79,8 @@ export interface AddProviderRequest {
   customModelsList?: string[];
   /** When `azure_openai`, apply Azure Chat Completions sanitization (custom domains). */
   openaiCompat?: "default" | "azure_openai";
+  /** Manual platform rule. Omit or `auto` to match by hostname. */
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
 }
@@ -375,7 +379,7 @@ export interface ClientConfigItem {
 export interface CodexAvailableModel {
   id: string;
   displayName: string;
-  protocol?: "anthropic" | "openai" | "openai_chat";
+  protocol?: "anthropic" | "openai" | "openai_chat" | "openai_responses";
 }
 
 export interface ClaudeDefaultModels {
@@ -399,7 +403,7 @@ export interface CodexVisionConfig {
 }
 
 export interface CodexExcludeConfig {
-  protocols: Array<"anthropic" | "openai" | "openai_chat">;
+  protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
   modelIds: string[];
 }
 
@@ -494,7 +498,7 @@ export interface SmartRoutingCatalogEntry {
   aliasHash: string;
   providerId: string;
   providerDisplayName?: string;
-  protocol: "anthropic" | "openai" | "openai_chat";
+  protocol: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   upstreamModelId: string;
   displayName?: string;
   legacyAlias?: string;
@@ -661,7 +665,27 @@ export interface PatchConfigResponse {
 
 /** Wizard upstream proxy (same-origin; avoids browser CORS to provider APIs) */
 
-export type WizardProviderType = "anthropic" | "openai" | "openai_chat";
+export type WizardProviderType = "anthropic" | "openai" | "openai_chat" | "openai_responses";
+
+export interface ProtocolDetectEndpointResult {
+  status: "supported" | "unsupported" | "inconclusive";
+  httpStatus?: number;
+  reason?: string;
+}
+
+export interface ProtocolDetectRequest {
+  apiKey?: string;
+  providerId?: string;
+  modelId: string;
+  variant: WizardEndpointVariantInput;
+}
+
+export interface ProtocolDetectResponse {
+  ok: true;
+  modelId: string;
+  chat: ProtocolDetectEndpointResult;
+  responses: ProtocolDetectEndpointResult;
+}
 
 export interface WizardProbeModelsRequest {
   baseUrl: string;
@@ -687,11 +711,39 @@ export interface WizardEndpointVariantInput {
   vlModelMap?: ModelMapEntry[];
   modelMappingEnabled?: boolean;
   openaiCompat?: "default" | "azure_openai";
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
   useCustomModelsList?: boolean;
   customModelsList?: string[];
 }
+
+export interface RuleTestRequest {
+  apiKey?: string;
+  providerId?: string;
+  modelId: string;
+  variant: WizardEndpointVariantInput;
+  includeWebSearch?: boolean;
+}
+
+export type RuleTestEvent =
+  | { type: "start"; candidates: string[]; requestCount: number }
+  | {
+      type: "case";
+      rule: string;
+      case: "chat" | "tools" | "web_search" | "stream";
+      status: "pass" | "degraded" | "fail" | "unsupported" | "inconclusive";
+      reason?: string;
+      httpStatus?: number;
+      upstreamError?: string;
+    }
+  | {
+      type: "done";
+      outcome: "recommended" | "equivalent" | "no_match" | "unreachable";
+      rule?: string;
+      equivalentRules?: string[];
+      reasons: string[];
+    };
 
 export interface WizardEndpointTestRequest {
   apiKey?: string;

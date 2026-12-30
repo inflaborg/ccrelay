@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "제외",
         "hint": "제외된 모델은 Codex 카탈로그에 들어가지 않습니다. 프로토콜로 걸러 내면 해당 유형의 모든 모델이 빠지며, 나중에 스마트 라우팅으로 추가된 모델도 포함됩니다.",
         "protocols": "프로토콜로 제외",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "Chat만",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "개별 모델 제외"
       },
       "configureModel": "모델 구성",
@@ -490,9 +491,10 @@
     "reloadConfig": "구성 다시 불러오기",
     "add": "추가",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "사용",
@@ -529,8 +531,8 @@
       "name": "이름",
       "baseUrl": "API 기본 URL",
       "type": "유형",
-      "typeOpenaiFull": "OpenAI (전체)",
-      "typeOpenaiChatOnly": "OpenAI (Chat만)",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 호환",
       "azureChatCompatHelp": "사용자 지정 도메인의 Azure OpenAI 또는 Azure 호환 라우터에 사용합니다 (developer→system, 사용자 지정 도구 심). 공식 *.cognitiveservices.azure.com 호스트는 자동으로 감지됩니다.",
       "singleLeadingSystem": "system 메시지를 맨 앞에 하나로",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "기본값은 목록의 첫 모델입니다. 포괄 패턴 claude-*와 gpt-*도 첫 모델에 매핑됩니다.",
       "coworkHelperFamilyMapsPlaceholder": "모델 선택",
       "rebuildModelMap": "모델 맵 다시 만들기",
-      "rebuildModelMapHelp": "사용자 지정 모델 목록에서 정확한 별칭 규칙을 다시 만들고 와일드카드는 유지합니다."
+      "rebuildModelMapHelp": "사용자 지정 모델 목록에서 정확한 별칭 규칙을 다시 만들고 와일드카드는 유지합니다.",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "YAML 배열이어야 합니다",
@@ -614,7 +617,114 @@
     "inUse": "사용 중: {{name}}",
     "pendingSelect": "선택됨: {{name}}",
     "clickToSelect": "클릭하여 이 제공자 선택",
-    "clickToEdit": "클릭하여 이 제공자 편집"
+    "clickToEdit": "클릭하여 이 제공자 편집",
+    "platformRule": {
+      "label": "플랫폼 규칙",
+      "pickForMe": "골라 주기",
+      "detected": "감지됨: {{name}}",
+      "unmatched": "플랫폼을 감지하지 못했습니다. 잘 모르겠으면 “골라 주기”를 누르세요.",
+      "manualHelp": "호스트 이름이 맞지 않아도 이 규칙을 사용합니다.",
+      "openaiPassthrough": "OpenAI Chat + Responses는 Responses 요청을 그대로 전달합니다. 업스트림이 Chat Completions만 지원하면 OpenAI Chat을 선택하세요.",
+      "chatOnlySearch": "이 규칙은 Responses에서 검색합니다. OpenAI Chat은 Chat에 머물며 검색 도구를 버립니다. 검색하려면 OpenAI Chat + Responses 또는 OpenAI Responses로 바꾸세요.",
+      "ids": {
+        "auto": "자동",
+        "none": "플랫폼 규칙 없음",
+        "glm": "GLM",
+        "xiaomimimo": "Xiaomi MiMo",
+        "xiaomimimo-token-plan": "Xiaomi MiMo Token Plan",
+        "minimax": "MiniMax",
+        "azure-openai": "Azure OpenAI",
+        "gemini": "Google Gemini",
+        "deepseek": "DeepSeek",
+        "longcat": "LongCat",
+        "xai": "xAI Grok"
+      }
+    },
+    "ruleTest": {
+      "title": "플랫폼 규칙 고르기",
+      "costHint": "작은 요청을 약 15번 보냅니다. 요금은 업스트림 기준으로 청구됩니다.",
+      "model": "테스트 모델",
+      "webSearch": "웹 검색 포함",
+      "webSearchHelp": "OpenAI 계열은 검색이 따로 과금될 수 있어 기본값이 꺼짐입니다. Anthropic 계열은 기본값이 켜짐입니다.",
+      "needUrl": "먼저 기본 URL을 입력하세요.",
+      "needKey": "먼저 API 키를 입력하세요.",
+      "needModel": "먼저 모델을 하나 이상 입력하세요.",
+      "start": "시작",
+      "cancel": "테스트 취소",
+      "progress": "{{done}} / 약 {{total}} 완료",
+      "details": "규칙별 결과",
+      "useRule": "이 규칙 사용",
+      "stale": "엔드포인트 설정이 바뀌었습니다. 규칙을 적용하기 전에 다시 테스트하세요.",
+      "outcome": {
+        "recommended": "추천: {{rule}}",
+        "equivalent": "여러 규칙의 결과가 같았습니다. 제안: {{rule}}",
+        "no_match": "통과한 규칙이 없습니다. 아래 업스트림 오류를 확인하세요.",
+        "unreachable": "엔드포인트에 연결하지 못했습니다. URL, 키, 모델을 먼저 고치세요."
+      },
+      "case": {
+        "chat": "대화",
+        "tools": "도구",
+        "web_search": "웹 검색",
+        "stream": "스트림",
+        "chat_web_search": "Chat 웹 검색",
+        "codex_tools": "Codex 도구"
+      },
+      "status": {
+        "pass": "통과",
+        "degraded": "저하",
+        "fail": "실패",
+        "unsupported": "실행 안 됨",
+        "inconclusive": "판단 불가"
+      },
+      "reason": {
+        "all_failed": "모든 후보가 실패했습니다.",
+        "all_inconclusive": "결과를 판단할 수 없습니다. 제한이나 시간 초과가 흔한 원인입니다.",
+        "equivalent_rules": "여러 규칙이 같은 결과를 냈습니다.",
+        "keep_auto": "자동 매칭도 이 규칙을 선택합니다.",
+        "single_best": "실행한 검사에서 이 규칙이 가장 높았습니다.",
+        "only_tools_passed": "도구 호출을 통과한 규칙은 이것뿐입니다.",
+        "fingerprint": "업스트림 응답에 알려진 플랫폼 필드가 있었습니다.",
+        "missing_fields": "URL, 키 또는 모델이 없습니다.",
+        "cancelled": "테스트가 취소되었습니다.",
+        "auth": "인증에 실패했습니다.",
+        "html": "엔드포인트가 HTML을 반환했습니다.",
+        "network": "엔드포인트에 연결하지 못했습니다.",
+        "empty_text": "변환된 응답에 본문이 없습니다.",
+        "think_tag_leak": "생각 태그가 보이는 본문에 새어 나왔습니다.",
+        "effort_dropped": "요청한 추론 강도가 빠졌습니다.",
+        "tools_dropped": "요청을 보내기 전에 도구가 제거되었습니다.",
+        "no_tool_call": "모델이 도구를 호출하지 않았습니다.",
+        "wrong_tool": "모델이 다른 도구를 호출했습니다.",
+        "invalid_tool_args": "도구 인수가 올바른 JSON이 아닙니다.",
+        "missing_tool_field": "필수 도구 인수가 없습니다.",
+        "search_not_executed": "웹 검색이 실행되지 않았습니다.",
+        "empty_stream": "스트림이 비어 있습니다.",
+        "stream_order": "스트림 이벤트 순서가 올바르지 않습니다.",
+        "stream_end": "스트림에 종료 이벤트가 없습니다.",
+        "stream_usage": "시작 이벤트에 사용량 필드가 없습니다.",
+        "upstream_rejected": "업스트림이 요청을 거부했습니다.",
+        "rate_limited": "업스트림이 요청을 제한했습니다.",
+        "upstream_error": "업스트림이 서버 오류를 반환했습니다.",
+        "unreachable": "엔드포인트에 연결하지 못했습니다.",
+        "convert_failed": "응답을 변환하지 못했습니다.",
+        "timeout": "요청이 시간 초과되었습니다.",
+        "missing_response": "이 규칙의 응답이 저장되지 않았습니다.",
+        "needs_responses": "이 유형은 Chat만 사용합니다. 검색에는 OpenAI Chat + Responses 또는 OpenAI Responses가 필요합니다."
+      }
+    },
+    "protocolDetect": {
+      "button": "인터페이스 감지",
+      "running": "감지 중…",
+      "switch": "전환",
+      "stale": "연결 설정이 바뀌었습니다. 다시 감지하세요.",
+      "pass": "선택한 모델 {{model}}이 현재 유형과 일치합니다.",
+      "both": "모델 {{model}}은 Chat과 Responses를 모두 지원합니다. OpenAI Chat + Responses를 권장하며, 한 인터페이스만 쓰려면 그대로 두면 됩니다.",
+      "chatOnly": "모델 {{model}}은 Chat만 지원합니다. OpenAI Chat을 권장합니다.",
+      "responsesOnly": "모델 {{model}}은 Responses만 지원합니다. OpenAI Responses를 권장합니다.",
+      "neither": "모델 {{model}}이 지원하는 인터페이스를 확인하지 못했습니다.",
+      "inconclusive": "모델 {{model}} 감지 결과를 확정할 수 없어 유형 전환을 제안하지 않습니다.",
+      "aliasHint": "유형을 바꾸면 모델 별칭이 달라집니다. Claude Desktop에서 쓰는 제공자라면 모델 맵을 다시 만들고 Apply를 다시 실행하세요."
+    }
   },
   "wizard": {
     "title": "제공자 추가",
@@ -637,7 +747,8 @@
       "longcat": "메이투안 LongCat",
       "geminiOpenai": "Gemini (OpenAI 호환)",
       "deepseek": "DeepSeek",
-      "astraflow": "Astraflow (UCloud)"
+      "astraflow": "Astraflow (UCloud)",
+      "genericOpenaiCompat": "OpenAI 호환 인터페이스"
     },
     "toggle": {
       "off": "아니요",
@@ -672,7 +783,7 @@
       "empty": "엔드포인트가 모델을 반환하지 않았습니다."
     },
     "test": {
-      "button": "테스트",
+      "button": "연결 테스트",
       "testing": "테스트 중…",
       "pass": "OK",
       "fail": "실패",
@@ -689,7 +800,7 @@
       "serverError": "서버 오류 ({{status}})",
       "clientError": "요청 거부 ({{status}})",
       "htmlResponse": "HTML을 받았습니다 (프록시 설정 오류?)",
-      "timeout": "시간 초과 (5초)",
+      "timeout": "시간 초과 (30초)",
       "formatError": "예상하지 못한 응답 형식"
     },
     "placeholder": {
@@ -700,7 +811,8 @@
       "customEndpoint": "업스트림 기본 URL을 붙여 넣으세요 (선택한 프로토콜과 맞아야 합니다: OpenAI Chat 또는 Anthropic Messages).",
       "presetEndpointDefault": "기본값은 공식 API URL입니다. 다른 호스트나 프록시를 쓰면 수정하세요.",
       "models": "업스트림 모델 id를 한 줄에 하나씩 입력합니다. id;표시 이름으로 표시 이름을 지정할 수 있습니다 (세미콜론으로 id와 이름을 구분).",
-      "claudeSupport": "Cowork 클라이언트의 별칭 매핑을 켭니다. 각 모델은 모델 목록에서 claude-{hash} 별칭을 가지며, x-ccrelay-model-alias 헤더를 보내는 클라이언트는 실제 id 대신 별칭을 봅니다. 첫 모델에 매핑되는 claude-*와 gpt-* 와일드카드도 추가되어 Claude Code와 Codex에서 사용됩니다."
+      "claudeSupport": "Cowork 클라이언트의 별칭 매핑을 켭니다. 각 모델은 모델 목록에서 claude-{hash} 별칭을 가지며, x-ccrelay-model-alias 헤더를 보내는 클라이언트는 실제 id 대신 별칭을 봅니다. 첫 모델에 매핑되는 claude-*와 gpt-* 와일드카드도 추가되어 Claude Code와 Codex에서 사용됩니다.",
+      "enterpriseDomain": "회사 도메인을 쓰면 이 공식 프리셋 대신 일반 엔드포인트를 선택하세요."
     },
     "confirm": {
       "lead": "다음 제공자가 만들어집니다:",

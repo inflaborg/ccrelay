@@ -9,12 +9,19 @@
 
 import * as http from "http";
 import type { ProxyServer } from "../server/handler";
-import type { Provider, ProvidersResponse, ProviderConfigInput, ModelMapEntry } from "../types";
+import type {
+  Provider,
+  ProvidersResponse,
+  ProviderConfigInput,
+  ProviderType,
+  ModelMapEntry,
+} from "../types";
 import {
   isSmartRoutingEnabled,
   SMART_ROUTING_PROVIDER_ID,
 } from "../server/smartRouting/virtualProvider";
 import { sendJson, parseJsonBody } from "./index";
+import { isPlatformRuleSetting } from "../shared/platformRules";
 import {
   collectCodexModelsFromSmartRouting,
   syncCodexCatalogIfConfigured,
@@ -112,6 +119,7 @@ export function handleListProviders(
     customModelsList: p.useCustomModelsList ? (p.customModelsList ?? []) : undefined,
     webSearchEnabled: webSearchProviders.includes(p.id),
     ...(p.openaiCompat !== undefined ? { openaiCompat: p.openaiCompat } : {}),
+    ...(p.platformRule !== undefined ? { platformRule: p.platformRule } : {}),
     ...(p.singleLeadingSystem === true ? { singleLeadingSystem: true } : {}),
   }));
 
@@ -154,6 +162,18 @@ export async function handleAddProvider(
       return;
     }
 
+    if (
+      body.platformRule !== undefined &&
+      body.platformRule !== "" &&
+      !isPlatformRuleSetting(body.platformRule)
+    ) {
+      sendJson(res, 400, {
+        status: "error",
+        message: `Unknown platform rule "${body.platformRule}"`,
+      });
+      return;
+    }
+
     const configManager = serverInstance.getConfig();
     const existingProvider = configManager.getProvider(body.id);
 
@@ -178,6 +198,11 @@ export async function handleAddProvider(
         ? { customModelsList: body.customModelsList ?? [] }
         : {}),
       ...(body.openaiCompat !== undefined ? { openaiCompat: body.openaiCompat } : {}),
+      ...(body.platformRule !== undefined &&
+      body.platformRule !== "" &&
+      body.platformRule !== "auto"
+        ? { platformRule: body.platformRule }
+        : {}),
       ...(body.singleLeadingSystem === true ? { singleLeadingSystem: true } : {}),
     };
 
@@ -263,6 +288,9 @@ function buildDuplicateConfigFromProvider(source: Provider, name: string): Provi
   }
   if (source.openaiCompat !== undefined) {
     out.openaiCompat = source.openaiCompat;
+  }
+  if (source.platformRule !== undefined) {
+    out.platformRule = source.platformRule;
   }
   if (source.singleLeadingSystem === true) {
     out.singleLeadingSystem = true;
@@ -469,7 +497,7 @@ interface AddProviderRequest {
   id: string;
   name: string;
   baseUrl: string;
-  providerType: "anthropic" | "openai" | "openai_chat";
+  providerType: ProviderType;
   mode: "passthrough" | "inject";
   apiKey?: string;
   authHeader?: string;
@@ -483,6 +511,8 @@ interface AddProviderRequest {
   customModelsList?: string[];
   /** @deprecated comment removed — when `azure_openai`, apply Azure Chat sanitization for custom domains. */
   openaiCompat?: "default" | "azure_openai";
+  /** `auto`, `none`, or a built-in platform rule id. */
+  platformRule?: string;
   /** When true, merge Chat system/developer messages into one leading system. */
   singleLeadingSystem?: boolean;
 }
@@ -530,6 +560,7 @@ export async function handleExportProviders(
         useCustomModelsList: p.useCustomModelsList,
         customModelsList: p.customModelsList,
         ...(p.openaiCompat !== undefined ? { openaiCompat: p.openaiCompat } : {}),
+        ...(p.platformRule !== undefined ? { platformRule: p.platformRule } : {}),
         ...(p.singleLeadingSystem === true ? { singleLeadingSystem: true } : {}),
       }));
 
@@ -590,6 +621,9 @@ export async function handleImportProviders(
         useCustomModelsList: p.useCustomModelsList === true,
         ...(p.useCustomModelsList === true ? { customModelsList: p.customModelsList ?? [] } : {}),
         ...(p.openaiCompat !== undefined ? { openaiCompat: p.openaiCompat } : {}),
+        ...(p.platformRule !== undefined && p.platformRule !== "auto"
+          ? { platformRule: p.platformRule }
+          : {}),
         ...(p.singleLeadingSystem === true ? { singleLeadingSystem: true } : {}),
       };
       const success = configManager.addProvider(p.id, providerConfig);

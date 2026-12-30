@@ -75,7 +75,7 @@
     "protocol": {
       "openaiChat": "OpenAI Chat",
       "openaiResponses": "OpenAI Responses",
-      "anthropic": "Anthropic"
+      "anthropic": "Anthropic Messages"
     }
   },
   "app": {
@@ -328,9 +328,10 @@
         "tab": "除外",
         "hint": "除外したモデルは Codex のカタログに入りません。プロトコルで除外すると、その種類のモデルは後からスマートルーティングで追加されたものも含めてすべて外れます。",
         "protocols": "プロトコルで除外",
-        "anthropic": "Anthropic",
-        "openai": "OpenAI",
-        "openai_chat": "Chat のみ",
+        "anthropic": "Anthropic Messages",
+        "openai": "OpenAI Chat + Responses",
+        "openai_chat": "OpenAI Chat",
+        "openai_responses": "OpenAI Responses",
         "models": "個別のモデルを除外"
       },
       "configureModel": "モデルを設定",
@@ -490,9 +491,10 @@
     "reloadConfig": "設定を再読み込み",
     "add": "追加",
     "protocol": {
-      "anthropic": "Anthropic",
-      "openai": "OpenAI",
-      "openaiChat": "OpenAI Chat"
+      "anthropic": "Anthropic Messages",
+      "openai": "OpenAI Chat + Responses",
+      "openaiChat": "OpenAI Chat",
+      "openaiResponses": "OpenAI Responses"
     },
     "contextMenu": {
       "use": "使用",
@@ -529,8 +531,8 @@
       "name": "名前",
       "baseUrl": "API ベース URL",
       "type": "種類",
-      "typeOpenaiFull": "OpenAI（フル）",
-      "typeOpenaiChatOnly": "OpenAI（Chat のみ）",
+      "typeOpenaiFull": "OpenAI Chat + Responses",
+      "typeOpenaiChatOnly": "OpenAI Chat",
       "azureChatCompat": "Azure Chat 互換",
       "azureChatCompatHelp": "カスタムドメインの Azure OpenAI または Azure 互換ルーターで有効にします（developer→system、カスタムツールのシム）。公式の *.cognitiveservices.azure.com ホストは自動検出されます。",
       "singleLeadingSystem": "先頭に system を1件だけ置く",
@@ -571,7 +573,8 @@
       "coworkHelperFamilyMapsDesc": "既定では一覧の最初のモデルです。フォールバックの claude-* と gpt-* も最初のモデルにマップされます。",
       "coworkHelperFamilyMapsPlaceholder": "モデルを選択",
       "rebuildModelMap": "モデルマップを再構築",
-      "rebuildModelMapHelp": "カスタムモデル一覧から正確なエイリアス規則を再構築し、ワイルドカードは残します。"
+      "rebuildModelMapHelp": "カスタムモデル一覧から正確なエイリアス規則を再構築し、ワイルドカードは残します。",
+      "typeOpenaiResponsesOnly": "OpenAI Responses"
     },
     "validation": {
       "mustBeYamlArray": "YAML 配列である必要があります",
@@ -614,7 +617,114 @@
     "inUse": "使用中: {{name}}",
     "pendingSelect": "選択: {{name}}",
     "clickToSelect": "クリックしてこのプロバイダーを選択",
-    "clickToEdit": "クリックしてこのプロバイダーを編集"
+    "clickToEdit": "クリックしてこのプロバイダーを編集",
+    "platformRule": {
+      "label": "プラットフォーム規則",
+      "pickForMe": "選んでもらう",
+      "detected": "検出: {{name}}",
+      "unmatched": "プラットフォームを検出できませんでした。迷ったら「選んでもらう」を押してください。",
+      "manualHelp": "ホスト名が一致しなくても、この規則を使います。",
+      "openaiPassthrough": "OpenAI Chat + Responses は Responses リクエストをそのまま転送します。上流が Chat Completions のみの場合は OpenAI Chat を選んでください。",
+      "chatOnlySearch": "この規則は Responses で検索します。OpenAI Chat は Chat のまま検索ツールを捨てます。検索するには OpenAI Chat + Responses または OpenAI Responses に切り替えてください。",
+      "ids": {
+        "auto": "自動",
+        "none": "プラットフォーム規則なし",
+        "glm": "GLM",
+        "xiaomimimo": "Xiaomi MiMo",
+        "xiaomimimo-token-plan": "Xiaomi MiMo Token Plan",
+        "minimax": "MiniMax",
+        "azure-openai": "Azure OpenAI",
+        "gemini": "Google Gemini",
+        "deepseek": "DeepSeek",
+        "longcat": "LongCat",
+        "xai": "xAI Grok"
+      }
+    },
+    "ruleTest": {
+      "title": "プラットフォーム規則を選ぶ",
+      "costHint": "小さなリクエストを約15回送ります。料金は上流の通常どおりです。",
+      "model": "テストするモデル",
+      "webSearch": "ウェブ検索を含める",
+      "webSearchHelp": "OpenAI 系は検索が別料金になることがあるため既定でオフです。Anthropic 系は既定でオンです。",
+      "needUrl": "先にベース URL を入力してください。",
+      "needKey": "先に API キーを入力してください。",
+      "needModel": "先にモデルを1つ以上入力してください。",
+      "start": "開始",
+      "cancel": "テストをキャンセル",
+      "progress": "{{done}} / 約 {{total}} 完了",
+      "details": "規則ごとの結果",
+      "useRule": "この規則を使う",
+      "stale": "エンドポイント設定が変わりました。規則を採用する前に再テストしてください。",
+      "outcome": {
+        "recommended": "推奨: {{rule}}",
+        "equivalent": "複数の規則が同じ結果でした。提案: {{rule}}",
+        "no_match": "通過した規則はありません。下の上流エラーを確認してください。",
+        "unreachable": "エンドポイントに届きませんでした。URL、キー、モデルを先に直してください。"
+      },
+      "case": {
+        "chat": "会話",
+        "tools": "ツール",
+        "web_search": "ウェブ検索",
+        "stream": "ストリーム",
+        "chat_web_search": "Chat のウェブ検索",
+        "codex_tools": "Codex ツール"
+      },
+      "status": {
+        "pass": "合格",
+        "degraded": "劣化",
+        "fail": "失敗",
+        "unsupported": "未実行",
+        "inconclusive": "判定不能"
+      },
+      "reason": {
+        "all_failed": "すべての候補が失敗しました。",
+        "all_inconclusive": "判定できませんでした。制限やタイムアウトがよくある原因です。",
+        "equivalent_rules": "複数の規則が同じ結果になりました。",
+        "keep_auto": "自動判定でもこの規則が選ばれます。",
+        "single_best": "実行した確認でこの規則が最も高く評価されました。",
+        "only_tools_passed": "ツール呼び出しに合格したのはこの規則だけです。",
+        "fingerprint": "上流の応答に既知のプラットフォーム項目がありました。",
+        "missing_fields": "URL、キー、またはモデルがありません。",
+        "cancelled": "テストはキャンセルされました。",
+        "auth": "認証に失敗しました。",
+        "html": "エンドポイントが HTML を返しました。",
+        "network": "エンドポイントに接続できませんでした。",
+        "empty_text": "変換後の応答に本文がありません。",
+        "think_tag_leak": "思考タグが表示本文に漏れました。",
+        "effort_dropped": "指定した推論強度が落ちました。",
+        "tools_dropped": "送信前にツールが削除されました。",
+        "no_tool_call": "モデルがツールを呼びませんでした。",
+        "wrong_tool": "モデルが別のツールを呼びました。",
+        "invalid_tool_args": "ツール引数が正しい JSON ではありません。",
+        "missing_tool_field": "必須のツール引数がありません。",
+        "search_not_executed": "ウェブ検索は実行されませんでした。",
+        "empty_stream": "ストリームが空でした。",
+        "stream_order": "ストリームイベントの順序が正しくありません。",
+        "stream_end": "ストリームに終了イベントがありません。",
+        "stream_usage": "開始イベントに使用量フィールドがありません。",
+        "upstream_rejected": "上流がリクエストを拒否しました。",
+        "rate_limited": "上流がレート制限しました。",
+        "upstream_error": "上流がサーバーエラーを返しました。",
+        "unreachable": "エンドポイントに接続できませんでした。",
+        "convert_failed": "応答を変換できませんでした。",
+        "timeout": "リクエストがタイムアウトしました。",
+        "missing_response": "この規則の応答が保存されていません。",
+        "needs_responses": "この種類は Chat のままです。検索には OpenAI Chat + Responses または OpenAI Responses が必要です。"
+      }
+    },
+    "protocolDetect": {
+      "button": "インターフェースを検出",
+      "running": "検出中…",
+      "switch": "切り替え",
+      "stale": "接続設定が変わりました。再検出してください。",
+      "pass": "選択したモデル {{model}} は現在の種類と一致しています。",
+      "both": "モデル {{model}} は Chat と Responses の両方に対応しています。OpenAI Chat + Responses を推奨します。片方だけ使う場合はそのままで構いません。",
+      "chatOnly": "モデル {{model}} は Chat のみ対応しています。OpenAI Chat を推奨します。",
+      "responsesOnly": "モデル {{model}} は Responses のみ対応しています。OpenAI Responses を推奨します。",
+      "neither": "モデル {{model}} が対応するインターフェースを確認できませんでした。",
+      "inconclusive": "モデル {{model}} の検出結果は確定できないため、種類の変更は提案しません。",
+      "aliasHint": "種類を変えるとモデル別名が変わります。Claude Desktop で使っている場合はモデルマップを再構築し、再度 Apply してください。"
+    }
   },
   "wizard": {
     "title": "プロバイダーを追加",
@@ -637,7 +747,8 @@
       "longcat": "美団 LongCat",
       "geminiOpenai": "Gemini（OpenAI 互換）",
       "deepseek": "DeepSeek",
-      "astraflow": "Astraflow（UCloud）"
+      "astraflow": "Astraflow（UCloud）",
+      "genericOpenaiCompat": "OpenAI 互換インターフェース"
     },
     "toggle": {
       "off": "いいえ",
@@ -672,7 +783,7 @@
       "empty": "エンドポイントはモデルを返しませんでした。"
     },
     "test": {
-      "button": "テスト",
+      "button": "接続テスト",
       "testing": "テスト中…",
       "pass": "OK",
       "fail": "失敗",
@@ -689,7 +800,7 @@
       "serverError": "サーバーエラー（{{status}}）",
       "clientError": "リクエスト拒否（{{status}}）",
       "htmlResponse": "HTML が返りました（プロキシの設定ミス？）",
-      "timeout": "タイムアウト（5秒）",
+      "timeout": "タイムアウト（30秒）",
       "formatError": "想定外の応答形式"
     },
     "placeholder": {
@@ -700,7 +811,8 @@
       "customEndpoint": "上流のベース URL を貼り付けます（選んだプロトコルと一致させてください: OpenAI Chat または Anthropic Messages）。",
       "presetEndpointDefault": "既定は公式 API の URL です。別のホストやプロキシを使う場合は編集してください。",
       "models": "上流モデル id を1行に1つ。id;表示名 で表示名を指定できます（セミコロンで id と名前を分けます）。",
-      "claudeSupport": "Cowork クライアント向けのエイリアスマッピングを有効にします。各モデルはモデル一覧で claude-{hash} エイリアスを持ち、x-ccrelay-model-alias ヘッダーを送るクライアントには実 id の代わりにエイリアスが見えます。最初のモデルへマップする claude-* と gpt-* のワイルドカードも追加され、Claude Code と Codex で使われます。"
+      "claudeSupport": "Cowork クライアント向けのエイリアスマッピングを有効にします。各モデルはモデル一覧で claude-{hash} エイリアスを持ち、x-ccrelay-model-alias ヘッダーを送るクライアントには実 id の代わりにエイリアスが見えます。最初のモデルへマップする claude-* と gpt-* のワイルドカードも追加され、Claude Code と Codex で使われます。",
+      "enterpriseDomain": "企業ドメインを使う場合は、この公式プリセットではなく汎用エンドポイントを選んでください。"
     },
     "confirm": {
       "lead": "次のプロバイダーを作成します:",

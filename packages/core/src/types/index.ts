@@ -11,7 +11,27 @@ import type { LogRetentionPolicy } from "../database/types";
 
 export type ProviderMode = "passthrough" | "inject";
 
-export type ProviderType = "anthropic" | "openai" | "openai_chat";
+/**
+ * Protocol the upstream accepts. Clients may connect with any protocol; a request in the
+ * upstream protocol is passed through and any other client protocol is converted.
+ * - `anthropic`: Anthropic Messages.
+ * - `openai`: OpenAI Chat Completions and Responses. Only this type lets a platform rule
+ *   move a request between Chat and Responses.
+ * - `openai_chat`: OpenAI Chat Completions only.
+ * - `openai_responses`: OpenAI Responses only.
+ */
+export type ProviderType = "anthropic" | "openai" | "openai_chat" | "openai_responses";
+
+export const PROVIDER_TYPES: readonly ProviderType[] = [
+  "anthropic",
+  "openai",
+  "openai_chat",
+  "openai_responses",
+];
+
+export function isProviderType(value: unknown): value is ProviderType {
+  return typeof value === "string" && (PROVIDER_TYPES as readonly string[]).includes(value);
+}
 
 /** Inbound client wire format (Anthropic Messages vs OpenAI Chat Completions vs OpenAI Responses API, etc.) */
 export type ApiSurface = "anthropic" | "openai" | "openai_responses";
@@ -44,7 +64,12 @@ export interface ResponsesRequestEcho {
 export const ProviderModeSchema = z.enum(["passthrough", "inject"]);
 
 // Provider type enum schema
-export const ProviderTypeSchema = z.enum(["anthropic", "openai", "openai_chat"]);
+export const ProviderTypeSchema = z.enum([
+  "anthropic",
+  "openai",
+  "openai_chat",
+  "openai_responses",
+]);
 
 /** Chat Completions wire quirks when bridging Anthropic clients to OpenAI-family upstreams */
 export const OpenAICompatSchema = z.enum(["default", "azure_openai"]);
@@ -84,6 +109,12 @@ export const ProviderConfigSchema = z.object({
   custom_models_list: z.array(z.string()).optional(),
   openaiCompat: OpenAICompatSchema.optional(),
   openai_compat: OpenAICompatSchema.optional(),
+  /**
+   * Platform rule choice. A string, not an enum: an unknown YAML value must not
+   * fail the whole config file. `parseProvider` treats unknown values as `auto`.
+   */
+  platformRule: z.string().optional(),
+  platform_rule: z.string().optional(),
   /**
    * When true, Chat Completions bodies merge every system/developer message into one
    * and place it first. Omitted means off.
@@ -499,6 +530,11 @@ export interface Provider {
    * Official `*.cognitiveservices.azure.com` hosts are still matched automatically.
    */
   openaiCompat?: OpenAICompat;
+  /**
+   * Manual platform rule. Omitted or `auto` matches by hostname, then `openaiCompat`.
+   * A built-in rule id forces that rule. `none` applies no platform rule.
+   */
+  platformRule?: string;
   /**
    * When true, Chat Completions requests merge every `system` and `developer` message
    * into one and place it first. Independent of {@link openaiCompat}. Omitted means off.
@@ -918,6 +954,8 @@ export interface RequestTask {
   hasHostedWebSearch?: boolean;
   /** Upstream JSON wire shape for conversion (e.g. OpenAI Responses after platform request override). */
   upstreamResponseFormat?: string;
+  /** Protocol the request was sent to the upstream in. */
+  upstreamWire?: "anthropic" | "chat" | "responses";
   /** Authenticated ccrelay API key id; omitted for management-token (Chat UI) traffic. */
   apiKeyId?: string;
   /**

@@ -5,6 +5,8 @@
 
 /* eslint-disable @typescript-eslint/naming-convention -- wire tool.type literals */
 
+import { platformRuleCatalogEntry } from "../../shared/platformRules";
+
 export interface PlatformTransformRule {
   provider: string;
   /** Exact hostname matches (case-insensitive). */
@@ -28,10 +30,17 @@ export interface PlatformTransformRule {
    */
   anthropicSseStream?: boolean;
   /**
-   * After generic cross-protocol conversion to OpenAI Chat JSON: optional rewrite of body + path
-   * (e.g. hosted web_search → Responses API on Azure).
+   * Protocol that hosted `web_search` needs on this platform. Only a provider of type `openai`
+   * (Chat and Responses) may move a request to that protocol; other types stay on their protocol.
    */
-  requestOverride?: string;
+  hostedWebSearch?: { wire: "chat" | "responses" };
+  /** Outbound Responses JSON sanitize registry key (runs on every request sent to `/responses`). */
+  responsesSanitize?: string;
+  /**
+   * Responses `tools[].type` values the upstream rejects. On an `openai` provider the xAI rule
+   * sends such Codex requests to Chat instead, where the tools can be flattened.
+   */
+  responsesUnsupportedToolTypes?: readonly string[];
   /** Strip client query string from outbound upstream URL when matched (e.g. Gemini rejects unknown params). */
   stripQuery?: boolean;
   /**
@@ -54,23 +63,10 @@ export type HostedToolRule = PlatformTransformRule;
 /** Same shape as a full platform rule — messages module used this label before unification. */
 export type PlatformMessageRule = PlatformTransformRule;
 
-/** Result of rewriting OpenAI Chat JSON + path after cross-protocol conversion (request override). */
-export interface PlatformRequestOverrideResult {
-  body: Record<string, unknown>;
-  path: string;
-  /** Upstream response wire shape for executor conversion (e.g. OpenAI Responses JSON). */
-  responseFormat?: string;
-}
-
-export type PlatformRequestOverrideTransform = (
-  chatBody: Record<string, unknown>,
-  chatPath: string
-) => PlatformRequestOverrideResult | null;
-
 export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   {
     provider: "glm",
-    domains: ["api.z.ai", "open.bigmodel.cn"],
+    domains: platformRuleCatalogEntry("glm").domains,
     messages: "glm-flatten-content",
     anthropicSse: "glm-web-search-prime-normalize",
     requestSanitize: "glm-chat-sanitize",
@@ -78,35 +74,36 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "xiaomimimo",
-    domains: ["api.xiaomimimo.com"],
+    domains: platformRuleCatalogEntry("xiaomimimo").domains,
     tools: { web_search: "mimo-web-search" },
+    hostedWebSearch: { wire: "chat" },
     responses: "mimo-annotations-web-search",
     strictTools: true,
   },
   {
     provider: "xiaomimimo-token-plan",
-    domainParents: ["xiaomimimo.com"],
+    domainParents: platformRuleCatalogEntry("xiaomimimo-token-plan").domainParents,
     strictTools: true,
   },
   {
     provider: "minimax",
-    domains: ["api.minimax.io", "api.minimaxi.com"],
+    domains: platformRuleCatalogEntry("minimax").domains,
     requestSanitize: "minimax-chat-sanitize",
     responses: "minimax-reasoning-details",
     strictTools: true,
   },
   {
     provider: "azure-openai",
-    domainParents: ["cognitiveservices.azure.com"],
-    requestOverride: "azure-web-search-to-responses",
-    responses: "azure-responses-web-search",
+    domainParents: platformRuleCatalogEntry("azure-openai").domainParents,
+    hostedWebSearch: { wire: "responses" },
+    responsesSanitize: "azure-responses-sanitize",
     requestSanitize: "azure-chat-sanitize",
     // Chat Completions schema rejects Responses `custom` tools and non-function types.
     strictTools: true,
   },
   {
     provider: "gemini",
-    domains: ["generativelanguage.googleapis.com"],
+    domains: platformRuleCatalogEntry("gemini").domains,
     stripQuery: true,
     requestSanitize: "gemini-chat-sanitize",
     responses: "gemini-thought-tags",
@@ -114,13 +111,13 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "deepseek",
-    domains: ["api.deepseek.com"],
+    domains: platformRuleCatalogEntry("deepseek").domains,
     requestSanitize: "deepseek-chat-sanitize",
     strictTools: true,
   },
   {
     provider: "longcat",
-    domains: ["api.longcat.chat"],
+    domains: platformRuleCatalogEntry("longcat").domains,
     anthropicSse: "longcat-message-start-usage",
     anthropicSseStream: true,
     chatResponseSanitize: "longcat-xml-tool-calls",
@@ -128,7 +125,11 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
   },
   {
     provider: "xai",
-    domainParents: ["api.x.ai", "api.grok.com"],
+    domainParents: platformRuleCatalogEntry("xai").domainParents,
+    hostedWebSearch: { wire: "responses" },
+    responsesSanitize: "xai-responses-sanitize",
+    // Live xAI Responses rejects `custom` and `namespace` tools (HTTP 422).
+    responsesUnsupportedToolTypes: ["custom", "namespace"],
     requestSanitize: "xai-chat-sanitize",
     strictTools: true,
   },

@@ -14,7 +14,7 @@ const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 
 describe("Gemini platform rule", () => {
   it("matches generativelanguage.googleapis.com with stripQuery, requestSanitize, and responses", () => {
-    const r = matchHostedToolRuleForBaseUrl(`${GEMINI_BASE}/chat/completions`);
+    const r = matchHostedToolRuleForBaseUrl(`${GEMINI_BASE}/chat/completions`, {});
     expect(r?.provider).toBe("gemini");
     expect(r?.stripQuery).toBe(true);
     expect(r?.requestSanitize).toBe("gemini-chat-sanitize");
@@ -402,7 +402,7 @@ describe("applyPlatformRequestSanitize", () => {
       reasoning_effort: "low",
       messages: [],
     };
-    applyPlatformRequestSanitize(body, `${GEMINI_BASE}/`);
+    applyPlatformRequestSanitize(body, `${GEMINI_BASE}/`, {});
     expect(body.reasoning_effort).toBeUndefined();
     expect(body.extra_body).toEqual({
       google: {
@@ -418,7 +418,7 @@ describe("applyPlatformRequestSanitize", () => {
       reasoning_effort: "low",
       messages: [],
     };
-    applyPlatformRequestSanitize(body, "https://api.openai.com/v1");
+    applyPlatformRequestSanitize(body, "https://api.openai.com/v1", {});
     expect(body.reasoning_effort).toBe("low");
   });
 });

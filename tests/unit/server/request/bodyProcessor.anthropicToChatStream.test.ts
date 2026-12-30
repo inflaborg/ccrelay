@@ -69,7 +69,9 @@ describe("BodyProcessor Anthropic→OpenAI Chat streaming", () => {
   });
 
   it("forces stream=false when the request is upgraded to the Responses API", () => {
-    const routing = makeRouting(provider("https://example.cognitiveservices.azure.com/openai/v1"));
+    const routing = makeRouting(
+      provider("https://example.cognitiveservices.azure.com/openai/v1", "openai")
+    );
     const out = new BodyProcessor().process(
       anthropicBody({ tools: [{ type: "web_search_20250305", name: "web_search" }] }),
       routing,

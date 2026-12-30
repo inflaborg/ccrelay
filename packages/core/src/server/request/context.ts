@@ -64,6 +64,8 @@ export interface BodyProcessResult {
   hasHostedWebSearch?: boolean;
   /** After cross-protocol conversion: upstream JSON wire shape for response handling (e.g. OpenAI Responses). */
   upstreamResponseFormat?: string;
+  /** Protocol the request is sent to the upstream in. */
+  upstreamWire?: "anthropic" | "chat" | "responses";
 }
 
 /**

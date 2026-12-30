@@ -333,7 +333,7 @@ function ClientConfigSection({
   );
 }
 
-const CODEX_PROTOCOL_OPTIONS = ["anthropic", "openai", "openai_chat"] as const;
+const CODEX_PROTOCOL_OPTIONS = ["anthropic", "openai", "openai_chat", "openai_responses"] as const;
 
 function isCodexProtocol(value: string): value is (typeof CODEX_PROTOCOL_OPTIONS)[number] {
   return (CODEX_PROTOCOL_OPTIONS as readonly string[]).includes(value);
@@ -450,7 +450,7 @@ export default function ClientConfigStatus() {
   const [visionIds, setVisionIds] = useState<string[]>([]);
   const [settingsTab, setSettingsTab] = useState<"vision" | "exclude">("vision");
   const [excludeProtocols, setExcludeProtocols] = useState<
-    Array<"anthropic" | "openai" | "openai_chat">
+    Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">
   >([]);
   const [excludeModelIds, setExcludeModelIds] = useState<string[]>([]);
   const [primaryModel, setPrimaryModel] = useState("");
@@ -460,7 +460,7 @@ export default function ClientConfigStatus() {
   >(undefined);
   const [pendingExclude, setPendingExclude] = useState<
     | {
-        protocols: Array<"anthropic" | "openai" | "openai_chat">;
+        protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
         modelIds: string[];
       }
     | undefined
@@ -516,7 +516,7 @@ export default function ClientConfigStatus() {
       model?: string;
       codexVision?: { all: boolean; modelIds: string[] };
       codexExclude?: {
-        protocols: Array<"anthropic" | "openai" | "openai_chat">;
+        protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
         modelIds: string[];
       };
       codexPrimaryModel?: string;
@@ -550,7 +550,7 @@ export default function ClientConfigStatus() {
       model: string;
       codexVision: { all: boolean; modelIds: string[] };
       codexExclude: {
-        protocols: Array<"anthropic" | "openai" | "openai_chat">;
+        protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
         modelIds: string[];
       };
       codexPrimaryModel: string;
@@ -609,7 +609,7 @@ export default function ClientConfigStatus() {
     model?: string,
     codexVision?: { all: boolean; modelIds: string[] },
     codexExclude?: {
-      protocols: Array<"anthropic" | "openai" | "openai_chat">;
+      protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
       modelIds: string[];
     },
     codexPrimaryModel?: string

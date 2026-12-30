@@ -201,7 +201,7 @@ export function azureGrokChatSanitize(body: Record<string, unknown>): void {
   grokChatSanitize(body, "merge", "azure");
 }
 
-/** Azure Responses body produced for Claude hosted web_search. */
+/** Grok Responses body on Azure: merged tool schemas and Azure effort values. */
 export function azureGrokResponsesSanitize(body: Record<string, unknown>): void {
   if (!isGrokModel(body.model)) {
     return;
@@ -212,6 +212,17 @@ export function azureGrokResponsesSanitize(body: Record<string, unknown>): void 
   applyEffort(body, "azure", "responses");
 }
 
+/** Grok Responses body on the official xAI API: expanded union schemas and xAI effort values. */
+export function xaiResponsesSanitize(body: Record<string, unknown>): void {
+  if (!isGrokModel(body.model)) {
+    return;
+  }
+  sanitizeResponsesTools(body, "inline-union");
+  stripUnsupportedSampling(body);
+  dropEmptyTools(body);
+  applyEffort(body, "xai", "responses");
+}
+
 /**
  * True when Grok cleanup already normalized `reasoning_effort`, so the generic
  * OpenAI Chat sanitizer must not strip it again.
@@ -219,7 +230,7 @@ export function azureGrokResponsesSanitize(body: Record<string, unknown>): void 
 export function grokSanitizeOwnsChatRequest(
   baseUrl: string,
   model: unknown,
-  options?: PlatformMatchOptions
+  options: PlatformMatchOptions
 ): boolean {
   const rule = matchHostedToolRuleForBaseUrl(baseUrl, options);
   if (rule?.provider === "xai") {

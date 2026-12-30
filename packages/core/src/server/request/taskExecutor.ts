@@ -94,6 +94,7 @@ export class TaskExecutor {
       ...(bodyResult.upstreamResponseFormat !== undefined
         ? { upstreamResponseFormat: bodyResult.upstreamResponseFormat }
         : {}),
+      ...(bodyResult.upstreamWire !== undefined ? { upstreamWire: bodyResult.upstreamWire } : {}),
       ...(routing.apiKeyId ? { apiKeyId: routing.apiKeyId } : {}),
       ...(routing.apiKeyAllowedProviders !== undefined
         ? { apiKeyAllowedProviders: routing.apiKeyAllowedProviders }

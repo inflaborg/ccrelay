@@ -12,7 +12,7 @@ const AZURE_BASE = "https://example.cognitiveservices.azure.com/openai/v1";
 
 describe("Azure OpenAI platform rule", () => {
   it("matches cognitiveservices.azure.com with requestSanitize and strictTools", () => {
-    const r = matchHostedToolRuleForBaseUrl(`${AZURE_BASE}/chat/completions`);
+    const r = matchHostedToolRuleForBaseUrl(`${AZURE_BASE}/chat/completions`, {});
     expect(r?.provider).toBe("azure-openai");
     expect(r?.requestSanitize).toBe("azure-chat-sanitize");
     expect(r?.strictTools).toBe(true);
@@ -28,7 +28,7 @@ describe("Azure OpenAI platform rule", () => {
   });
 
   it("does not match custom domains without openaiCompat", () => {
-    expect(matchHostedToolRuleForBaseUrl("https://llm-router.bizs.app/v1")).toBeUndefined();
+    expect(matchHostedToolRuleForBaseUrl("https://llm-router.bizs.app/v1", {})).toBeUndefined();
   });
 });
 
@@ -98,7 +98,7 @@ describe("applyPlatformRequestSanitize (Azure)", () => {
       reasoning_effort: "low",
       messages: [{ role: "assistant", content: "x", thinking: { content: "t" } }],
     };
-    applyPlatformRequestSanitize(body, AZURE_BASE);
+    applyPlatformRequestSanitize(body, AZURE_BASE, {});
     expect(body.reasoning_effort).toBe("low");
     expect((body.messages as Record<string, unknown>[])[0].thinking).toBeUndefined();
   });
@@ -108,7 +108,7 @@ describe("applyPlatformRequestSanitize (Azure)", () => {
       model: "gpt-4",
       messages: [{ role: "developer", content: "sys" }],
     };
-    applyPlatformRequestSanitize(body, AZURE_BASE);
+    applyPlatformRequestSanitize(body, AZURE_BASE, {});
     expect((body.messages as { role: string }[])[0].role).toBe("system");
   });
 
