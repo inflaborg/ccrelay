@@ -268,7 +268,7 @@ export interface WizardEndpointTestResponse {
   results: WizardEndpointTestResultLine[];
 }
 
-function snapshotToTempProvider(v: WizardEndpointVariantInput, apiKey: string): Provider {
+export function snapshotToTempProvider(v: WizardEndpointVariantInput, apiKey: string): Provider {
   const id = v.id.trim() || "wizard-test";
   return parseProvider(id, {
     name: (v.name || id).trim() || id,

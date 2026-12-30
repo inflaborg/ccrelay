@@ -44,6 +44,7 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Protocol/Conversion**
 
+- Interface detection now sends the same converted request a live connection would, so models such as GPT-5.6 are not marked inconclusive when the connection test already succeeds.
 - Azure Grok tool schemas keep root-level properties when union branches only list required fields.
 - Rule tests count a search as successful only when the reply contains a real search record, citation, or search count. Echoed `tools` are not enough.
 

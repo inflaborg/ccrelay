@@ -363,6 +363,7 @@ export function WizardDialog({
                       baseUrl={resolvedBaseForProbe}
                       apiKey={apiKey}
                       modelId={customFirstModelId || upstreamModels.models?.[0] || null}
+                      variant={testVariants?.[0] ?? null}
                       detectNonce={protocolDetectNonce}
                       onSwitch={setWizardProviderType}
                     />

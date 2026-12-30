@@ -6,16 +6,35 @@
 
 import * as http from "http";
 import { isProviderType, type Provider } from "../types";
-import { parseProvider } from "../config/provider-utils";
 import { isOpenAIType } from "../converter";
-import { applyModelMapping } from "../server/request/modelMapping";
-import { prepareProviderHeaders } from "../server/router";
+import { BodyProcessor } from "../server/request/bodyProcessor";
+import type { RoutingContext } from "../server/request/context";
+import { resolveInboundClientSurface } from "../server/request/apiSurfaceDetector";
+import { resolveUpstreamPath } from "../server/request/routerStage";
+import { buildProviderTargetUrl, prepareProviderHeaders } from "../server/router";
 import { Logger } from "../utils/logger";
 import { parseJsonBody, sendJson } from "./httpJson";
-import { resolveWizardApiKey, type WizardEndpointVariantInput } from "./wizardUpstream";
+import {
+  resolveWizardApiKey,
+  snapshotToTempProvider,
+  type WizardEndpointVariantInput,
+} from "./wizardUpstream";
 
 const log = Logger.getInstance();
 const REQUEST_TIMEOUT_MS = 20_000;
+/** Claude Code-shaped inbound so conversion and model rules match a real request. */
+const DETECT_CLIENT_PATH = "/anthropic/v1/messages";
+/** Enough for GPT-5.6 Chat and Azure Responses (`max_output_tokens` minimum 16). */
+const DETECT_MAX_TOKENS = 16;
+const FETCH_SKIP_HEADERS = new Set([
+  "host",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+  "te",
+]);
+const bodyProcessor = new BodyProcessor();
 
 export type ProtocolDetectStatus = "supported" | "unsupported" | "inconclusive";
 
@@ -43,10 +62,6 @@ export type ProtocolDetectFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: Buffer; signal: AbortSignal }
 ) => Promise<Response>;
-
-function trimTrailingSlash(s: string): string {
-  return s.replace(/\/+$/, "");
-}
 
 function looksLikeHtml(contentType: string | null, body: string): boolean {
   return Boolean(contentType?.toLowerCase().includes("text/html")) || /^\s*</.test(body);
@@ -150,7 +165,7 @@ export function classifyProtocolProbe(input: {
     return { status: "unsupported", httpStatus: status, reason: "missing_endpoint" };
   }
   if (
-    /does not support|not supported|unsupported.*(chat|responses)|unknown.*(endpoint|path)/i.test(
+    /does not support (the )?(chat|responses)|unsupported.*(chat|responses|endpoint|path)|unknown.*(endpoint|path)|no route|cannot post/i.test(
       message
     )
   ) {
@@ -170,29 +185,84 @@ export function classifyProtocolProbe(input: {
 }
 
 function snapshotProvider(variant: WizardEndpointVariantInput, apiKey: string): Provider {
-  const id = variant.id.trim() || "protocol-detect";
-  return parseProvider(id, {
-    name: (variant.name || id).trim() || id,
-    baseUrl: variant.baseUrl.trim(),
-    mode: variant.mode ?? "inject",
-    providerType: variant.providerType,
-    apiKey,
-    authHeader: variant.authHeader,
-    modelMap: variant.modelMap,
-    vlModelMap: variant.vlModelMap,
-    ...(variant.modelMappingEnabled !== undefined
-      ? { modelMappingEnabled: variant.modelMappingEnabled }
-      : {}),
-    headers: variant.headers,
-    enabled: true,
-  });
+  return snapshotToTempProvider(
+    {
+      ...variant,
+      id: variant.id.trim() || "protocol-detect",
+      name: (variant.name || variant.id).trim() || "protocol-detect",
+    },
+    apiKey
+  );
+}
+
+function providerForWire(provider: Provider, wire: "chat" | "responses"): Provider {
+  return {
+    ...provider,
+    providerType: wire === "chat" ? "openai_chat" : "openai_responses",
+  };
+}
+
+function detectProbeBody(modelId: string): Buffer {
+  return Buffer.from(
+    JSON.stringify({
+      model: modelId,
+      max_tokens: DETECT_MAX_TOKENS,
+      messages: [{ role: "user", content: "hi" }],
+      stream: false,
+    }),
+    "utf-8"
+  );
+}
+
+function clientHeadersForDetect(provider: Provider, apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json",
+    "anthropic-version": "2023-06-01",
+  };
+  if (provider.mode === "passthrough") {
+    const authHeader = (provider.authHeader || "authorization").toLowerCase();
+    if (authHeader === "authorization") {
+      headers.authorization = `Bearer ${apiKey}`;
+    } else if (authHeader === "x-api-key") {
+      headers["x-api-key"] = apiKey;
+    } else if (provider.authHeader) {
+      headers[provider.authHeader] = apiKey;
+    }
+  } else {
+    headers["x-api-key"] = "ccrelay-protocol-detect";
+    headers.authorization = "Bearer ccrelay-protocol-detect";
+  }
+  return headers;
+}
+
+function buildDetectRouting(provider: Provider, apiKey: string): RoutingContext {
+  const method = "POST";
+  const path = DETECT_CLIENT_PATH;
+  const clientHeaders = clientHeadersForDetect(provider, apiKey);
+  const headers = prepareProviderHeaders(clientHeaders, provider);
+  const targetPath = resolveUpstreamPath(method, path);
+  const targetUrl = buildProviderTargetUrl(targetPath, provider);
+  return {
+    blocked: false,
+    method,
+    path,
+    provider,
+    clientHeaders,
+    headers,
+    targetUrl,
+    targetPath,
+    targetQuery: "",
+    isRouted: false,
+    isOpenAIProvider: isOpenAIType(provider.providerType),
+    clientSurface: resolveInboundClientSurface(method, path, provider),
+  };
 }
 
 function headersForFetch(headers: Record<string, string>): Record<string, string> {
-  const skip = new Set(["host", "content-length", "transfer-encoding", "connection", "keep-alive"]);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
-    if (!skip.has(key.toLowerCase())) {
+    if (!FETCH_SKIP_HEADERS.has(key.toLowerCase())) {
       out[key] = value;
     }
   }
@@ -207,30 +277,13 @@ async function probeOne(
   fetchImpl: ProtocolDetectFetch,
   signal: AbortSignal
 ): Promise<ProtocolDetectEndpointResult> {
-  const path = wire === "chat" ? "/chat/completions" : "/responses";
-  const url = `${trimTrailingSlash(provider.baseUrl)}${path}`;
-  const raw =
-    wire === "chat"
-      ? {
-          model: modelId,
-          messages: [{ role: "user", content: "hi" }],
-          max_tokens: 8,
-          stream: false,
-        }
-      : { model: modelId, input: "hi", max_output_tokens: 8, stream: false };
-  const mapped = applyModelMapping(Buffer.from(JSON.stringify(raw), "utf-8"), provider);
-  const clientHeaders: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json",
-  };
-  if (provider.mode === "passthrough") {
-    clientHeaders.authorization = `Bearer ${apiKey}`;
-  } else {
-    clientHeaders.authorization = "Bearer ccrelay-protocol-detect";
-  }
-  const headers = headersForFetch(prepareProviderHeaders(clientHeaders, provider));
+  const probeProvider = providerForWire(provider, wire);
+  const routing = buildDetectRouting(probeProvider, apiKey);
+  const processed = bodyProcessor.process(detectProbeBody(modelId), routing, false);
+  const url = routing.targetUrl;
+  const headers = headersForFetch(routing.headers);
   try {
-    const res = await fetchImpl(url, { method: "POST", headers, body: mapped, signal });
+    const res = await fetchImpl(url, { method: "POST", headers, body: processed.body, signal });
     const text = await res.text();
     return classifyProtocolProbe({
       wire,

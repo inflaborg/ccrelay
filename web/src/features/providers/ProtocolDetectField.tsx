@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { api } from "@/api/client";
-import type { ProtocolDetectResponse, WizardProviderType } from "@/types/api";
+import type {
+  ProtocolDetectResponse,
+  WizardEndpointVariantInput,
+  WizardProviderType,
+} from "@/types/api";
 
 export interface ProtocolDetectFieldProps {
   providerType: WizardProviderType;
@@ -10,6 +14,8 @@ export interface ProtocolDetectFieldProps {
   apiKey: string;
   providerId?: string;
   modelId: string | null;
+  /** Same snapshot the connection test uses, so mapping and platform rules apply. */
+  variant?: WizardEndpointVariantInput | null;
   disabled?: boolean;
   /** Incremented by the connection test so detection runs with that click. */
   detectNonce?: number;
@@ -23,6 +29,7 @@ function fingerprint(input: ProtocolDetectFieldProps): string {
     input.providerId ?? "",
     input.modelId ?? "",
     input.providerType,
+    JSON.stringify(input.variant ?? null),
   ].join("\0");
 }
 
@@ -57,8 +64,9 @@ export function ProtocolDetectField(props: ProtocolDetectFieldProps) {
         providerId: props.providerId,
         modelId: props.modelId,
         variant: {
-          id: props.providerId || "detect",
-          name: props.providerId || "detect",
+          ...(props.variant ?? {}),
+          id: props.variant?.id || props.providerId || "detect",
+          name: props.variant?.name || props.providerId || "detect",
           baseUrl: props.baseUrl.trim(),
           providerType: props.providerType,
         },
