@@ -1,6 +1,6 @@
 /**
  * Layer 1: declarative hostname → platform transforms (tools, messages, responses).
- * Provider implementations live under `glm/`, `xiaomimimo/`, `minimax/`, `azure-openai/`, `gemini/`, `deepseek/`.
+ * Provider implementations live under `glm/`, `xiaomimimo/`, `minimax/`, `azure-openai/`, `gemini/`, `deepseek/`, `grok/`.
  */
 
 /* eslint-disable @typescript-eslint/naming-convention -- wire tool.type literals */
@@ -124,6 +124,12 @@ export const PLATFORM_TRANSFORM_RULES: readonly PlatformTransformRule[] = [
     anthropicSse: "longcat-message-start-usage",
     anthropicSseStream: true,
     chatResponseSanitize: "longcat-xml-tool-calls",
+    strictTools: true,
+  },
+  {
+    provider: "xai",
+    domainParents: ["api.x.ai", "api.grok.com"],
+    requestSanitize: "xai-chat-sanitize",
     strictTools: true,
   },
 ];

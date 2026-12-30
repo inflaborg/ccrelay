@@ -17,6 +17,12 @@ Pre-release line for 0.3.7.
 
 - Prod releases automatically publish the VSIX to the VS Code Marketplace after GitHub Release creation; a manual **Publish VS Marketplace** workflow can republish from an existing release.
 
+### Fixed
+
+**Protocol/Conversion**
+
+- Codex and Claude Code can use Grok through the official xAI API and through Azure-hosted Grok. Tool schemas, stop sequences, and reasoning effort are adjusted so those requests are accepted and tool calls keep their arguments.
+
 ## [0.3.6] - 2026-12-28
 
 Codex can use MCP tools again when the selected provider speaks Chat Completions or the Anthropic API.

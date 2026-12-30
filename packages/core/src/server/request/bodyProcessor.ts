@@ -37,6 +37,7 @@ import {
   matchAnthropicSseRule,
   openaiChatStrictToolsSanitize,
   capOpenAiChatTools,
+  grokSanitizeOwnsChatRequest,
   platformRequiresBufferedChatResponse,
 } from "../../converter/platform-transforms";
 import { anthropicBodyHasHostedTool } from "../../converter/hosted-tools";
@@ -131,7 +132,11 @@ function applyPlatformTransformsToOpenAiChatBody(
     applyPlatformMessagesToOpenAiChatRecord(data, baseUrl, openaiCompat);
     applyPlatformRequestSanitize(data, baseUrl, matchOpts);
     sanitizeOpenAiChatToolArgumentsInMessages(data.messages);
-    sanitizeOpenAiChatRequestRecord(data);
+    // Grok cleanup already mapped reasoning_effort. The generic sanitizer treats
+    // Grok as openai-default and would delete it.
+    if (!grokSanitizeOwnsChatRequest(baseUrl, data.model, matchOpts)) {
+      sanitizeOpenAiChatRequestRecord(data);
+    }
     return Buffer.from(JSON.stringify(data), "utf-8");
   } catch {
     return body;

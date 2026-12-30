@@ -168,7 +168,10 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 | **MiniMax**(`api.minimax.io`, `api.minimaxi.com`)                      | 지원                     | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | **Google Gemini**(OpenAI 호환, `generativelanguage.googleapis.com`)    | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | **Azure OpenAI**(`*.cognitiveservices.azure.com`)                      | 지원하지 않음            | 지원                       | 지원                   | Responses API만          |
+| **xAI Grok**(`api.x.ai`, `api.grok.com`)                               | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | _그 밖의 호스트_                                                       | _경우에 따라 다름_       | _경우에 따라 다름_         | _경우에 따라 다름_     | 일반 변환만              |
+
+Azure에 올라간 Grok은 Azure OpenAI 행을 사용합니다. 제공자를 Azure 호환 호스트로 지정하고 Azure OpenAI 호환을 켜야 CCRelay가 Grok 도구 보정을 적용합니다.
 
 **스크린샷(CCRelay를 거친 Claude Code)**
 
