@@ -9,6 +9,11 @@ import * as http from "http";
 import * as https from "https";
 import * as url from "url";
 import { ScopedLogger } from "../../utils/logger";
+import { googleGenerationModel, isGoogleAIPlatform } from "../../shared/googleAIPlatform";
+import {
+  asChatResponse,
+  type UpstreamResponse,
+} from "../../converter/adapters/google-ai-platform/response";
 import { maskHeadersForLog } from "../headerMask";
 import { providerHasConfigurableModelMap } from "../../utils/model-map";
 import {
@@ -696,7 +701,14 @@ export class ProxyExecutor {
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       };
 
-      const proxyReq = httpModule.request(options, proxyRes => {
+      const proxyReq = httpModule.request(options, upstream => {
+        const googleModel =
+          method === "POST" && isGoogleAIPlatform(provider.baseUrl)
+            ? googleGenerationModel(task.requestPath)
+            : undefined;
+        const proxyRes = googleModel
+          ? asChatResponse(upstream, provider.id, googleModel)
+          : upstream;
         this.attachUpstreamTerminalFallback(proxyRes, task, ctx, () => settled, settleOnce);
         this.handleResponse(
           proxyRes,
@@ -747,7 +759,7 @@ export class ProxyExecutor {
    * Handle upstream response
    */
   private handleResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     _options: http.RequestOptions,
@@ -1172,7 +1184,7 @@ export class ProxyExecutor {
 
   /** Anthropic upstream SSE → client OpenAI Chat Completions SSE. */
   private handleAnthropicSseToOpenAIChat(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1270,7 +1282,7 @@ export class ProxyExecutor {
 
   /** OpenAI Chat upstream SSE → client Anthropic Messages SSE (true streaming). */
   private handleOpenAISseToAnthropicSse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1379,7 +1391,7 @@ export class ProxyExecutor {
 
   /** Anthropic upstream SSE → Responses SSE via Chat completion chunk bridge. */
   private handleAnthropicSseToResponsesSseThroughChat(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1501,7 +1513,7 @@ export class ProxyExecutor {
    * Cross-protocol SSE error: buffer upstream body, extract error, emit client-native SSE error events.
    */
   private handleCrossProtocolSseError(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1628,7 +1640,7 @@ export class ProxyExecutor {
    * Upstream OpenAI JSON -> client Anthropic message JSON
    */
   private handleOpenAIJsonToAnthropicResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1756,7 +1768,7 @@ export class ProxyExecutor {
    * Upstream Responses JSON -> client Chat Completions JSON (or synthetic Chat SSE).
    */
   private handleResponsesJsonToChatResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1842,7 +1854,7 @@ export class ProxyExecutor {
    * Live Responses SSE → Chat SSE, optionally onward to Anthropic SSE.
    */
   private handleResponsesSseToChatSse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -1976,7 +1988,7 @@ export class ProxyExecutor {
    * Upstream OpenAI Responses API JSON -> client Anthropic Messages JSON (platform transforms enrich content).
    */
   private handleResponsesJsonToAnthropicResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2104,7 +2116,7 @@ export class ProxyExecutor {
    * Upstream Anthropic message JSON -> client OpenAI chat.completion JSON
    */
   private handleAnthropicJsonToOpenAIResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2222,7 +2234,7 @@ export class ProxyExecutor {
    * Upstream Chat Completions JSON -> client OpenAI Responses API JSON
    */
   private handleOpenAIChatJsonToResponsesForClient(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2335,7 +2347,7 @@ export class ProxyExecutor {
    * Upstream OpenAI Chat SSE -> client Responses API SSE (true streaming)
    */
   private handleOpenAISseToResponsesSse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2465,7 +2477,7 @@ export class ProxyExecutor {
    * Upstream Anthropic JSON -> Chat (intermediate) -> client Responses API JSON
    */
   private handleAnthropicJsonToOpenAIResponsesForClient(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2586,7 +2598,7 @@ export class ProxyExecutor {
    * GLM search tool_result payloads, then emit one synthesized SSE blob to the client.
    */
   private handleAnthropicSseBufferedWebSearchPassthrough(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2733,7 +2745,7 @@ export class ProxyExecutor {
    * Anthropic same-protocol SSE with per-event platform transforms (e.g. LongCat `message_start` usage).
    */
   private handleAnthropicSseStreamingPlatformTransform(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2850,7 +2862,7 @@ export class ProxyExecutor {
    * Handle SSE streaming response
    */
   private handleSSEResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -2973,7 +2985,7 @@ export class ProxyExecutor {
    * Handle buffered (non-streaming) response
    */
   private handleBufferedResponse(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     onClientDisconnect: () => void,
@@ -3325,7 +3337,7 @@ export class ProxyExecutor {
    * (which aborts first) still wins.
    */
   private attachUpstreamTerminalFallback(
-    proxyRes: http.IncomingMessage,
+    proxyRes: UpstreamResponse,
     task: RequestTask,
     ctx: ExecutionContext,
     isSettled: () => boolean,
@@ -3349,7 +3361,7 @@ export class ProxyExecutor {
 
   /** Record an upstream terminal event that no response handler settled. */
   private finishUpstreamTerminal(
-    proxyRes: http.IncomingMessage | undefined,
+    proxyRes: UpstreamResponse | undefined,
     task: RequestTask,
     ctx: ExecutionContext,
     err: Error | undefined,

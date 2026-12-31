@@ -69,7 +69,7 @@ CCRelay sets **both** catalog window fields to the total capacity `T`. Codex has
 | --- | ---: | ---: | ---: |
 | Legacy CCRelay entry | 128,000 | 121,600 | 115,200 |
 | GPT-6.3 Astra | 1,050,000 | 913,500 | 829,800 |
-| GLM-5.4 | 1,000,000 | 950,000 | 900,000 |
+| GLM-5.4 | 1,048,576 | 996,147 | 943,718 |
 | Grok-4.6 / 4.7 | 500,000 | 475,000 | 450,000 |
 
 [OpenAI's Astra specifications](https://developers.openai.com/api/docs/models/gpt-6.3-astra/) distinguish 1,050,000 total tokens, 922,000 maximum input and 128,000 maximum output. Codex's raw 90% threshold would be 945,000, already above the maximum input. CCRelay uses 87% for the usable window (whole percentages only) and 90% of **922,000** for compaction. This policy is distinct from Codex's own bundled presets.

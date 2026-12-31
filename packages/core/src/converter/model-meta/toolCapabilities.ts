@@ -1,9 +1,16 @@
+import { isGoogleAIPlatform } from "../../shared/googleAIPlatform";
 import { resolveAutomaticPlatformRule, type PlatformRuleWire } from "../../shared/platformRules";
 import type { AliasHashProtocol } from "../../shared/aliasHash";
 import type { CodexOverrides, ModelCapabilities } from "./profiles";
 
 export type ToolScope = boolean | "auto" | "responses" | "chat" | "unknown";
-export type ModelConnection = { wire: PlatformRuleWire; azure: boolean; gateway: boolean };
+export type ModelConnection = {
+  wire: PlatformRuleWire;
+  azure: boolean;
+  gateway: boolean;
+  platform?: string;
+  nativeGemini?: boolean;
+};
 
 /** Only expose protocol facts to the settings UI, never credentials or the provider URL. */
 export function modelConnection(provider: {
@@ -25,6 +32,8 @@ export function modelConnection(provider: {
         : provider.providerType === "openai_chat"
           ? "chat"
           : "responses",
+    ...(platform ? { platform } : {}),
+    ...(isGoogleAIPlatform(url) ? { nativeGemini: true } : {}),
     azure,
     gateway: !azure && !/^https:\/\/api\.openai\.com(?:\/|$)/i.test(url),
   };
@@ -59,6 +68,24 @@ function support(scope: ToolScope, wire: PlatformRuleWire, preset: boolean | nul
   return wire === scope;
 }
 
+// Advertise only documented model + platform combinations; a matching ID on
+// an unrelated gateway is not enough. See docs/provider-presets.md.
+const partnerTools: Record<string, readonly string[]> = {
+  glm: ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"],
+  xiaomimimo: ["mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.6-pro-ultraspeed"],
+  deepseek: ["deepseek-flash", "deepseek-v4-pro"],
+  minimax: ["minimax-m4", "minimax-m4-highspeed", "minimax-m3.1-flash"],
+  longcat: ["longcat-2.5", "longcat-2.6-flash-preview"],
+  gemini: [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-helium",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-3.5-flash-lite",
+  ],
+};
+
 /** Catalog and UI use the expected Codex wire. The proxy passes the actual final wire.
  * Unknown means unverified, not a prohibition on a third-party gateway. */
 export function resolveModelCapabilities(
@@ -73,9 +100,27 @@ export function resolveModelCapabilities(
   const gpt6 = /^gpt-6(?:[.-]|$)/.test(id);
   const requiresResponses = azure && wire === "chat" && responsesOnly.has(id);
   const noReasoning = azure && wire === "chat" && chatWithoutReasoning.has(id);
-  const preset = gpt6 && wire === "responses" ? true : null;
-  const modelTools = support(global.tools, wire, noReasoning ? true : preset);
-  const modelParallel = support(global.parallelTools, wire, preset);
+  const platform =
+    connection.platform === "xiaomimimo-token-plan" ? "xiaomimimo" : connection.platform;
+  const partner =
+    platform &&
+    Object.prototype.hasOwnProperty.call(partnerTools, platform) &&
+    partnerTools[platform].includes(id);
+  const gptResponses = gpt6 && wire === "responses";
+  const parallelResponses =
+    partner &&
+    wire === "responses" &&
+    (platform === "deepseek" || platform === "longcat" || id === "minimax-m4" || id === "glm-5.4");
+  const modelTools = support(
+    global.tools,
+    wire,
+    noReasoning || gptResponses || partner ? true : null
+  );
+  const modelParallel = support(
+    global.parallelTools,
+    wire,
+    gptResponses || parallelResponses ? true : null
+  );
   const tools = requiresResponses ? false : (client.tools ?? modelTools);
   const parallelTools = tools === false ? false : (client.parallelTools ?? modelParallel);
   // The Chat and Messages adapters cannot round-trip deferred tool definitions.
@@ -92,6 +137,11 @@ export function resolveModelCapabilities(
     preferResponses: gpt6 && wire === "chat" && parallelTools === null,
     // Advertise and request parallel calls only with positive support.
     allowParallel: parallelTools === true,
+    // These vendors list low / high / max, not medium or xhigh, in their Codex guides.
+    codexEfforts:
+      partner && wire === "responses" && (platform === "deepseek" || id === "glm-5.4")
+        ? ["low", "high", "max"]
+        : undefined,
     canTryToolSearch,
     toolSearch: canTryToolSearch && client.toolSearch === true,
     gateway: gpt6 && connection.gateway,

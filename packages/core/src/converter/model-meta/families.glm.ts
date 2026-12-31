@@ -23,7 +23,7 @@ const GLM_REASONING = {
 
 /**
  * GLM on Anthropic/OpenAI-compatible gateways (Zhipu / open.bigmodel.cn).
- * Vision variants (`glm-4v`, `glm-5v-turbo`, …) and `glm-5.3-flash` or newer flash
+ * GLM-5.4, vision variants (`glm-4v`, `glm-5v-turbo`, …) and `glm-5.3-flash` or newer flash
  * names accept image. Other glm-* stay text-only.
  */
 export const GLM_MODEL_FAMILIES: readonly ModelFamilyEntry[] = [
@@ -31,7 +31,7 @@ export const GLM_MODEL_FAMILIES: readonly ModelFamilyEntry[] = [
     id: "glm-vision",
     vendor: "generic",
     // Prefer digit+v forms (glm-5v-turbo, glm-4.5v) — avoid matching names like "glm-overview".
-    match: ["glm-*v-*", "glm-*v"],
+    match: ["glm-*v-*", "glm-*v", "glm-5.4", "glm-5.3-flashx", "glm-5.3-flashx-legal"],
     matchRegex: /^glm-[\d.]+v([.-]|$)/,
     meta: {
       ...MULTIMODAL,

@@ -1,3 +1,4 @@
+import { isGoogleAIPlatform } from "@ccrelay/shared/googleAIPlatform";
 import { GlobalModelDialog } from "@/features/model-meta/ModelMeta";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -216,7 +217,9 @@ export default function Providers() {
     return "openai" as const;
   }, [formData.providerType]);
 
+  const vertex = isGoogleAIPlatform(formData.baseUrl);
   const upstreamProbeEnabled =
+    !vertex &&
     showAddModal &&
     formData.useCustomModelsList !== true &&
     Boolean(formData.baseUrl.trim()) &&
@@ -572,6 +575,7 @@ export default function Providers() {
 
     return {
       ...payload,
+      ...(vertex ? { authHeader: "x-goog-api-key" } : {}),
       useCustomModelsList: formData.useCustomModelsList === true,
       customModelsList: formData.useCustomModelsList === true ? customLines : undefined,
       openaiCompat: undefined,
@@ -1123,7 +1127,9 @@ export default function Providers() {
               const isSelected = selectedIds.has(provider.id);
               const isPending = !selectMode && pendingProviderId === provider.id;
               const canPick = !selectMode && provider.enabled;
-              const proto = PROVIDER_PROTOCOL_LABEL[provider.providerType];
+              const proto = isGoogleAIPlatform(provider.baseUrl)
+                ? { label: "wizard.brand.geminiVertex", className: "bg-sky-600 text-white" }
+                : PROVIDER_PROTOCOL_LABEL[provider.providerType];
               return (
                 <ContextMenu key={provider.id}>
                   <ContextMenuTrigger asChild>
@@ -1450,59 +1456,75 @@ export default function Providers() {
                   className="h-8 text-xs"
                   placeholder={t("providers.placeholder.baseUrl")}
                   value={formData.baseUrl}
-                  onChange={e => updateForm("baseUrl", e.target.value)}
+                  onChange={e => {
+                    const baseUrl = e.target.value;
+                    if (isGoogleAIPlatform(baseUrl)) {
+                      setFormData(prev => ({
+                        ...prev,
+                        baseUrl,
+                        providerType: "openai_chat",
+                        mode: "inject",
+                        platformRule: "gemini",
+                        useCustomModelsList: true,
+                      }));
+                    } else updateForm("baseUrl", baseUrl);
+                  }}
                 />
               </div>
 
               {/* Type and Mode row */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">{t("providers.modal.type")}</label>
-                  <SelectField
-                    value={formData.providerType}
-                    options={[
-                      { value: "anthropic", label: t("providers.protocol.anthropic") },
-                      { value: "openai", label: t("providers.modal.typeOpenaiFull") },
-                      { value: "openai_chat", label: t("providers.modal.typeOpenaiChatOnly") },
-                      {
-                        value: "openai_responses",
-                        label: t("providers.modal.typeOpenaiResponsesOnly"),
-                      },
-                    ]}
-                    onChange={v => {
-                      const t = v as "anthropic" | "openai" | "openai_chat" | "openai_responses";
-                      setFormData(prev => ({
-                        ...prev,
-                        providerType: t,
-                        ...(t === "anthropic"
-                          ? { openaiCompat: undefined, singleLeadingSystem: undefined }
-                          : {}),
-                        platformRule: ruleAppliesToProtocol(
-                          (prev.platformRule as PlatformRuleSetting | undefined) ?? "auto",
-                          t
-                        )
-                          ? prev.platformRule
-                          : "auto",
-                      }));
-                    }}
-                    className="h-8 text-xs"
-                  />
+              {vertex ? (
+                <p className="text-xs text-muted-foreground">{t("wizard.help.vertex")}</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">{t("providers.modal.type")}</label>
+                    <SelectField
+                      value={formData.providerType}
+                      options={[
+                        { value: "anthropic", label: t("providers.protocol.anthropic") },
+                        { value: "openai", label: t("providers.modal.typeOpenaiFull") },
+                        { value: "openai_chat", label: t("providers.modal.typeOpenaiChatOnly") },
+                        {
+                          value: "openai_responses",
+                          label: t("providers.modal.typeOpenaiResponsesOnly"),
+                        },
+                      ]}
+                      onChange={v => {
+                        const t = v as "anthropic" | "openai" | "openai_chat" | "openai_responses";
+                        setFormData(prev => ({
+                          ...prev,
+                          providerType: t,
+                          ...(t === "anthropic"
+                            ? { openaiCompat: undefined, singleLeadingSystem: undefined }
+                            : {}),
+                          platformRule: ruleAppliesToProtocol(
+                            (prev.platformRule as PlatformRuleSetting | undefined) ?? "auto",
+                            t
+                          )
+                            ? prev.platformRule
+                            : "auto",
+                        }));
+                      }}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium">{t("providers.card.mode")}</label>
+                    <SelectField
+                      value={formData.mode}
+                      options={[
+                        { value: "passthrough", label: t("providers.modal.modePassthrough") },
+                        { value: "inject", label: t("providers.modal.modeInject") },
+                      ]}
+                      onChange={v => updateForm("mode", v as "passthrough" | "inject")}
+                      className="h-8 text-xs"
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">{t("providers.card.mode")}</label>
-                  <SelectField
-                    value={formData.mode}
-                    options={[
-                      { value: "passthrough", label: t("providers.modal.modePassthrough") },
-                      { value: "inject", label: t("providers.modal.modeInject") },
-                    ]}
-                    onChange={v => updateForm("mode", v as "passthrough" | "inject")}
-                    className="h-8 text-xs"
-                  />
-                </div>
-              </div>
+              )}
 
-              {formData.providerType !== "anthropic" && (
+              {!vertex && formData.providerType !== "anthropic" && (
                 <div className="space-y-2 rounded-md border p-3 text-xs">
                   {restricted.length > 0 && (
                     <p className="break-words text-amber-700 dark:text-amber-400">
@@ -1558,59 +1580,65 @@ export default function Providers() {
                 </p>
               ) : null}
 
-              <PlatformRuleField
-                providerType={
-                  formData.providerType === "openai" ||
-                  formData.providerType === "openai_chat" ||
-                  formData.providerType === "openai_responses"
-                    ? formData.providerType
-                    : "anthropic"
-                }
-                baseUrl={formData.baseUrl}
-                openaiCompat={formData.openaiCompat}
-                value={(formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"}
-                onChange={rule =>
-                  setFormData(prev => ({
-                    ...prev,
-                    platformRule: rule,
-                    openaiCompat: undefined,
-                  }))
-                }
-                onPickForMe={() => setRuleTestOpen(true)}
-                pickDisabledReason={
-                  !formData.baseUrl.trim()
-                    ? t("providers.ruleTest.needUrl")
-                    : !endpointTestApiKey.trim() && !endpointTestProviderId
-                      ? t("providers.ruleTest.needKey")
-                      : !(customFirstModelId || (upstreamModels.models && upstreamModels.models[0]))
-                        ? t("providers.ruleTest.needModel")
-                        : undefined
-                }
-              />
-
-              {(formData.providerType === "openai" || formData.providerType === "openai_chat") && (
-                <div className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2">
-                  <Checkbox
-                    id="single-leading-system"
-                    checked={formData.singleLeadingSystem === true}
-                    onCheckedChange={checked =>
-                      setFormData(prev => ({
-                        ...prev,
-                        singleLeadingSystem: checked === true ? true : undefined,
-                      }))
-                    }
-                    className="mt-0.5"
-                  />
-                  <div className="space-y-0.5">
-                    <Label htmlFor="single-leading-system" className="text-xs font-medium">
-                      {t("providers.modal.singleLeadingSystem")}
-                    </Label>
-                    <p className="text-[10px] text-muted-foreground">
-                      {t("providers.modal.singleLeadingSystemHelp")}
-                    </p>
-                  </div>
-                </div>
+              {!vertex && (
+                <PlatformRuleField
+                  providerType={
+                    formData.providerType === "openai" ||
+                    formData.providerType === "openai_chat" ||
+                    formData.providerType === "openai_responses"
+                      ? formData.providerType
+                      : "anthropic"
+                  }
+                  baseUrl={formData.baseUrl}
+                  openaiCompat={formData.openaiCompat}
+                  value={(formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"}
+                  onChange={rule =>
+                    setFormData(prev => ({
+                      ...prev,
+                      platformRule: rule,
+                      openaiCompat: undefined,
+                    }))
+                  }
+                  onPickForMe={() => setRuleTestOpen(true)}
+                  pickDisabledReason={
+                    !formData.baseUrl.trim()
+                      ? t("providers.ruleTest.needUrl")
+                      : !endpointTestApiKey.trim() && !endpointTestProviderId
+                        ? t("providers.ruleTest.needKey")
+                        : !(
+                              customFirstModelId ||
+                              (upstreamModels.models && upstreamModels.models[0])
+                            )
+                          ? t("providers.ruleTest.needModel")
+                          : undefined
+                  }
+                />
               )}
+
+              {!vertex &&
+                (formData.providerType === "openai" || formData.providerType === "openai_chat") && (
+                  <div className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2">
+                    <Checkbox
+                      id="single-leading-system"
+                      checked={formData.singleLeadingSystem === true}
+                      onCheckedChange={checked =>
+                        setFormData(prev => ({
+                          ...prev,
+                          singleLeadingSystem: checked === true ? true : undefined,
+                        }))
+                      }
+                      className="mt-0.5"
+                    />
+                    <div className="space-y-0.5">
+                      <Label htmlFor="single-leading-system" className="text-xs font-medium">
+                        {t("providers.modal.singleLeadingSystem")}
+                      </Label>
+                      <p className="text-[10px] text-muted-foreground">
+                        {t("providers.modal.singleLeadingSystemHelp")}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
               {/* API Key */}
               <div className="space-y-1">
@@ -1660,6 +1688,7 @@ export default function Providers() {
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="use-custom-models-list"
+                    disabled={vertex && formData.useCustomModelsList}
                     checked={formData.useCustomModelsList === true}
                     onCheckedChange={checked => updateForm("useCustomModelsList", checked === true)}
                   />
@@ -1789,7 +1818,7 @@ export default function Providers() {
                 customFirstModelId={customFirstModelId}
                 probeModels={formData.useCustomModelsList === true ? null : upstreamModels.models}
                 disabled={saveProviderMutation.isPending}
-                onPickRules={() => setRuleTestOpen(true)}
+                onPickRules={vertex ? undefined : () => setRuleTestOpen(true)}
                 onTestStarted={() => setProtocolDetectNonce(n => n + 1)}
               />
               <div className="ml-auto flex w-full shrink-0 flex-wrap justify-end gap-2 sm:w-auto">
@@ -1802,6 +1831,7 @@ export default function Providers() {
                   onClick={handleAddSubmit}
                   disabled={
                     saveProviderMutation.isPending ||
+                    (vertex && !customFirstModelId) ||
                     !formData.id ||
                     !formData.name ||
                     !formData.baseUrl ||

@@ -2,6 +2,7 @@
  * Path utilities: OpenAI wire detection, provider type checks, and cross-protocol upstream path mapping.
  */
 
+import { googleGenerationModel } from "../shared/googleAIPlatform";
 import type { ProviderType } from "../types";
 
 /**
@@ -52,7 +53,7 @@ export function isTokenUsageRequestPath(method: string, path: string): boolean {
   if (isOpenAIChatCompletionsWirePath(p)) {
     return true;
   }
-  return p === "/responses" || p === "/v1/responses";
+  return p === "/responses" || p === "/v1/responses" || googleGenerationModel(p) !== undefined;
 }
 
 /**

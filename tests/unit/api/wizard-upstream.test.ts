@@ -224,6 +224,80 @@ describe("executeWizardEndpointTest", () => {
     return JSON.parse(text) as Record<string, unknown>;
   }
 
+  it("uses Gemini's OpenAI endpoints and distinguishes model listing from paid generation", async () => {
+    const baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
+    const apiKey = "test-only-key";
+    const modelId = "gemini-helium";
+    const providerType = "openai_chat" as const;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ data: [{ id: modelId }] }))
+      .mockResolvedValueOnce(
+        Response.json(
+          [
+            {
+              error: {
+                code: 402,
+                message: `Your prepayment credits are depleted. Please go to AI Studio. ${apiKey}`,
+              },
+            },
+          ],
+          { status: 402 }
+        )
+      );
+    expect(await executeWizardProbeModels({ apiKey, baseUrl, providerType })).toEqual({
+      ok: true,
+      modelIds: [modelId],
+    });
+    const r = await executeWizardEndpointTest({
+      apiKey,
+      modelId,
+      variants: [{ id: "gemini-openai", name: "Gemini", baseUrl, providerType }],
+    });
+    expect(fetchUrl(0)).toBe(`${baseUrl}/models`);
+    expect(fetchUrl(1)).toBe(`${baseUrl}/chat/completions`);
+    expect(vi.mocked(fetch).mock.calls[1][1]).toMatchObject({
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}` },
+    });
+    expect(fetchJsonBody(1)).toMatchObject({
+      model: modelId,
+      stream: false,
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(r.results).toEqual([
+      { id: "gemini-openai", pass: false, httpStatus: 402, detail: "credits_depleted" },
+    ]);
+    expect(JSON.stringify(r)).not.toContain(apiKey);
+  });
+
+  it.each([
+    [
+      403,
+      "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1main.GenerativeService.GenerateContent are blocked.",
+      "method_blocked",
+    ],
+    [403, "Permission denied", "forbidden"],
+    [402, "Payment required", "billing"],
+    [429, "Quota exceeded", "rate_limit"],
+  ] as const)("reports %s as a distinct %s failure", async (status, message, detail) => {
+    vi.mocked(fetch).mockResolvedValue(
+      Response.json([{ error: { code: status, message } }], { status })
+    );
+    const result = await executeWizardEndpointTest({
+      apiKey: "test",
+      modelId: "gemini-helium",
+      variants: [
+        {
+          id: "gemini-openai",
+          name: "Gemini",
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+          providerType: "openai_chat",
+        },
+      ],
+    });
+    expect(result.results[0]).toMatchObject({ pass: false, httpStatus: status, detail });
+  });
+
   it("omits max_tokens on OpenAI Chat outbound after Anthropic inbound conversion", async () => {
     vi.mocked(fetch).mockResolvedValue(jsonOkResponse());
 

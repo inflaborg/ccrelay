@@ -62,6 +62,24 @@ describe("classifyProtocolProbe", () => {
     ).toMatchObject({ status: "inconclusive", reason: "bad_request" });
   });
 
+  it.each([
+    [402, "Your prepayment credits are depleted.", "credits_depleted"],
+    [
+      403,
+      "Requests to this API method GenerativeService.GenerateContent are blocked.",
+      "method_blocked",
+    ],
+  ] as const)("does not treat a Gemini %s response as a wrong route", (status, message, reason) => {
+    expect(
+      classifyProtocolProbe({
+        wire: "chat",
+        status,
+        contentType: "application/json",
+        body: JSON.stringify([{ error: { code: status, message } }]),
+      })
+    ).toEqual({ status: "inconclusive", httpStatus: status, reason });
+  });
+
   it("does not recommend a switch on auth, rate limit, HTML, or timeout-class errors", () => {
     expect(
       classifyProtocolProbe({

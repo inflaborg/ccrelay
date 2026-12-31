@@ -9,6 +9,8 @@ export interface WizardOption {
   type: "select" | "toggle";
   options?: { value: string; label: string }[];
   defaultValue: string | boolean;
+  /** Only ask for this option when its parent toggle is on. */
+  dependsOn?: string;
 }
 
 /** Map one option's value to a named template placeholder */
@@ -27,6 +29,8 @@ export interface CompositeSegmentRule {
 }
 
 export interface PresetVariant {
+  /** Only generate this additional endpoint when its switch is on. */
+  enabledBy?: string;
   providerType: "anthropic" | "openai" | "openai_chat" | "openai_responses";
   urlTemplate: string;
   idSuffix: string;
@@ -54,6 +58,8 @@ export interface PartnerPreset {
   defaultUserBaseUrl?: string;
   /** Default upstream model IDs (one per line in UI); prefilled and used as placeholder when empty */
   defaultModelIds: string[];
+  /** Extra models offered for explicit opt-in, never used as the first fallback by default. */
+  optionalModels?: { id: string; noteKey: string; hideWhen?: string }[];
   /** When true, wizard defaults to custom model list + preset IDs; when false, use upstream GET /models */
   defaultCustomModels: boolean;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { probeErrorKey } from "../probeErrorKey";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,33 +43,12 @@ function StatusGlyph({ line }: { line: VariantTestLine }) {
   return <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />;
 }
 
-const PROTOCOL_LABEL_KEY: Record<VariantTestLine["providerType"], string> = {
+export const PROTOCOL_LABEL_KEY: Record<VariantTestLine["providerType"], string> = {
   anthropic: "providers.protocol.anthropic",
   openai: "providers.protocol.openai",
   openai_chat: "providers.protocol.openaiChat",
   openai_responses: "providers.protocol.openaiResponses",
 };
-
-function detailToKey(detail: string | undefined): string {
-  switch (detail) {
-    case "timeout":
-      return "wizard.test.timeout";
-    case "network":
-      return "wizard.test.networkError";
-    case "auth":
-      return "wizard.test.authError";
-    case "server":
-      return "wizard.test.serverError";
-    case "client":
-      return "wizard.test.clientError";
-    case "html":
-      return "wizard.test.htmlResponse";
-    case "format":
-      return "wizard.test.formatError";
-    default:
-      return "wizard.test.fail";
-  }
-}
 
 export function WizardEndpointTest({
   wizardOpen = true,
@@ -229,22 +209,35 @@ export function WizardEndpointTest({
               <span
                 key={line.key}
                 className="inline-flex max-w-[11rem] items-center gap-1"
-                title={
-                  line.status === "fail" && line.detail
-                    ? t(detailToKey(line.detail), {
-                        status: String(line.httpStatus ?? ""),
-                      })
-                    : line.name
-                }
+                title={line.name}
               >
                 <StatusGlyph line={line} />
                 <span className="truncate font-medium">
-                  {t(PROTOCOL_LABEL_KEY[line.providerType])}
+                  {t(
+                    line.nativeGemini
+                      ? "wizard.brand.geminiVertex"
+                      : PROTOCOL_LABEL_KEY[line.providerType]
+                  )}
                 </span>
               </span>
             ))}
           </div>
         ) : null}
+        {state.phase === "done" && state.variants.some(line => line.status === "fail") && (
+          <div role="alert" className="basis-full space-y-1 text-xs leading-snug text-destructive">
+            {state.variants
+              .filter(line => line.status === "fail")
+              .map(line => (
+                <p key={line.key}>
+                  {state.variants.length > 1 &&
+                    `${t(line.nativeGemini ? "wizard.brand.geminiVertex" : PROTOCOL_LABEL_KEY[line.providerType])} · `}
+                  {t(probeErrorKey(line.detail) ?? "wizard.test.fail", {
+                    status: String(line.httpStatus ?? ""),
+                  })}
+                </p>
+              ))}
+          </div>
+        )}
         {onPickRules &&
         state.variants.some(line => line.status === "fail" && line.httpStatus === 400) ? (
           <button

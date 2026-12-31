@@ -11,8 +11,8 @@ export const PARTNER_PRESET_DISPLAY_ORDER = [
   "longcat",
   "azure-openai",
   "gemini-openai",
+  "gemini-vertex",
   "astraflow",
-  "tuning-engines",
 ] as const;
 
 export function partnerPresetSortIndex(presetId: string): number {

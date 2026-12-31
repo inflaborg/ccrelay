@@ -146,7 +146,8 @@ export function CodexModelSummary({ slug, vision }: { slug: string; vision?: Cod
       </div>
       <p className="text-muted-foreground">
         {[
-          data.connections[profile.providerId] && wireNames[connection.wire],
+          data.connections[profile.providerId] &&
+            (connection.nativeGemini ? "Gemini · Vertex AI" : wireNames[connection.wire]),
           t(custom || bulkImage !== undefined ? "modelMeta.custom" : "modelMeta.inherit"),
         ]
           .filter(Boolean)

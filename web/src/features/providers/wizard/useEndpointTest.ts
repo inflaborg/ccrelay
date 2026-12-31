@@ -1,3 +1,4 @@
+import { isGoogleAIPlatform } from "@ccrelay/shared/googleAIPlatform";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../../../api/client";
@@ -9,6 +10,7 @@ export interface VariantTestLine {
   key: string;
   name: string;
   providerType: WizardEndpointVariantInput["providerType"];
+  nativeGemini: boolean;
   status: VariantLineStatus;
   httpStatus?: number;
   detail?: string;
@@ -29,6 +31,7 @@ function lineFromVariant(
     key: v.id,
     name: v.name,
     providerType: v.providerType,
+    nativeGemini: isGoogleAIPlatform(v.baseUrl),
     ...extra,
   };
 }

@@ -793,13 +793,13 @@
     "brand": {
       "genericOpenaiChat": "OpenAI Chat",
       "genericAnthropic": "Anthropic",
-      "tuningEngines": "Tuning Engines",
       "glm": "智譜 GLM",
       "xiaomi": "シャオミ MiMo",
       "azure": "Azure OpenAI",
       "minimax": "MiniMax",
       "longcat": "美団 LongCat",
-      "geminiOpenai": "Gemini（OpenAI 互換）",
+      "geminiOpenai": "Gemini（AI Studio）",
+      "geminiVertex": "Gemini（Vertex AI）",
       "deepseek": "DeepSeek",
       "astraflow": "Astraflow（UCloud）",
       "genericOpenaiCompat": "OpenAI 互換インターフェース"
@@ -810,10 +810,13 @@
     },
     "option": {
       "region": "リージョン",
+      "addResponses": "Codex 用の Responses エンドポイントも追加",
       "codingPlan": "Coding Plan",
       "tokenPlan": "Token Plan"
     },
     "region": {
+      "singapore": "シンガポール",
+      "europe": "欧州",
       "international": "インターナショナル",
       "china": "中国"
     },
@@ -826,11 +829,15 @@
       "claudeSupport": "Claude Cowork / Claude Code / Codex に対応"
     },
     "models": {
+      "checkAccess": "プロジェクトの権限を確認",
+      "specialAccess": "別途申請が必要",
+      "payAsYouGo": "従量課金のみ",
+      "preview": "プレビュー版",
       "referenceTitle": "エンドポイントのモデル",
       "loading": "エンドポイントからモデルを取得中…",
       "fetchingHint": "エンドポイントのモデルを取得中…",
       "fetchFailedHint": "エンドポイントのモデルを取得できません",
-      "success": "{{count}} 件のモデルを利用できます",
+      "success": "{{count}} 件のモデルを取得しました",
       "authError": "認証に失敗しました（401/403）。API キーを確認してください。",
       "networkError": "エンドポイントに到達できませんでした。URL を確認してください。",
       "formatError": "/models エンドポイントの応答形式が想定と異なります。",
@@ -852,15 +859,23 @@
       "networkError": "ネットワークエラー",
       "authError": "認証失敗（{{status}}）",
       "serverError": "サーバーエラー（{{status}}）",
+      "vertexModel": "モデルが存在しないか、プロジェクトにアクセス権がありません（{{status}}）。モデル ID と権限を確認してください。",
+      "creditsDepleted": "前払い残高がありません（{{status}}）。Google AI Studio でこのキーのプロジェクトの残高を確認してください。",
+      "billing": "プロバイダーの残高と請求設定を確認してください（{{status}}）。",
+      "methodBlocked": "生成リクエストがブロックされました（{{status}}）。API キーの制限とプロジェクトの権限を確認してください。",
+      "forbidden": "アクセスが拒否されました（{{status}}）。キーとモデルの権限を確認してください。",
+      "rateLimit": "利用制限に達しました（{{status}}）。割り当てを確認するか、後で再試行してください。",
       "clientError": "リクエスト拒否（{{status}}）",
       "htmlResponse": "HTML が返りました（プロキシの設定ミス？）",
       "timeout": "タイムアウト（30秒）",
       "formatError": "想定外の応答形式"
     },
     "placeholder": {
-      "models": "glm-5.1;GLM 5.1\nglm-4.7;GLM 4.7"
+      "models": "glm-5.4;GLM 5.4\nglm-5.3-flash;GLM 5.3 Flash"
     },
     "help": {
+      "vertex": "Google Cloud の AI Platform API キーを使用します。プロジェクト ID やリージョンは不要です。利用可能なモデルだけを残してください。",
+      "azureModels": "デプロイ済みのモデルだけを残し、各行に「Azure のデプロイ名;表示名」を入力します。デプロイ名はモデル ID と異なる場合があります。",
       "azureEndpoint": "Azure OpenAI のベース URL。例: https://…cognitiveservices.azure.com/openai/v1",
       "customEndpoint": "上流のベース URL を貼り付けます（選んだプロトコルと一致させてください: OpenAI Chat または Anthropic Messages）。",
       "presetEndpointDefault": "既定は公式 API の URL です。別のホストやプロキシを使う場合は編集してください。",

@@ -150,9 +150,11 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 
 제공자 마법사에는 Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Google Gemini, Azure OpenAI, Meituan LongCat, Astraflow(UCloud) 프리셋이 있습니다. 그 밖의 OpenAI 또는 Anthropic 호환 API(예: Kimi, Qwen, OpenRouter, 자체 호스팅 게이트웨이)도 사용자 지정 베이스 URL로 동작합니다.
 
-### 검증된 업스트림(호스트별)
+**Google Gemini:** AI Studio 키는 **Gemini (AI Studio)**, Google Cloud AI Platform API 키는 **Gemini (Vertex AI)** 를 선택하세요. Vertex 프리셋은 Gemini 기본 API를 사용하므로 프로젝트 ID나 리전이 필요하지 않습니다. Gemini 3.8 Flash로 연결을 테스트한 후 프로젝트 권한에 맞게 다른 모델을 추가하세요.
 
-아래 각 행은 동작을 확인한 제공자입니다. CCRelay는 `baseUrl`의 호스트 이름으로 제공자를 구분합니다.
+### 제공자 API(호스트별)
+
+모델 ID와 엔드포인트는 [제공자 프리셋](docs/provider-presets.md)을 참고하세요. CCRelay는 `baseUrl`의 호스트 이름으로 제공자를 구분합니다.
 
 - **표에 있는 호스트**: 형식을 변환하고, 도구, 메시지, 요청 세부 사항을 벤더에 맞게 조정합니다.
 - **그 밖의 호스트**: `platformRule`을 설정하거나 “골라 주기”를 쓰지 않으면 형식만 변환합니다.
@@ -163,9 +165,9 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 
 | 제공자(대상 호스트)                                                    | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | 웹 검색 서버 도구        |
 | ---------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------------ |
-| **Z.ai GLM**(`api.z.ai`, `open.bigmodel.cn`)                           | 지원                     | 지원                       | 지원하지 않음          | Anthropic 엔드포인트만   |
-| **Xiaomi MiMo**(`api.xiaomimimo.com`)                                  | 지원                     | 지원                       | 지원하지 않음          | Chat만                   |
-| **MiniMax**(`api.minimax.io`, `api.minimaxi.com`)                      | 지원                     | 지원                       | 지원하지 않음          | 지원하지 않음            |
+| **Z.ai GLM**(`api.z.ai`, `open.bigmodel.cn`)                           | 지원                     | 지원                       | 별도 URL               | Anthropic 엔드포인트만   |
+| **Xiaomi MiMo**(`api.xiaomimimo.com`)                                  | 지원                     | 지원                       | 지원                   | Chat만                   |
+| **MiniMax**(`api.minimax.io`, `api.minimax.cn`, `api.minimaxi.com`)    | 지원                     | 지원                       | 지원                   | Anthropic / Responses |
 | **Google Gemini**(OpenAI 호환, `generativelanguage.googleapis.com`)    | 지원하지 않음            | 지원                       | 지원하지 않음          | 지원하지 않음            |
 | **Azure OpenAI**(`*.cognitiveservices.azure.com`)                      | 지원하지 않음            | 지원                       | 지원                   | Responses API만          |
 | **xAI Grok**(`api.x.ai`, `api.grok.com`)                               | 지원하지 않음            | 지원                       | 지원                   | Responses API만          |

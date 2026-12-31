@@ -3,6 +3,8 @@
  */
 
 import type { RoutingContext, BodyProcessResult } from "./context";
+import { isGoogleAIPlatform } from "../../shared/googleAIPlatform";
+import { toGoogleRequest } from "../../converter/adapters/google-ai-platform/request";
 import { applyModelToolPolicy } from "./modelToolPolicy";
 import { applyModelMapping } from "./modelMapping";
 import {
@@ -718,6 +720,32 @@ export class BodyProcessor {
     body = applyAnthropicOutboundSanitizeIfNeeded(body, routing, input.upstreamWire);
     const policy = applyModelToolPolicy(body, routing, input.upstreamProtocol);
     body = policy.body;
+    // Keep the logical Chat wire for the client adapters. Google Cloud API keys
+    // use the native publisher endpoint, not the project-scoped OpenAI gateway.
+    if (
+      isGoogleAIPlatform(routing.provider.baseUrl) &&
+      routing.method === "POST" &&
+      !policy.toolError
+    ) {
+      if (input.upstreamProtocol !== "chat" || routing.targetPath !== "/chat/completions") {
+        policy.toolError = "Google AI Platform requires the Gemini Chat adapter";
+      } else {
+        try {
+          const native = toGoogleRequest(routing.provider.id, body);
+          routing.targetPath = native.path;
+          routing.targetQuery = native.query;
+          routing.targetUrl = buildTargetUrl(
+            routing.provider.baseUrl,
+            routing.targetPath,
+            routing.targetQuery
+          );
+          body = native.body;
+        } catch {
+          policy.toolError =
+            "Invalid Google AI Platform request. Check the Gemini model ID, messages and tool arguments.";
+        }
+      }
+    }
 
     if (databaseEnabled && body && body.length > 0) {
       try {
