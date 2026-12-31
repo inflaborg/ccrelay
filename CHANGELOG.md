@@ -15,6 +15,8 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Protocol/Conversion**
 
+- Choose **Gemini (Vertex AI)** to use a Google Cloud API key without entering a project ID or region. The new preset supports streaming, image input and multi-turn tool calls. The existing Gemini preset is now labeled **Gemini (AI Studio)**.
+- The GLM wizard can add a separate Responses endpoint for Codex alongside Chat and Anthropic Messages.
 - Added the `openai_responses` provider type for upstreams that accept only the Responses API. Older versions reject this type and fail the whole config.
 - The provider form and generic OpenAI or Azure wizard can detect whether the selected model supports Chat Completions, Responses, or both, and suggest a type without changing it automatically.
 
@@ -24,26 +26,38 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **UI**
 
+- **Model defaults** lets you set the context window, maximum input and supported features for each model on each provider. In **Client configuration → Codex**, you can preview the usable context and automatic compaction threshold, then change individual settings for Codex only.
+- **Load tools on demand** can reduce the space tool definitions take up in Codex. It is off by default and does not change web search.
 - The provider form and wizard can pick a platform rule, show what automatic matching detected, and run **Pick for me** to test the applicable rules and adopt a recommendation.
 
 ### Changed
 
 **Config**
 
+- Refreshed the model lists for GLM, DeepSeek, MiniMax, LongCat, Azure OpenAI and Gemini. Preview and restricted models can be added separately without changing the default model.
+- MiMo Token Plan now offers China, Singapore and Europe. Astraflow now reads the model list from your endpoint, and the retired Tuning Engines preset has been removed. Existing providers are unchanged.
 - New installs no longer include Claude Official. `providers` starts empty, and `defaultProvider` stays empty until you add an upstream.
 - New providers default to `inject`. `passthrough` remains available for clients that must send their own login.
 - On upgrade to `0.3.7`, factory Official is deleted only when it is still the stock passthrough entry and `state.json` records a different current provider. If Official is in use, or no current provider is recorded, it is kept. A kept Official provider can be disabled, renamed, or deleted like any other.
 
 **Protocol/Conversion**
 
+- New MiMo, DeepSeek, MiniMax and LongCat presets support both Chat Completions and Responses. Codex shows which tools are available on the selected API and warns when using tools limits reasoning or requires Responses.
 - An OpenAI Chat provider no longer sends Claude or Chat search requests to `/responses`. Search tools on those providers are dropped, and the UI asks to switch to OpenAI Chat + Responses or OpenAI Responses.
 - Changing a provider type changes Claude model aliases. Rebuild the model map and apply again after a type switch.
 - Non-stream Responses replies for an OpenAI Chat + Responses provider are passed through to Responses clients instead of being converted as Chat.
 
 ### Fixed
 
+**UI**
+
+- Connection tests now distinguish depleted credits, blocked requests and rate limits from invalid API keys. Fetching a model list no longer implies that every listed model can generate replies.
+
 **Protocol/Conversion**
 
+- Codex no longer treats every model as having a 128K context window. Known models use their own limits, preventing premature compaction on long-context models such as GPT-6.3 Astra.
+- Corrected the DeepSeek Flash model ID and LongCat API address. New MiniMax providers in China use the current endpoint.
+- Fixed parallel tool calls for GPT-6 over Responses. On Azure Chat, CCRelay now explains when a model needs Responses instead of sending an unsupported reasoning setting.
 - Interface detection now sends the same converted request a live connection would, so models such as GPT-5.6 are not marked inconclusive when the connection test already succeeds.
 - Azure Grok tool schemas keep root-level properties when union branches only list required fields.
 - Rule tests count a search as successful only when the reply contains a real search record, citation, or search count. Echoed `tools` are not enough.
