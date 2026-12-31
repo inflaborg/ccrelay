@@ -4,7 +4,7 @@ import azure from "@/assets/partners/azure-color.svg?inline";
 import grok from "@/assets/partners/grok.svg?inline";
 import gemini from "@/assets/partners/gemini-color.svg?inline";
 import vertex from "@/assets/partners/vertexai-color.svg?inline";
-import glm from "@/assets/partners/zhipu-color.svg?inline";
+import zai from "@/assets/partners/zai.svg?inline";
 import xiaomi from "@/assets/partners/xiaomi.png?inline";
 import deepseek from "@/assets/partners/deepseek-color.svg?inline";
 import minimax from "@/assets/partners/minimax-color.svg?inline";
@@ -26,7 +26,7 @@ const partnerLogos: Record<string, string> = {
   xai: grok,
   "gemini-openai": gemini,
   "gemini-vertex": vertex,
-  glm,
+  glm: zai,
   xiaomi,
   deepseek,
   minimax,
@@ -46,7 +46,10 @@ function PresetCardIcon({ presetId }: { presetId: string }) {
       src={partnerLogos[presetId]}
       alt=""
       draggable={false}
-      className={cn("size-5 shrink-0 object-contain", presetId === "xai" && "invert")}
+      className={cn(
+        "size-5 shrink-0 object-contain",
+        (presetId === "xai" || presetId === "glm") && "invert"
+      )}
     />
   );
 }
