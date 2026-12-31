@@ -8,6 +8,9 @@ import * as fs from "fs";
 import * as http from "http";
 import * as os from "os";
 import * as path from "path";
+import { loadModelProfiles, profileUpdate } from "../config/modelProfiles";
+import { modelConnection } from "../converter/model-meta/toolCapabilities";
+import type { ModelProfilesResponse } from "../converter/model-meta/profiles";
 import type { ProxyServer } from "../server/handler";
 import { isProviderType, type ApiKeysConfig, type ProviderType } from "../types";
 import { maskApiKeyValue } from "../config/builders/api-keys";
@@ -23,6 +26,7 @@ import {
 import {
   CCRELAY_CODEX_MODEL_CATALOG_FILENAME,
   catalogFileExists,
+  codexModelCatalogPath,
   collectCodexModelsFromProvider,
   collectCodexModelsFromSmartRouting,
   ensureCodexModelCatalogJsonField,
@@ -255,6 +259,7 @@ export interface CodexAvailableModel {
 }
 
 export interface CodexVisionConfig {
+  inherit?: boolean;
   all: boolean;
   modelIds: string[];
 }
@@ -905,19 +910,108 @@ export function patchClaudeDesktopApiKeyOnly(
   return { ...config, inferenceGatewayApiKey: apiKey };
 }
 
+/** Initialize missing entries for configured providers, including inactive ones.
+ * Never change TOML on startup or when only editing metadata. */
+export async function refreshModelProfiles(
+  server: ProxyServer,
+  mode: "startup" | "read" | "save",
+  update?: ReturnType<typeof profileUpdate.parse>
+): Promise<ModelProfilesResponse> {
+  const catalog = server.getModelCatalog();
+  if (catalog.isEnabled()) {
+    await catalog.ensureReady();
+  }
+  const config = server.getConfig();
+  const provider = server.getRouter().getCurrentProvider();
+  const smart = catalog.isEnabled();
+  const file = CODEX_CONFIG();
+  const top = fs.existsSync(file) ? parseTomlLite(fs.readFileSync(file, "utf8")).top : {};
+  const owned =
+    top.model_provider === "ccrelay" &&
+    top.model_catalog_json &&
+    path.resolve(path.dirname(file), top.model_catalog_json) === codexModelCatalogPath();
+  const fallback = owned ? top.model : undefined;
+  const active = currentProviderModels(server, fallback);
+  const routes = active.flatMap(m => (m.identity ? [{ ...m.identity, slug: m.slug }] : []));
+  const all = Object.values(config.providers).flatMap(p =>
+    collectCodexModelsFromProvider(p).flatMap(m => (m.identity ? [m.identity] : []))
+  );
+  const profiles = loadModelProfiles([...all, ...routes], undefined, update);
+  if (
+    mode !== "read" &&
+    owned &&
+    active.length &&
+    (smart ? catalog.getAll().length > 0 : !!provider)
+  ) {
+    writeCodexModelCatalog(active);
+  }
+  const numeric = (s?: string) => {
+    const n = Number(s?.split("#")[0].replace(/_/g, ""));
+    return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+  };
+  return {
+    profiles: [...profiles.values()],
+    connections: Object.fromEntries(
+      Object.values(config.providers).map(p => [p.id, modelConnection(p)])
+    ),
+    routes,
+    providerId: smart ? undefined : provider?.id,
+    toml: {
+      contextWindow: numeric(top.model_context_window),
+      autoCompactTokenLimit: numeric(top.model_auto_compact_token_limit),
+    },
+  };
+}
+
+export async function handleModelProfiles(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  if (!serverInstance) {
+    return sendJson(res, 503, { error: "Server not ready" });
+  }
+  if (req.method === "POST") {
+    const result = profileUpdate.safeParse(await parseJsonBody(req).catch(() => null));
+    if (!result.success) {
+      return sendJson(res, 400, { error: "Invalid model settings" });
+    }
+    const { providerId } = result.data;
+    if (
+      providerId !== "smart-routing" &&
+      !Object.prototype.hasOwnProperty.call(serverInstance.getConfig().providers, providerId)
+    ) {
+      return sendJson(res, 400, { error: "Unknown provider" });
+    }
+    return sendJson(res, 200, await refreshModelProfiles(serverInstance, "save", result.data));
+  }
+  sendJson(res, 200, await refreshModelProfiles(serverInstance, "read"));
+}
+
+function currentProviderModels(
+  server: ProxyServer,
+  fallbackModel?: string
+): CodexCatalogModelRef[] {
+  const catalog = server.getModelCatalog();
+  if (catalog.isEnabled()) {
+    return collectCodexModelsFromSmartRouting(catalog.getAll(), fallbackModel, {
+      providers: server.getConfig().providers,
+      includeProviderPrefix: server.getConfig().smartRoutingConfig?.catalogProviderPrefix !== false,
+    });
+  }
+  return collectCodexModelsFromProvider(server.getRouter().getCurrentProvider(), fallbackModel);
+}
+
 async function resolveCurrentProviderModels(
   fallbackModel?: string
 ): Promise<CodexCatalogModelRef[]> {
-  const catalog = serverInstance?.getModelCatalog();
-  if (catalog?.isEnabled()) {
-    await catalog.ensureReady();
-    return collectCodexModelsFromSmartRouting(catalog.getAll(), fallbackModel, {
-      includeProviderPrefix:
-        serverInstance?.getConfig().smartRoutingConfig?.catalogProviderPrefix !== false,
-    });
+  if (!serverInstance) {
+    return [];
   }
-  const provider = serverInstance?.getRouter()?.getCurrentProvider() ?? null;
-  return collectCodexModelsFromProvider(provider, fallbackModel);
+  const catalog = serverInstance.getModelCatalog();
+  if (catalog.isEnabled()) {
+    await catalog.ensureReady();
+  }
+  return currentProviderModels(serverInstance, fallbackModel);
 }
 
 async function writeCatalogForCurrentProvider(
@@ -1499,6 +1593,7 @@ function codexExcludeFromBody(
 function codexVisionFromBody(
   raw:
     | {
+        inherit?: boolean;
         all?: boolean;
         modelIds?: string[];
       }
@@ -1510,7 +1605,7 @@ function codexVisionFromBody(
   const modelIds = Array.isArray(raw.modelIds)
     ? raw.modelIds.map(id => id.trim()).filter(Boolean)
     : [];
-  return { all: raw.all !== false, modelIds };
+  return { inherit: raw.inherit === true, all: raw.all !== false, modelIds };
 }
 
 /** undefined keeps the stored value; an empty string clears it. */
@@ -1549,7 +1644,7 @@ export async function handleApplyClientConfig(
       patchCodexModelOnly?: boolean;
       patchApiKeyOnly?: boolean;
       claudeDefaultModels?: ClaudeDefaultModels;
-      codexVision?: { all?: boolean; modelIds?: string[] };
+      codexVision?: { inherit?: boolean; all?: boolean; modelIds?: string[] };
       codexExclude?: { protocols?: string[]; modelIds?: string[] };
       codexPrimaryModel?: string;
       apiKeyId?: string;
@@ -1854,7 +1949,14 @@ export async function handleApplyClientConfig(
       }
       const raw = fs.readFileSync(codexPath, "utf-8");
       const nextModel = m || CODEX_DEFAULT_MODEL;
-      let updated = raw.replace(/^model\s*=\s*".*"$/m, `model = "${nextModel}"`);
+      // A missing top-level model must be inserted, never replace a profile's model.
+      const section = raw.search(/^\s*\[/m);
+      const top = section < 0 ? raw : raw.slice(0, section);
+      const modelLine = `model = ${JSON.stringify(nextModel)}`;
+      const key = /^[ \t]*model\s*=.*$/m;
+      let updated = key.test(top)
+        ? top.replace(key, () => modelLine) + raw.slice(top.length)
+        : `${modelLine}\n${raw}`;
       await writeCatalogForCurrentProvider(
         nextModel,
         codexVisionFromBody(body.codexVision),

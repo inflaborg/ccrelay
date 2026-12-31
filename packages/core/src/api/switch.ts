@@ -63,6 +63,7 @@ export async function handleSwitchProvider(
           await catalog.ensureReady();
           syncCodexCatalogIfConfigured(provider, {
             models: collectCodexModelsFromSmartRouting(catalog.getAll(), undefined, {
+              providers: serverInstance?.getConfig().providers,
               includeProviderPrefix:
                 serverInstance?.getConfig().smartRoutingConfig?.catalogProviderPrefix !== false,
             }),

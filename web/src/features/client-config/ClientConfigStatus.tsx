@@ -1,3 +1,12 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { CodexModelSummary } from "@/features/model-meta/ModelMeta";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -446,9 +455,10 @@ export default function ClientConfigStatus() {
   const [codexModalMode, setCodexModalMode] = useState<"apply" | "configure">("apply");
   const [codexModel, setCodexModel] = useState("");
   const [pendingCodexModel, setPendingCodexModel] = useState<string | undefined>(undefined);
+  const [inheritVision, setInheritVision] = useState(true);
   const [visionAll, setVisionAll] = useState(true);
   const [visionIds, setVisionIds] = useState<string[]>([]);
-  const [settingsTab, setSettingsTab] = useState<"vision" | "exclude">("vision");
+  const [manualModel, setManualModel] = useState(false);
   const [excludeProtocols, setExcludeProtocols] = useState<
     Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">
   >([]);
@@ -456,7 +466,7 @@ export default function ClientConfigStatus() {
   const [primaryModel, setPrimaryModel] = useState("");
   const [pendingPrimaryModel, setPendingPrimaryModel] = useState<string | undefined>(undefined);
   const [pendingVision, setPendingVision] = useState<
-    { all: boolean; modelIds: string[] } | undefined
+    { inherit?: boolean; all: boolean; modelIds: string[] } | undefined
   >(undefined);
   const [pendingExclude, setPendingExclude] = useState<
     | {
@@ -514,7 +524,7 @@ export default function ClientConfigStatus() {
       target: "claudeCode" | "codex" | "claudeDesktop";
       overwrite: boolean;
       model?: string;
-      codexVision?: { all: boolean; modelIds: string[] };
+      codexVision?: { inherit?: boolean; all: boolean; modelIds: string[] };
       codexExclude?: {
         protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
         modelIds: string[];
@@ -548,7 +558,7 @@ export default function ClientConfigStatus() {
   const codexModelPatchMutation = useMutation({
     mutationFn: (args: {
       model: string;
-      codexVision: { all: boolean; modelIds: string[] };
+      codexVision: { inherit?: boolean; all: boolean; modelIds: string[] };
       codexExclude: {
         protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
         modelIds: string[];
@@ -607,7 +617,7 @@ export default function ClientConfigStatus() {
     target: "claudeCode" | "codex" | "claudeDesktop",
     overwrite: boolean,
     model?: string,
-    codexVision?: { all: boolean; modelIds: string[] },
+    codexVision?: { inherit?: boolean; all: boolean; modelIds: string[] },
     codexExclude?: {
       protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
       modelIds: string[];
@@ -627,6 +637,7 @@ export default function ClientConfigStatus() {
   };
 
   const visionPayload = () => ({
+    inherit: inheritVision,
     all: visionAll,
     modelIds: visionAll ? [] : visionIds,
   });
@@ -637,6 +648,7 @@ export default function ClientConfigStatus() {
   });
 
   const loadVisionDraft = () => {
+    setInheritVision(data?.codexVision?.inherit ?? true);
     setVisionAll(data?.codexVision?.all !== false);
     setVisionIds(data?.codexVision?.modelIds ?? []);
     setExcludeProtocols(data?.codexExclude?.protocols ?? []);
@@ -652,10 +664,12 @@ export default function ClientConfigStatus() {
 
   const catalogModels = (data?.codexAvailableModels ?? []).filter(model => !modelIsExcluded(model));
 
-  const draftModelIsVision = (id: string) => visionAll || visionIds.includes(id);
-
+  const effectiveModel = codexModel.trim() || CODEX_DEFAULT_MODEL;
+  const selectedExcluded =
+    excludeModelIds.includes(effectiveModel) ||
+    !!data?.codexAvailableModels?.some(m => m.id === effectiveModel && modelIsExcluded(m));
   const submitCodexModal = () => {
-    const effectiveModel = codexModel.trim() || CODEX_DEFAULT_MODEL;
+    if (selectedExcluded) return;
     const vision = visionPayload();
     const exclude = excludePayload();
     const primary = catalogModels.some(m => m.id === primaryModel) ? primaryModel : "";
@@ -723,7 +737,8 @@ export default function ClientConfigStatus() {
     }
     if (target === "codex") {
       setCodexModalMode("apply");
-      setCodexModel("");
+      setManualModel(false);
+      setCodexModel(item.model || catalogModels[0]?.id || "");
       loadVisionDraft();
       setCodexModelModalOpen(true);
       return;
@@ -766,16 +781,10 @@ export default function ClientConfigStatus() {
 
   const openCodexModelConfigure = () => {
     setCodexModalMode("configure");
-    setCodexModel(data?.codex?.model ?? "");
+    setManualModel(false);
+    setCodexModel(data?.codex?.model ?? catalogModels[0]?.id ?? "");
     loadVisionDraft();
     setCodexModelModalOpen(true);
-  };
-
-  const savedModelIsVision = (id: string | undefined) => {
-    if (!id || data?.codexVision?.all !== false) {
-      return true;
-    }
-    return data.codexVision.modelIds.includes(id);
   };
 
   return (
@@ -1147,14 +1156,10 @@ export default function ClientConfigStatus() {
                     onConfigure={openCodexModelConfigure}
                   >
                     {data.codex.model ? (
-                      <p className={`${monoValue} flex items-center gap-2`}>
-                        <span>{data.codex.model}</span>
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                          {savedModelIsVision(data.codex.model)
-                            ? t("clientConfig.codex.model.vision")
-                            : t("clientConfig.codex.model.textOnly")}
-                        </Badge>
-                      </p>
+                      <>
+                        <p className={`${monoValue} break-all`}>{data.codex.model}</p>
+                        <CodexModelSummary slug={data.codex.model} vision={data.codexVision} />
+                      </>
                     ) : (
                       <p className={metaText}>
                         <span className="italic">{t("clientConfig.codex.model.notSet")}</span>{" "}
@@ -1293,283 +1298,242 @@ export default function ClientConfigStatus() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {codexModelModalOpen && (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
-          <Card className="w-full max-w-md flex flex-col max-h-[85vh]">
-            <CardHeader className="border-b p-3 flex-shrink-0">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm">{t("clientConfig.codexModelModal.title")}</CardTitle>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 w-6 p-0"
-                  onClick={() => setCodexModelModalOpen(false)}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <p className={`${metaText} pt-1`}>{t("clientConfig.codexModelModal.description")}</p>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3 overflow-y-auto">
+      <Dialog open={codexModelModalOpen} onOpenChange={setCodexModelModalOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col gap-3">
+          <DialogHeader>
+            <DialogTitle>{t("clientConfig.codexModelModal.title")}</DialogTitle>
+            <DialogDescription>{t("clientConfig.codexModelModal.description")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 min-h-0 overflow-y-auto px-1 py-1 -mx-1">
+            <div className="space-y-2">
+              <Label htmlFor="codex-model" className="text-xs">
+                {t("clientConfig.codexModelModal.label")}
+              </Label>
               {catalogModels.length > 0 && (
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium">
-                    {t("clientConfig.codexModelModal.pickFromProvider")}
-                  </Label>
-                  <select
-                    className="flex h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
-                    value={catalogModels.some(m => m.id === codexModel) ? codexModel : ""}
-                    onChange={e => {
-                      if (e.target.value) {
-                        setCodexModel(e.target.value);
-                      }
-                    }}
-                  >
-                    <option value="">{t("clientConfig.codexModelModal.orType")}</option>
-                    {catalogModels.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <select
+                  id="codex-model"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                  value={
+                    manualModel || !catalogModels.some(m => m.id === codexModel) ? "" : codexModel
+                  }
+                  onChange={e => {
+                    setManualModel(!e.target.value);
+                    setCodexModel(e.target.value);
+                  }}
+                >
+                  {catalogModels.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
+                    </option>
+                  ))}
+                  <option value="">{t("modelMeta.other")}</option>
+                </select>
               )}
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">
-                  {t("clientConfig.codexModelModal.label")}
-                </Label>
+              {(manualModel || !catalogModels.some(m => m.id === codexModel)) && (
                 <Input
-                  type="text"
-                  list="ccrelay-codex-available-models"
+                  aria-label={t("modelMeta.id")}
                   className="h-8 font-mono text-xs"
                   value={codexModel}
-                  onChange={e => setCodexModel(e.target.value)}
                   placeholder={CODEX_DEFAULT_MODEL}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") {
-                      submitCodexModal();
-                    }
-                  }}
+                  onChange={e => setCodexModel(e.target.value)}
                 />
-                {codexModel.trim() !== "" && (
-                  <p className="text-xs text-muted-foreground">
-                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 mr-1.5">
-                      {draftModelIsVision(codexModel.trim())
-                        ? t("clientConfig.codex.model.vision")
-                        : t("clientConfig.codex.model.textOnly")}
-                    </Badge>
-                    {codexModel.trim()}
-                  </p>
-                )}
+              )}
+              {selectedExcluded ? (
+                <p className="text-xs text-destructive">{t("modelMeta.excluded")}</p>
+              ) : (
+                <CodexModelSummary slug={effectiveModel} vision={visionPayload()} />
+              )}
+            </div>
+            <details className="rounded-md border px-3 py-2.5 text-xs">
+              <summary className="cursor-pointer font-medium">
+                {t("modelMeta.listSettings")}
+              </summary>
+              <div className="mt-3 space-y-4">
                 {catalogModels.length > 0 && (
-                  <datalist id="ccrelay-codex-available-models">
-                    {catalogModels.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName}
+                  <div className="space-y-1">
+                    <Label htmlFor="codex-primary-model" className="text-xs font-medium">
+                      {t("clientConfig.codexModelModal.primaryModel")}
+                    </Label>
+                    <select
+                      id="codex-primary-model"
+                      className="flex h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
+                      value={catalogModels.some(m => m.id === primaryModel) ? primaryModel : ""}
+                      onChange={e => setPrimaryModel(e.target.value)}
+                    >
+                      <option value="">
+                        {t("clientConfig.codexModelModal.primaryModelDefault")}
                       </option>
-                    ))}
-                  </datalist>
+                      {catalogModels.map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {t("clientConfig.codexModelModal.primaryModelHint")}
+                    </p>
+                  </div>
                 )}
-              </div>
-              {catalogModels.length > 0 && (
-                <div className="space-y-1">
-                  <Label htmlFor="codex-primary-model" className="text-xs font-medium">
-                    {t("clientConfig.codexModelModal.primaryModel")}
+                <div className="space-y-2 border-t pt-3">
+                  <Label htmlFor="codex-vision-mode" className="text-xs">
+                    {t("clientConfig.codex.vision.tab")}
                   </Label>
                   <select
-                    id="codex-primary-model"
-                    className="flex h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-xs"
-                    value={catalogModels.some(m => m.id === primaryModel) ? primaryModel : ""}
-                    onChange={e => setPrimaryModel(e.target.value)}
+                    id="codex-vision-mode"
+                    className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                    value={inheritVision ? "auto" : visionAll ? "all" : "select"}
+                    onChange={e => {
+                      setInheritVision(e.target.value === "auto");
+                      setVisionAll(e.target.value === "all");
+                    }}
                   >
-                    <option value="">
-                      {t("clientConfig.codexModelModal.primaryModelDefault")}
-                    </option>
-                    {catalogModels.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
-                      </option>
-                    ))}
+                    <option value="auto">{t("modelMeta.inheritVision")}</option>
+                    <option value="all">{t("clientConfig.codex.vision.all")}</option>
+                    <option value="select">{t("modelMeta.chooseImages")}</option>
                   </select>
-                  <p className="text-xs text-muted-foreground">
-                    {t("clientConfig.codexModelModal.primaryModelHint")}
-                  </p>
-                </div>
-              )}
-              <div className="space-y-2 rounded-md border border-border p-2.5">
-                <div role="tablist" className="flex gap-1 rounded-md bg-muted p-0.5">
-                  {(["vision", "exclude"] as const).map(tab => (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={settingsTab === tab}
-                      className={`flex-1 rounded-sm px-2 py-1 text-xs ${
-                        settingsTab === tab
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground"
-                      }`}
-                      onClick={() => setSettingsTab(tab)}
-                    >
-                      {t(`clientConfig.codex.${tab}.tab`)}
-                    </button>
-                  ))}
-                </div>
-                {settingsTab === "vision" ? (
-                  <>
-                    <div className="flex items-start gap-2">
-                      <Checkbox
-                        id="codex-vision-all"
-                        checked={visionAll}
-                        onCheckedChange={checked => setVisionAll(checked === true)}
-                      />
-                      <Label
-                        htmlFor="codex-vision-all"
-                        className="text-xs font-medium leading-snug"
-                      >
-                        {t("clientConfig.codex.vision.all")}
-                      </Label>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t("clientConfig.codex.vision.allHint")}
-                    </p>
-                    {!visionAll && catalogModels.length > 0 && (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
-                        <p className="text-xs font-medium">{t("clientConfig.codex.vision.pick")}</p>
-                        {catalogModels.map((m, index) => (
-                          <div key={m.id} className="flex items-start gap-2">
-                            <Checkbox
-                              id={`codex-vision-${index}`}
-                              checked={visionIds.includes(m.id)}
-                              onCheckedChange={checked => {
-                                setVisionIds(prev =>
-                                  checked === true
-                                    ? prev.includes(m.id)
-                                      ? prev
-                                      : [...prev, m.id]
-                                    : prev.filter(id => id !== m.id)
-                                );
-                              }}
-                            />
-                            <Label
-                              htmlFor={`codex-vision-${index}`}
-                              className="text-xs font-mono leading-snug"
-                            >
-                              {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
-                            </Label>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      {t("clientConfig.codex.exclude.hint")}
-                    </p>
-                    <p className="text-xs font-medium">
-                      {t("clientConfig.codex.exclude.protocols")}
-                    </p>
-                    <div className="space-y-1.5">
-                      {CODEX_PROTOCOL_OPTIONS.map(protocol => (
-                        <div key={protocol} className="flex items-start gap-2">
+                  {!inheritVision && !visionAll && catalogModels.length > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
+                      <p className="text-xs font-medium">{t("clientConfig.codex.vision.pick")}</p>
+                      {catalogModels.map((m, index) => (
+                        <div key={m.id} className="flex items-start gap-2">
                           <Checkbox
-                            id={`codex-exclude-${protocol}`}
-                            checked={excludeProtocols.includes(protocol)}
+                            id={`codex-vision-${index}`}
+                            checked={visionIds.includes(m.id)}
                             onCheckedChange={checked => {
-                              setExcludeProtocols(prev =>
+                              setVisionIds(prev =>
                                 checked === true
-                                  ? prev.includes(protocol)
+                                  ? prev.includes(m.id)
                                     ? prev
-                                    : [...prev, protocol]
-                                  : prev.filter(item => item !== protocol)
+                                    : [...prev, m.id]
+                                  : prev.filter(id => id !== m.id)
                               );
                             }}
                           />
                           <Label
-                            htmlFor={`codex-exclude-${protocol}`}
-                            className="text-xs leading-snug"
+                            htmlFor={`codex-vision-${index}`}
+                            className="text-xs font-mono leading-snug"
                           >
-                            {t(`clientConfig.codex.exclude.${protocol}`)}
+                            {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
                           </Label>
                         </div>
                       ))}
                     </div>
-                    {(data?.codexAvailableModels?.length ?? 0) > 0 && (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
-                        <p className="text-xs font-medium">
-                          {t("clientConfig.codex.exclude.models")}
-                        </p>
-                        {data?.codexAvailableModels?.map((m, index) => (
-                          <div key={m.id} className="flex items-start gap-2">
-                            <Checkbox
-                              id={`codex-exclude-model-${index}`}
-                              checked={
-                                excludeModelIds.includes(m.id) ||
-                                (m.protocol !== undefined &&
-                                  isCodexProtocol(m.protocol) &&
-                                  excludeProtocols.includes(m.protocol))
-                              }
-                              disabled={
-                                m.protocol !== undefined &&
-                                isCodexProtocol(m.protocol) &&
-                                excludeProtocols.includes(m.protocol)
-                              }
-                              onCheckedChange={checked => {
-                                setExcludeModelIds(prev =>
-                                  checked === true
-                                    ? prev.includes(m.id)
-                                      ? prev
-                                      : [...prev, m.id]
-                                    : prev.filter(id => id !== m.id)
-                                );
-                              }}
-                            />
-                            <Label
-                              htmlFor={`codex-exclude-model-${index}`}
-                              className="text-xs font-mono leading-snug"
-                            >
-                              {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
-                            </Label>
-                          </div>
-                        ))}
+                  )}
+                </div>
+                <div className="space-y-2 border-t pt-3">
+                  <p className="font-medium">{t("clientConfig.codex.exclude.tab")}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("clientConfig.codex.exclude.hint")}
+                  </p>
+                  <p className="text-xs font-medium">{t("clientConfig.codex.exclude.protocols")}</p>
+                  <div className="space-y-1.5">
+                    {CODEX_PROTOCOL_OPTIONS.map(protocol => (
+                      <div key={protocol} className="flex items-start gap-2">
+                        <Checkbox
+                          id={`codex-exclude-${protocol}`}
+                          checked={excludeProtocols.includes(protocol)}
+                          onCheckedChange={checked => {
+                            setExcludeProtocols(prev =>
+                              checked === true
+                                ? prev.includes(protocol)
+                                  ? prev
+                                  : [...prev, protocol]
+                                : prev.filter(item => item !== protocol)
+                            );
+                          }}
+                        />
+                        <Label
+                          htmlFor={`codex-exclude-${protocol}`}
+                          className="text-xs leading-snug"
+                        >
+                          {t(`clientConfig.codex.exclude.${protocol}`)}
+                        </Label>
                       </div>
-                    )}
-                  </>
-                )}
+                    ))}
+                  </div>
+                  {(data?.codexAvailableModels?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
+                      <p className="text-xs font-medium">
+                        {t("clientConfig.codex.exclude.models")}
+                      </p>
+                      {data?.codexAvailableModels?.map((m, index) => (
+                        <div key={m.id} className="flex items-start gap-2">
+                          <Checkbox
+                            id={`codex-exclude-model-${index}`}
+                            checked={
+                              excludeModelIds.includes(m.id) ||
+                              (m.protocol !== undefined &&
+                                isCodexProtocol(m.protocol) &&
+                                excludeProtocols.includes(m.protocol))
+                            }
+                            disabled={
+                              m.protocol !== undefined &&
+                              isCodexProtocol(m.protocol) &&
+                              excludeProtocols.includes(m.protocol)
+                            }
+                            onCheckedChange={checked => {
+                              setExcludeModelIds(prev =>
+                                checked === true
+                                  ? prev.includes(m.id)
+                                    ? prev
+                                    : [...prev, m.id]
+                                  : prev.filter(id => id !== m.id)
+                              );
+                            }}
+                          />
+                          <Label
+                            htmlFor={`codex-exclude-model-${index}`}
+                            className="text-xs font-mono leading-snug"
+                          >
+                            {m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-              {applyMutation.isError && (
-                <p className="text-xs text-destructive">{(applyMutation.error as Error).message}</p>
+            </details>
+            {applyMutation.isError && (
+              <p className="text-xs text-destructive">{(applyMutation.error as Error).message}</p>
+            )}
+            {codexModelPatchMutation.isError && (
+              <p className="text-xs text-destructive">
+                {(codexModelPatchMutation.error as Error).message}
+              </p>
+            )}
+          </div>
+          <DialogFooter className="flex-row justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setCodexModelModalOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className={actionButton}
+              disabled={
+                selectedExcluded || applyMutation.isPending || codexModelPatchMutation.isPending
+              }
+              onClick={() => {
+                submitCodexModal();
+              }}
+            >
+              {applyMutation.isPending || codexModelPatchMutation.isPending ? (
+                <Loader2 className={`${actionIcon} animate-spin`} />
+              ) : codexModalMode === "configure" ? (
+                t("common.save")
+              ) : (
+                t("clientConfig.codexModelModal.saveAndApply")
               )}
-              {codexModelPatchMutation.isError && (
-                <p className="text-xs text-destructive">
-                  {(codexModelPatchMutation.error as Error).message}
-                </p>
-              )}
-            </CardContent>
-            <div className="border-t p-3 flex justify-end">
-              <Button
-                type="button"
-                size="sm"
-                className={actionButton}
-                disabled={applyMutation.isPending || codexModelPatchMutation.isPending}
-                onClick={() => {
-                  submitCodexModal();
-                }}
-              >
-                {applyMutation.isPending || codexModelPatchMutation.isPending ? (
-                  <Loader2 className={`${actionIcon} animate-spin`} />
-                ) : codexModalMode === "configure" ? (
-                  t("common.save")
-                ) : (
-                  t("clientConfig.codexModelModal.saveAndApply")
-                )}
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {modelModalOpen && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">

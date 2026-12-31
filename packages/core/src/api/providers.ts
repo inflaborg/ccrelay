@@ -42,6 +42,7 @@ function syncCodexCatalogForCurrentProviderIfNeeded(providerId: string): void {
       .then(() => {
         syncCodexCatalogIfConfigured(null, {
           models: collectCodexModelsFromSmartRouting(catalog.getAll(), undefined, {
+            providers: serverInstance?.getConfig().providers,
             includeProviderPrefix:
               serverInstance?.getConfig().smartRoutingConfig?.catalogProviderPrefix !== false,
           }),

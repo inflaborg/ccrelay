@@ -91,8 +91,14 @@ export function sanitizeOpenAiChatRequestByMeta(
   if (!reasoning.supportsReasoningEffort && data.reasoning_effort !== undefined) {
     delete data.reasoning_effort;
     stripped.push("reasoning_effort");
+  } else if (
+    meta.id === "gpt-6" &&
+    data.reasoning_effort === "none" &&
+    openAiChatRequestHasFunctionTools(data)
+  ) {
+    // Do not turn a deliberate Chat tool opt-out into `low` on compatible gateways.
+    return stripped;
   } else if (openaiChat?.dropReasoningEffortWhenTools && openAiChatRequestHasFunctionTools(data)) {
-    // gpt-5.4+ / gpt-6 Chat Completions: function tools only with reasoning_effort "none".
     const current =
       typeof data.reasoning_effort === "string" ? data.reasoning_effort.trim().toLowerCase() : "";
     if (current !== "none") {

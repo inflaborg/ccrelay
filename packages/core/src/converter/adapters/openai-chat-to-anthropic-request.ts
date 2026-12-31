@@ -69,6 +69,9 @@ export function convertOpenAIRequestToAnthropic(
   if (openai.tool_choice !== undefined && hasTools) {
     out.tool_choice = convertToolChoiceFromOpenAI(openai.tool_choice);
   }
+  if (hasTools && openai.parallel_tool_calls === false && out.tool_choice?.type !== "none") {
+    out.tool_choice = { ...(out.tool_choice ?? { type: "auto" }), disable_parallel_tool_use: true };
+  }
   if (openai.stop !== undefined) {
     out.stop_sequences = Array.isArray(openai.stop) ? openai.stop : [openai.stop];
   }

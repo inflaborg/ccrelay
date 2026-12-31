@@ -46,7 +46,7 @@ describe("resolveModelMeta", () => {
       expect(meta.id, id).toBe("gpt-6");
       expect(meta.openaiChat?.usesMaxCompletionTokens, id).toBe(true);
       expect(meta.openaiChat?.preferResponses, id).toBe(true);
-      expect(meta.openaiChat?.dropReasoningEffortWhenTools, id).toBe(true);
+      expect(meta.openaiChat?.dropReasoningEffortWhenTools, id).toBeUndefined();
       expect(meta.openaiChat?.validReasoningEfforts, id).toEqual([
         "low",
         "medium",

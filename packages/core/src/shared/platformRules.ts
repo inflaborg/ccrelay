@@ -59,7 +59,7 @@ export const PLATFORM_RULE_CATALOG: readonly PlatformRuleCatalogEntry[] = [
   },
   {
     id: "azure-openai",
-    domainParents: ["cognitiveservices.azure.com"],
+    domainParents: ["cognitiveservices.azure.com", "openai.azure.com", "services.ai.azure.com"],
     wires: ["chat", "responses"],
   },
   {

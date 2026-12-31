@@ -398,6 +398,7 @@ export interface ClaudeDefaultModels {
 }
 
 export interface CodexVisionConfig {
+  inherit?: boolean;
   all: boolean;
   modelIds: string[];
 }

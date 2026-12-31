@@ -50,6 +50,8 @@ export interface RoutingContext {
  * Body processing result from BodyProcessor
  */
 export interface BodyProcessResult {
+  /** Incompatible tool requests must never be queued or forwarded. */
+  toolError?: string;
   body: Buffer;
   originalModel: string | undefined;
   originalRequestBody: string | undefined;

@@ -1,4 +1,10 @@
 import type {
+  ModelProfilesResponse,
+  ModelIdentity,
+  ModelCapabilities,
+  CodexOverrides,
+} from "@ccrelay/model-meta";
+import type {
   ProvidersResponse,
   ServerStatus,
   SwitchResponse,
@@ -281,6 +287,12 @@ export const api = {
     return (await response.json()) as UpdateCheckResponse;
   },
 
+  getModelProfiles: (): Promise<ModelProfilesResponse> => fetchAPI("/model-meta"),
+  saveModelProfile: (
+    body: ModelIdentity &
+      ({ scope: "global"; values: ModelCapabilities } | { scope: "codex"; values: CodexOverrides })
+  ): Promise<ModelProfilesResponse> =>
+    fetchAPI("/model-meta", { method: "POST", body: JSON.stringify(body) }),
   getClientConfig: (): Promise<ClientConfigGetResponse> =>
     fetchAPI<ClientConfigGetResponse>("/client-config"),
 
@@ -293,7 +305,7 @@ export const api = {
     patchCodexModelOnly?: boolean;
     patchApiKeyOnly?: boolean;
     claudeDefaultModels?: ClaudeDefaultModels;
-    codexVision?: { all: boolean; modelIds: string[] };
+    codexVision?: { inherit?: boolean; all: boolean; modelIds: string[] };
     codexExclude?: {
       protocols: Array<"anthropic" | "openai" | "openai_chat" | "openai_responses">;
       modelIds: string[];

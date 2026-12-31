@@ -329,10 +329,11 @@ base_url = "http://localhost:7575/openai"
 
 **Apply** also writes `~/.codex/ccrelay-model-catalog.json`, the model list that Codex shows in `/model`.
 
+- **Context and features:** Set defaults for each model in **Providers → Model defaults**. CCRelay saves them in `~/.ccrelay/model-meta.json`. In **Client configuration → Codex → View & edit**, you can change settings just for Codex, including [when to auto-compact](docs/codex-model-catalog.md).
 - **Which models are listed:** the active provider's custom models (or exact `modelMap` entries). With Smart Routing on, routed models from every provider.
 - **Default model:** set `model` to one of the listed ids.
 - **Reasoning level:** low, medium, high (default), or xhigh. gpt-5.6 and gpt-6 also offer max. Change it with `/model`, or with `model_reasoning_effort` in `config.toml`.
-- **Background work**, such as thread titles, uses the first model in the list. Choose it with **First model in the Codex list** in the Codex model dialog.
+- **Background work**, such as thread titles, uses the first model in the list. Choose it with **Model list and background tasks → Background task model** in the Codex model dialog.
 - **Restart** Codex CLI or the ChatGPT desktop app after you click Apply or switch providers, so the list reloads.
 
 ---

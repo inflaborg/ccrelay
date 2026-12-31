@@ -13,6 +13,21 @@ import {
   type SmartRoutingCatalogEntry,
 } from "../types";
 import { collectParsedCustomModelsDeduped } from "../converter/models-fallback";
+import { loadModelProfiles, modelProfilesPath, writeJsonAtomically } from "../config/modelProfiles";
+import { mappedModelId } from "../server/request/modelMapping";
+import {
+  codexBudget,
+  defaultModelCapabilities,
+  modelKey,
+  smartModelIdentity,
+  type ModelIdentity,
+  type ModelProfile,
+} from "../converter/model-meta/profiles";
+import {
+  modelConnection,
+  resolveModelCapabilities,
+  type ModelConnection,
+} from "../converter/model-meta/toolCapabilities";
 import { resolveModelMeta } from "../converter/model-meta/registry";
 import { buildSmartRoutingModelDisplayName } from "../server/smartRouting/synthesizeModels";
 
@@ -22,7 +37,7 @@ export const CCRELAY_CODEX_MODEL_CATALOG_FILENAME = "ccrelay-model-catalog.json"
  * Bump when generated catalog fields change in a way that existing files must be rewritten.
  * Files without this field are treated as version 0.
  */
-export const CCRELAY_CODEX_CATALOG_SCHEMA_VERSION = 4;
+export const CCRELAY_CODEX_CATALOG_SCHEMA_VERSION = 6;
 
 /** Read a top-level TOML string key without importing the full clientConfig parser. */
 function readTopLevelTomlString(content: string, key: string): string | undefined {
@@ -42,15 +57,22 @@ export interface CodexCatalogModelRef {
   slug: string;
   displayName: string;
   protocol?: ProviderType;
+  identity?: ModelIdentity;
+  connection?: ModelConnection;
 }
 
-/** `all` treats every catalog model as vision. Otherwise only `modelIds` accept images. */
+/** Inherit global image support by default. Legacy bulk settings sit below per-model overrides. */
 export interface CodexCatalogVision {
+  inherit?: boolean;
   all: boolean;
   modelIds: string[];
 }
 
-export const DEFAULT_CODEX_CATALOG_VISION: CodexCatalogVision = { all: true, modelIds: [] };
+export const DEFAULT_CODEX_CATALOG_VISION: CodexCatalogVision = {
+  inherit: true,
+  all: true,
+  modelIds: [],
+};
 
 /** Protocols and individual slugs left out of the Codex catalog. */
 export interface CodexCatalogExclude {
@@ -61,8 +83,6 @@ export interface CodexCatalogExclude {
 export const DEFAULT_CODEX_CATALOG_EXCLUDE: CodexCatalogExclude = { protocols: [], modelIds: [] };
 
 const CODEX_PROTOCOLS: readonly ProviderType[] = PROVIDER_TYPES;
-
-const DEFAULT_CONTEXT_WINDOW = 128_000;
 
 const BASE_INSTRUCTIONS =
   "You are Codex, a coding agent. You and the user share the same workspace and collaborate to achieve the user's goals.";
@@ -96,36 +116,49 @@ function codexReasoningLevelsForSlug(slug: string): Array<{ effort: string; desc
 
 /** Minimal Codex catalog entry fields required for /model listing. */
 function catalogEntryTemplate(
-  slug: string,
-  displayName: string,
+  model: CodexCatalogModelRef,
   priority: number,
-  supportsImage: boolean
+  vision: CodexCatalogVision,
+  profile?: ModelProfile
 ): object {
+  const { slug, displayName } = model;
+  const id = model.identity?.modelId ?? slug;
+  const base = profile?.global ?? defaultModelCapabilities(id);
+  const meta = { ...base, ...profile?.codex };
+  const capabilities = resolveModelCapabilities(
+    id,
+    model.connection ?? modelConnection({ providerType: model.protocol }),
+    base,
+    profile?.codex,
+    vision.inherit ? undefined : codexModelSupportsVision(slug, vision)
+  );
+  const budget = codexBudget(meta);
   /* eslint-disable @typescript-eslint/naming-convention -- Codex catalog JSON uses snake_case */
   return {
     slug,
     display_name: displayName,
     description: displayName,
     base_instructions: BASE_INSTRUCTIONS,
-    default_reasoning_level: "high",
-    supported_reasoning_levels: codexReasoningLevelsForSlug(slug),
+    default_reasoning_level: capabilities.reasoning ? "high" : null,
+    supported_reasoning_levels: capabilities.reasoning ? codexReasoningLevelsForSlug(id) : [],
     shell_type: "shell_command",
     visibility: "list",
     supported_in_api: true,
     priority: 1000 + priority,
     // Older Codex gates the whole `reasoning` object (including effort) on this flag.
     // `default_reasoning_summary: none` still omits `reasoning.summary` on the wire.
-    supports_reasoning_summaries: true,
+    supports_reasoning_summaries: capabilities.reasoning,
     default_reasoning_summary: "none",
     support_verbosity: false,
-    supports_parallel_tool_calls: false,
+    supports_parallel_tool_calls: capabilities.allowParallel,
     supports_image_detail_original: false,
-    context_window: DEFAULT_CONTEXT_WINDOW,
-    max_context_window: DEFAULT_CONTEXT_WINDOW,
-    effective_context_window_percent: 95,
+    context_window: meta.contextWindow,
+    max_context_window: meta.contextWindow,
+    effective_context_window_percent: budget.percent,
+    auto_compact_token_limit: budget.autoCompact,
     experimental_supported_tools: [],
-    input_modalities: supportsImage ? ["text", "image"] : ["text"],
-    supports_search_tool: false,
+    input_modalities: capabilities.image ? ["text", "image"] : ["text"],
+    supports_search_tool: capabilities.toolSearch,
     truncation_policy: { mode: "tokens", limit: 10000 },
     additional_speed_tiers: [],
     service_tiers: [],
@@ -157,7 +190,19 @@ export function collectCodexModelsFromProvider(
     }
     seen.add(s);
     const d = displayName.trim() || s;
-    out.push(protocol ? { slug: s, displayName: d, protocol } : { slug: s, displayName: d });
+    const identity = provider
+      ? {
+          providerId: provider.id,
+          modelId: mappedModelId(s, provider, false) || s,
+        }
+      : undefined;
+    out.push({
+      slug: s,
+      displayName: d,
+      protocol,
+      identity,
+      connection: provider ? modelConnection(provider) : undefined,
+    });
   };
 
   const protocol = provider?.providerType;
@@ -191,19 +236,33 @@ export function collectCodexModelsFromProvider(
 export function collectCodexModelsFromSmartRouting(
   entries: readonly SmartRoutingCatalogEntry[],
   fallbackModel?: string,
-  options?: { includeProviderPrefix?: boolean }
+  options?: { includeProviderPrefix?: boolean; providers?: Record<string, Provider> }
 ): CodexCatalogModelRef[] {
   const seen = new Set<string>();
   const out: CodexCatalogModelRef[] = [];
 
-  const push = (slug: string, displayName: string, protocol?: ProviderType) => {
+  const push = (
+    slug: string,
+    displayName: string,
+    identity: ModelIdentity,
+    protocol?: ProviderType
+  ) => {
     const s = slug.trim();
     if (!s || seen.has(s)) {
       return;
     }
     seen.add(s);
-    const d = displayName.trim() || s;
-    out.push(protocol ? { slug: s, displayName: d, protocol } : { slug: s, displayName: d });
+    const provider = options?.providers?.[identity.providerId];
+    const actual = provider
+      ? { ...identity, modelId: mappedModelId(identity.modelId, provider, false) }
+      : identity;
+    out.push({
+      slug: s,
+      displayName: displayName.trim() || s,
+      protocol: protocol ?? provider?.providerType,
+      identity: actual,
+      connection: provider ? modelConnection(provider) : undefined,
+    });
   };
 
   for (const entry of entries) {
@@ -212,13 +271,24 @@ export function collectCodexModelsFromSmartRouting(
       buildSmartRoutingModelDisplayName(entry, {
         includeProviderPrefix: options?.includeProviderPrefix,
       }),
+      { providerId: entry.providerId, modelId: entry.upstreamModelId },
       entry.protocol
     );
   }
 
   const fallback = fallbackModel?.trim();
   if (fallback) {
-    push(fallback, fallback);
+    const target = entries.find(
+      m => m.aliasHash === fallback || m.legacyAlias === fallback || m.upstreamModelId === fallback
+    );
+    push(
+      fallback,
+      fallback,
+      target
+        ? { providerId: target.providerId, modelId: target.upstreamModelId }
+        : smartModelIdentity(fallback),
+      target?.protocol
+    );
   }
 
   return out;
@@ -261,6 +331,7 @@ export function applyCodexCatalogPrimaryModel(
 /* eslint-disable @typescript-eslint/naming-convention -- Codex catalog JSON uses snake_case */
 interface CodexCatalogFile {
   catalog_schema_version: number;
+  vision_inherit: boolean;
   vision_all: boolean;
   vision_model_ids: string[];
   exclude_protocols: ProviderType[];
@@ -275,7 +346,8 @@ export function buildCodexModelCatalogJson(
   models: CodexCatalogModelRef[],
   vision: CodexCatalogVision = DEFAULT_CODEX_CATALOG_VISION,
   exclude: CodexCatalogExclude = DEFAULT_CODEX_CATALOG_EXCLUDE,
-  primaryModelId?: string
+  primaryModelId?: string,
+  profiles?: ReadonlyMap<string, ModelProfile>
 ): CodexCatalogFile {
   const primary = primaryModelId?.trim() || undefined;
   const included = applyCodexCatalogPrimaryModel(
@@ -284,13 +356,19 @@ export function buildCodexModelCatalogJson(
   );
   return {
     catalog_schema_version: CCRELAY_CODEX_CATALOG_SCHEMA_VERSION,
+    vision_inherit: vision.inherit === true,
     vision_all: vision.all,
     vision_model_ids: vision.all ? [] : vision.modelIds,
     exclude_protocols: exclude.protocols,
     exclude_model_ids: exclude.modelIds,
     ...(primary ? { primary_model_id: primary } : {}),
     models: included.map((m, i) =>
-      catalogEntryTemplate(m.slug, m.displayName, i, codexModelSupportsVision(m.slug, vision))
+      catalogEntryTemplate(
+        m,
+        i,
+        vision,
+        m.identity ? profiles?.get(modelKey(m.identity)) : undefined
+      )
     ),
   };
 }
@@ -317,15 +395,22 @@ export function readCodexCatalogVision(codexDir: string = codexConfigDir()): Cod
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(catalogPath, "utf-8")) as Partial<CodexCatalogFile>;
+    // Before v5, all=true was the blanket default. Preserve explicit selection lists.
+    if (
+      parsed.vision_inherit ||
+      (parsed.vision_inherit === undefined && parsed.vision_all !== false)
+    ) {
+      return { ...DEFAULT_CODEX_CATALOG_VISION };
+    }
     if (parsed.vision_all === false) {
       const modelIds = Array.isArray(parsed.vision_model_ids)
         ? parsed.vision_model_ids.filter(
             (id): id is string => typeof id === "string" && id.trim() !== ""
           )
         : [];
-      return { all: false, modelIds };
+      return { inherit: false, all: false, modelIds };
     }
-    return { all: true, modelIds: [] };
+    return { inherit: false, all: true, modelIds: [] };
   } catch {
     return { ...DEFAULT_CODEX_CATALOG_VISION };
   }
@@ -390,7 +475,10 @@ export function writeCodexModelCatalog(
   codexDir: string = codexConfigDir(),
   vision?: CodexCatalogVision,
   exclude?: CodexCatalogExclude,
-  primaryModelId?: string
+  primaryModelId?: string,
+  profileFile = codexDir === codexConfigDir()
+    ? modelProfilesPath()
+    : path.join(codexDir, "model-meta.json")
 ): string {
   if (!fs.existsSync(codexDir)) {
     fs.mkdirSync(codexDir, { recursive: true });
@@ -399,8 +487,21 @@ export function writeCodexModelCatalog(
   const resolvedVision = vision ?? readCodexCatalogVision(codexDir);
   const resolvedExclude = exclude ?? readCodexCatalogExclude(codexDir);
   const resolvedPrimary = primaryModelId ?? readCodexCatalogPrimaryModel(codexDir);
-  const body = buildCodexModelCatalogJson(models, resolvedVision, resolvedExclude, resolvedPrimary);
-  fs.writeFileSync(catalogPath, `${JSON.stringify(body, null, 2)}\n`, "utf-8");
+  const profiles = loadModelProfiles(
+    models.flatMap(m => (m.identity ? [m.identity] : [])),
+    profileFile
+  );
+  const body = buildCodexModelCatalogJson(
+    models,
+    resolvedVision,
+    resolvedExclude,
+    resolvedPrimary,
+    profiles
+  );
+  if (!body.models.length) {
+    throw new Error("Codex requires at least one included model");
+  }
+  writeJsonAtomically(catalogPath, body);
   return catalogPath;
 }
 
@@ -511,7 +612,20 @@ export function syncCodexCatalogIfConfigured(
     options?.fallbackModel?.trim() || readTopLevelTomlString(raw, "model")?.trim() || undefined;
   let models = options?.models ?? collectCodexModelsFromProvider(provider, fallback);
   if (options?.models && fallback && !models.some(m => m.slug === fallback)) {
-    models = [...models, { slug: fallback, displayName: fallback }];
+    const identity = smartModelIdentity(fallback);
+    const source =
+      models.find(m => m.identity?.modelId === fallback) ??
+      models.find(m => m.identity?.providerId === identity.providerId);
+    models = [
+      ...models,
+      {
+        slug: fallback,
+        displayName: fallback,
+        identity: source?.identity?.modelId === fallback ? source.identity : identity,
+        protocol: source?.protocol,
+        connection: source?.connection,
+      },
+    ];
   }
   if (models.length === 0) {
     return false;
