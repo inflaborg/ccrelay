@@ -472,7 +472,7 @@ export class SqliteNativeDriver implements DatabaseDriver {
                 ${sqliteListBodyPreviewColumns("v")}
          FROM ${TABLE} v
          LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-         ${whereClause} ORDER BY v.timestamp DESC LIMIT ? OFFSET ?`
+         ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT ? OFFSET ?`
       )
       .all(...params, limit, offset) as Record<string, unknown>[];
 

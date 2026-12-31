@@ -1376,7 +1376,7 @@ export class SqliteCliDriver implements DatabaseDriver {
               ${CLI_BODY_PREVIEW_HEX}
        FROM ${TABLE} v
        LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-       ${whereClause} ORDER BY v.timestamp DESC LIMIT ? OFFSET ?`,
+       ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
 

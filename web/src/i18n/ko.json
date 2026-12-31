@@ -904,7 +904,18 @@
     "exporting": "내보내는 중…",
     "selectedCount": "{{count}}개 선택됨",
     "exportHint": "변환/원본 JSON, 헤더, 분석 마크다운을 zip으로 내보냅니다.",
-    "selectAllLoaded": "불러온 로그 모두 선택",
+    "selectPage": "이 페이지의 로그 모두 선택",
+    "clearSelection": "선택 해제",
+    "exportLimit": "한 번에 최대 {{max}}개까지 내보낼 수 있습니다.",
+    "loadFailed": "로그를 불러오지 못했습니다. 새로고침하세요.",
+    "pagination": {
+      "label": "로그 페이지",
+      "range": "전체 {{total}}개 중 {{start}}–{{end}}",
+      "perPage": "페이지당 행 수",
+      "previous": "이전 페이지",
+      "next": "다음 페이지",
+      "page": "{{number}}페이지"
+    },
     "selectRow": "로그 {{id}} 선택",
     "exportFailed": "로그를 내보내지 못했습니다.",
     "exportEmpty": "내보낼 일치 로그가 없습니다.",
@@ -912,8 +923,7 @@
       "allProviders": "모든 제공자",
       "allMethods": "모든 메서드",
       "pathPlaceholder": "경로 필터...",
-      "errorsOnly": "오류만",
-      "logCount": "개 로그"
+      "errorsOnly": "오류만"
     },
     "table": {
       "header": {

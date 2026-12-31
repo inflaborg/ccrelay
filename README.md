@@ -504,7 +504,7 @@ Built-in web dashboard accessible via Command Palette → `CCRelay: Open Dashboa
 | **Providers** | Add and edit providers. Click a card, then **Apply**, to switch. **Select** exports or deletes. |
 | **Capabilities** | Set up local web search with Tavily or Parallel. See [External web search](#external-web-search). |
 | **API Keys** | Create keys, limit them to certain providers, and see usage per key. Off by default. See [API keys](#api-keys). |
-| **Logs** | Inspect each request and reply, and export selected rows as a zip. Hidden when logging is off. |
+| **Logs** | Browse logs by page, inspect requests and replies, and export up to 100 selected rows across pages as a zip. Hidden when logging is off. |
 | **Settings** | Edit `config.yaml` settings. Routing and concurrency apply on save; server and logging changes need a restart. |
 
 > **Note**: The dashboard is not accessible by directly opening `http://127.0.0.1:7575/ccrelay/` in a browser. Access is restricted to requests originating from within the VS Code extension or the desktop app, which include an internal header. Open the dashboard via the extension command or the desktop tray menu instead.

@@ -35,6 +35,11 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 ### Changed
 
+**UI**
+
+- Browse request logs by page, choose 20, 50 or 100 rows, and select logs across pages for export.
+- The navigation bar now switches to icons before labels get cut off. Narrow windows still use the navigation menu.
+
 **Config**
 
 - Refreshed the model lists for GLM, DeepSeek, MiniMax, LongCat, Azure OpenAI and Gemini. Preview and restricted models can be added separately without changing the default model.

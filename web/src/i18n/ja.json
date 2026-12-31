@@ -904,7 +904,18 @@
     "exporting": "エクスポート中…",
     "selectedCount": "{{count}} 件選択",
     "exportHint": "変換後/元の JSON、ヘッダー、分析 Markdown を zip で書き出します。",
-    "selectAllLoaded": "読み込み済みのログをすべて選択",
+    "selectPage": "このページのログをすべて選択",
+    "clearSelection": "選択を解除",
+    "exportLimit": "一度にエクスポートできるログは {{max}} 件までです。",
+    "loadFailed": "ログの読み込みに失敗しました。再読み込みしてください。",
+    "pagination": {
+      "label": "ログのページ移動",
+      "range": "{{start}}–{{end}} 件 / 全 {{total}} 件",
+      "perPage": "表示件数",
+      "previous": "前のページ",
+      "next": "次のページ",
+      "page": "{{number}} ページ目"
+    },
     "selectRow": "ログ {{id}} を選択",
     "exportFailed": "ログのエクスポートに失敗しました。",
     "exportEmpty": "エクスポートできる一致ログはありません。",
@@ -912,8 +923,7 @@
       "allProviders": "すべてのプロバイダー",
       "allMethods": "すべてのメソッド",
       "pathPlaceholder": "パスで絞り込み...",
-      "errorsOnly": "エラーのみ",
-      "logCount": "件のログ"
+      "errorsOnly": "エラーのみ"
     },
     "table": {
       "header": {

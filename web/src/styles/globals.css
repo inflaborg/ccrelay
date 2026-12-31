@@ -113,3 +113,43 @@ html {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+
+/* Size the navigation against its own space, not the outer Electron window. */
+.app-navigation {
+  container: app-nav / inline-size;
+}
+
+.app-tabs {
+  display: none;
+}
+
+/* Nine icon buttons need at least 44px each. */
+@container app-nav (min-width: 25rem) {
+  .app-tab-menu {
+    display: none;
+  }
+
+  .app-tabs {
+    display: flex;
+  }
+
+  .app-tabs button {
+    width: clamp(2.75rem, 6cqw, 3.5rem);
+  }
+
+  .app-tabs span {
+    display: none;
+  }
+}
+
+/* Reserve space for the longest translations before enabling all labels. */
+@container app-nav (min-width: 66rem) {
+  .app-tabs button {
+    width: auto;
+    min-width: 5rem;
+  }
+
+  .app-tabs span {
+    display: inline;
+  }
+}

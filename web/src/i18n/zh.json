@@ -904,7 +904,18 @@
     "exporting": "导出中…",
     "selectedCount": "已选 {{count}} 条",
     "exportHint": "导出压缩包：每个 ID 一个目录，含转换前后 JSON、请求/响应头，以及分析 Markdown。",
-    "selectAllLoaded": "全选已加载的日志",
+    "selectPage": "全选本页日志",
+    "clearSelection": "取消选择",
+    "exportLimit": "一次最多可导出 {{max}} 条日志。",
+    "loadFailed": "加载日志失败，请刷新重试。",
+    "pagination": {
+      "label": "日志分页",
+      "range": "{{start}}–{{end}} 条，共 {{total}} 条",
+      "perPage": "每页条数",
+      "previous": "上一页",
+      "next": "下一页",
+      "page": "第 {{number}} 页"
+    },
     "selectRow": "选择日志 {{id}}",
     "exportFailed": "导出日志失败。",
     "exportEmpty": "没有可导出的日志。",
@@ -912,8 +923,7 @@
       "allProviders": "所有提供商",
       "allMethods": "所有方法",
       "pathPlaceholder": "筛选路径...",
-      "errorsOnly": "仅错误",
-      "logCount": "条日志"
+      "errorsOnly": "仅错误"
     },
     "table": {
       "header": {

@@ -535,7 +535,7 @@ export class PostgresDriver implements DatabaseDriver {
               m.model as metrics_model
        FROM ${TABLE} v
        LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-       ${whereClause} ORDER BY v.timestamp DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+       ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
       [...params, limit, offset]
     );
 

@@ -246,6 +246,25 @@ for (const { kind, available } of cases) {
       expect(page.logs[0]?.clientId).toBe("b");
     });
 
+    it("breaks timestamp ties by newest ID and keeps later arrivals off older pages", async () => {
+      await open(true);
+      for (const clientId of ["first", "second", "third"]) {
+        driver.insertLog(sampleLog({ timestamp: 1000, clientId }));
+      }
+      await waitForQuery(driver, result => result.total === 3);
+      const first = await driver.queryLogs({ limit: 2, offset: 0 });
+      expect(first.logs.map(row => row.clientId)).toEqual(["third", "second"]);
+      driver.insertLog(sampleLog({ timestamp: 1001, clientId: "new" }));
+      await waitForQuery(driver, result => result.total === 4);
+      const last = await driver.queryLogs({
+        limit: 2,
+        offset: 2,
+        endTime: first.logs[0].timestamp,
+      });
+      expect(last.total).toBe(3);
+      expect(last.logs.map(row => row.clientId)).toEqual(["first"]);
+    });
+
     it("returns stats that match inserted rows", async () => {
       await open(true);
       driver.insertLog(sampleLog({ success: true, clientId: "ok" }));

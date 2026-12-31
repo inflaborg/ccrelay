@@ -904,7 +904,18 @@
     "exporting": "Exporting…",
     "selectedCount": "{{count}} selected",
     "exportHint": "Export a zip of converted/original JSON, headers, and analysis markdown.",
-    "selectAllLoaded": "Select all loaded logs",
+    "selectPage": "Select all logs on this page",
+    "clearSelection": "Clear selection",
+    "exportLimit": "Select up to {{max}} logs per export.",
+    "loadFailed": "Could not load logs. Try refreshing.",
+    "pagination": {
+      "label": "Log pages",
+      "range": "{{start}}–{{end}} of {{total}}",
+      "perPage": "Rows per page",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {{number}}"
+    },
     "selectRow": "Select log {{id}}",
     "exportFailed": "Failed to export logs.",
     "exportEmpty": "No matching logs to export.",
@@ -912,8 +923,7 @@
       "allProviders": "All Providers",
       "allMethods": "All Methods",
       "pathPlaceholder": "Filter path...",
-      "errorsOnly": "Errors only",
-      "logCount": "logs"
+      "errorsOnly": "Errors only"
     },
     "table": {
       "header": {
