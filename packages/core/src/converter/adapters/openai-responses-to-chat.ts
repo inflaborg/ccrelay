@@ -280,6 +280,9 @@ export function convertResponsesRequestToChatCompletions(
   const tools = mapResponsesTools(collectedTools, toolNameAliases);
   if (tools.length) {
     out.tools = tools;
+    if (typeof raw.parallel_tool_calls === "boolean") {
+      out.parallel_tool_calls = raw.parallel_tool_calls;
+    }
   }
   const mappedChoice = mapResponsesToolChoice(raw.tool_choice, toolNameAliases);
   if (mappedChoice !== undefined) {

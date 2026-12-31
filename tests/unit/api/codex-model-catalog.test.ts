@@ -41,7 +41,7 @@ describe("collectCodexModelsFromProvider", () => {
         ],
       })
     );
-    expect(models).toEqual([
+    expect(models).toMatchObject([
       { slug: "deepseek-v4-pro", displayName: "DeepSeek V4 Pro", protocol: "openai" },
       { slug: "deepseek-v4-flash", displayName: "DeepSeek V4 Flash", protocol: "openai" },
     ]);
@@ -59,7 +59,13 @@ describe("collectCodexModelsFromProvider", () => {
       })
     );
     expect(models).toEqual([
-      { slug: "my-exact-model", displayName: "my-exact-model", protocol: "openai" },
+      {
+        slug: "my-exact-model",
+        displayName: "my-exact-model",
+        protocol: "openai",
+        identity: { providerId: "x", modelId: "upstream" },
+        connection: { wire: "responses", azure: false, gateway: true },
+      },
     ]);
   });
 
@@ -132,12 +138,12 @@ describe("collectCodexModelsFromSmartRouting", () => {
 describe("buildCodexModelCatalogJson", () => {
   it("emits required Codex catalog fields", () => {
     const catalog = buildCodexModelCatalogJson([
-      { slug: "m1", displayName: "Model One" },
+      { slug: "gpt-5.4", displayName: "Model One" },
       { slug: "m2", displayName: "Model Two" },
     ]);
-    expect(catalog.catalog_schema_version).toBe(4);
+    expect(catalog.catalog_schema_version).toBe(6);
     const entry = catalog.models[0] as Record<string, unknown>;
-    expect(entry.slug).toBe("m1");
+    expect(entry.slug).toBe("gpt-5.4");
     expect(entry.display_name).toBe("Model One");
     expect(entry.visibility).toBe("list");
     expect(entry.shell_type).toBe("shell_command");
@@ -174,7 +180,7 @@ describe("buildCodexModelCatalogJson", () => {
     expect(entry.supports_reasoning_summaries).toBe(true);
     expect(entry.default_reasoning_summary).toBe("none");
     expect(entry.input_modalities).toEqual(["text", "image"]);
-    expect(catalog.vision_all).toBe(true);
+    expect(catalog.vision_inherit).toBe(true);
 
     const selected = buildCodexModelCatalogJson(
       [

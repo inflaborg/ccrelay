@@ -329,10 +329,11 @@ base_url = "http://localhost:7575/openai"
 
 **적용**은 `~/.codex/ccrelay-model-catalog.json`도 씁니다. Codex가 `/model`에 보여 주는 모델 목록입니다.
 
+- **컨텍스트 및 기능:** **제공자 → 모델 기본 설정**에서 모델별로 설정하세요. 설정은 `~/.ccrelay/model-meta.json`에 자동으로 저장됩니다. **클라이언트 구성 → Codex → 보기 및 편집**에서는 Codex에만 적용할 설정과 [자동 압축 임계값](docs/codex-model-catalog.md)을 변경할 수 있습니다.
 - **표시되는 모델:** 활성 제공자의 사용자 지정 모델(또는 정확한 `modelMap` 항목). 스마트 라우팅이 켜져 있으면 모든 제공자의 라우팅된 모델.
 - **기본 모델:** `model`을 목록에 있는 id 중 하나로 설정합니다.
 - **추론 수준:** low, medium, high(기본값), xhigh. gpt-5.6과 gpt-6은 max도 지원합니다. `/model` 또는 `config.toml`의 `model_reasoning_effort`로 바꿉니다.
-- 스레드 제목 생성 같은 **백그라운드 작업**은 목록의 첫 번째 모델을 사용합니다. Codex 모델 대화상자의 **Codex 목록의 첫 번째 모델**에서 지정합니다.
+- 스레드 제목 생성 같은 **백그라운드 작업**은 목록의 첫 번째 모델을 사용합니다. Codex 모델 대화상자의 **모델 목록 및 백그라운드 작업 → 백그라운드 작업 모델**에서 지정합니다.
 - 적용하거나 제공자를 바꾼 뒤에는 목록을 다시 읽도록 Codex CLI 또는 ChatGPT 데스크톱 앱을 **다시 시작**합니다.
 
 ---

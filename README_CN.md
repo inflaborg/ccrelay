@@ -329,10 +329,11 @@ base_url = "http://localhost:7575/openai"
 
 **应用**还会写入 `~/.codex/ccrelay-model-catalog.json`，也就是 Codex 在 `/model` 中显示的模型列表。
 
+- **上下文与功能：** 在 **供应商 → 模型默认设置** 中为每个模型设置上下文窗口和支持的功能。CCRelay 会自动保存到 `~/.ccrelay/model-meta.json`。在 **客户端配置 → Codex → 查看与编辑** 中，可以单独为 Codex 调整这些设置和[自动压缩阈值](docs/codex-model-catalog.md)。
 - **列出哪些模型：** 当前提供商的自定义模型（或精确的 `modelMap` 条目）。开启智能路由时，列出所有提供商中已路由的模型。
 - **默认模型：** 将 `model` 设为列表中的某个 id。
 - **推理档位：** low、medium、high（默认）或 xhigh。gpt-5.6 和 gpt-6 还支持 max。可用 `/model` 或 `config.toml` 中的 `model_reasoning_effort` 修改。
-- **后台任务**（例如生成对话标题）使用列表中的第一个模型，可在 Codex 模型对话框的 **Codex 列表第一个模型** 中指定。
+- **后台任务**（例如生成对话标题）使用列表中的第一个模型，可在 Codex 模型对话框的 **模型列表与后台任务 → 后台任务模型** 中指定。
 - 点击应用或切换提供商后，请**重启** Codex CLI 或 ChatGPT 桌面应用，以重新加载列表。
 
 ---

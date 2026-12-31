@@ -1,3 +1,4 @@
+import { useModelProfiles, profileForSlug } from "@/features/model-meta/profiles";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -133,14 +134,17 @@ export default function Chat() {
     [store]
   );
 
+  const { data: profiles } = useModelProfiles(activeSession?.mode === "playground");
   const supportsImageInput = useMemo(
     () =>
       Boolean(
         activeSession?.mode === "playground" &&
         activeSession?.model &&
-        modelSupportsImageInput(activeSession.model)
+        (profiles
+          ? profileForSlug(profiles, activeSession.model).global.image
+          : modelSupportsImageInput(activeSession.model))
       ),
-    [activeSession?.mode, activeSession?.model]
+    [activeSession?.mode, activeSession?.model, profiles]
   );
 
   const sessionMode: ChatMode = activeSession?.mode ?? "agent";

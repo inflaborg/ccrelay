@@ -11,3 +11,5 @@ export {
   inputMetaFromModalities,
 } from "./defaults";
 export { modelSupportsImageInput, resolveModelMeta } from "./registry";
+export * from "./profiles";
+export * from "./toolCapabilities";

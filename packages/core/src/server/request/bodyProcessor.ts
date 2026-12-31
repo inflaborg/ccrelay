@@ -3,6 +3,7 @@
  */
 
 import type { RoutingContext, BodyProcessResult } from "./context";
+import { applyModelToolPolicy } from "./modelToolPolicy";
 import { applyModelMapping } from "./modelMapping";
 import {
   convertRequestToOpenAI,
@@ -715,6 +716,8 @@ export class BodyProcessor {
     }
 
     body = applyAnthropicOutboundSanitizeIfNeeded(body, routing, input.upstreamWire);
+    const policy = applyModelToolPolicy(body, routing, input.upstreamProtocol);
+    body = policy.body;
 
     if (databaseEnabled && body && body.length > 0) {
       try {
@@ -726,6 +729,7 @@ export class BodyProcessor {
 
     return {
       body,
+      ...(policy.toolError ? { toolError: policy.toolError } : {}),
       originalModel: input.clientWireModel,
       originalRequestBody: input.originalRequestBody,
       requestBodyLog,

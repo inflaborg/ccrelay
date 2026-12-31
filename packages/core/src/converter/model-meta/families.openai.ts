@@ -31,7 +31,8 @@ export const OPENAI_MODEL_FAMILIES: readonly ModelFamilyEntry[] = [
         usesMaxCompletionTokens: true,
         validReasoningEfforts: GPT6_REASONING_EFFORTS,
         reasoningEffortAliases: { none: "low", minimal: "low" },
-        dropReasoningEffortWhenTools: true,
+        // GPT-6 Chat tool restrictions depend on the deployment and exact model.
+        // The final wire policy handles these instead of forcing none for the family.
         preferResponses: true,
       },
     },

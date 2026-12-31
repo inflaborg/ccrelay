@@ -348,7 +348,11 @@ export async function runRuleTest(
         inboundHadTools: Array.isArray(built.inbound.tools),
         upstreamWire: processed.upstreamWire,
         originalResponsesEcho: processed.originalResponsesEcho,
-        ...(needsResponses ? { skipReason: "needs_responses" } : {}),
+        ...(processed.toolError
+          ? { skipReason: "tools_need_responses" }
+          : needsResponses
+            ? { skipReason: "needs_responses" }
+            : {}),
       });
     }
   }

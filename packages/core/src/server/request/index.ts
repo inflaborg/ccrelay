@@ -296,6 +296,18 @@ export class RequestHandler {
       true // databaseEnabled
     );
 
+    if (bodyResult.toolError) {
+      const error = { type: "invalid_request_error", message: bodyResult.toolError };
+      const payload =
+        smartRouted.routing.clientSurface === "anthropic" ? { type: "error", error } : { error };
+      new ResponseWriter(res).writeRaw(
+        400,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- HTTP header
+        { "content-type": "application/json" },
+        JSON.stringify(payload)
+      );
+      return;
+    }
     if (smartRouted.routing.smartRoutingClientModel !== undefined) {
       bodyResult.originalModel = smartRouted.routing.smartRoutingClientModel;
       if (this.database.enabled && clientBody.length > 0) {

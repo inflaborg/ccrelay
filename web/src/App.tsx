@@ -85,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
 
 function useHashTab(defaultTab: Tab): [Tab, (tab: Tab) => void] {
   const getHashTab = useCallback((): Tab => {
-    const hash = window.location.hash.replace("#", "") as Tab;
+    const hash = window.location.hash.slice(1).split("?")[0] as Tab;
     return VALID_TABS.includes(hash) ? hash : defaultTab;
   }, [defaultTab]);
 

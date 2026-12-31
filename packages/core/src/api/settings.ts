@@ -158,6 +158,7 @@ export async function handlePatchConfig(
           await catalog.ensureReady();
           syncCodexCatalogIfConfigured(null, {
             models: collectCodexModelsFromSmartRouting(catalog.getAll(), undefined, {
+              providers: serverInstance?.getConfig().providers,
               includeProviderPrefix:
                 serverInstance.getConfig().smartRoutingConfig?.catalogProviderPrefix !== false,
             }),

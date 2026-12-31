@@ -52,7 +52,7 @@ export interface ModelOpenAiChatMeta {
   reasoningEffortAliases?: Readonly<Record<string, string>>;
   /**
    * OpenAI Chat Completions rejects function tools unless `reasoning_effort` is `none`
-   * (gpt-5.4+, gpt-6 and later, o-series). Responses still accepts a real effort.
+   * for some families. GPT-6 uses per-deployment policy instead.
    * When true, force `none` on Chat bodies that still include function tools.
    */
   dropReasoningEffortWhenTools?: boolean;

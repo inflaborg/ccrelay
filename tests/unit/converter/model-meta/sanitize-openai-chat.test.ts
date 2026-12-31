@@ -24,7 +24,7 @@ describe("sanitizeOpenAiChatRequestRecord", () => {
     expect(data.tools).toHaveLength(1);
   });
 
-  it("maps gpt-6 series none to low, and forces none when function tools stay on Chat", () => {
+  it("maps GPT-6 none to low without tools but leaves tool effort to the final wire policy", () => {
     for (const model of GPT6_SERIES_MODEL_IDS) {
       const withNone: Record<string, unknown> = {
         model,
@@ -49,7 +49,7 @@ describe("sanitizeOpenAiChatRequestRecord", () => {
         messages: [{ role: "user", content: "?" }],
       };
       sanitizeOpenAiChatRequestRecord(withTools);
-      expect(withTools.reasoning_effort, model).toBe("none");
+      expect(withTools.reasoning_effort, model).toBe("high");
     }
   });
 

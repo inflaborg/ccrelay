@@ -1,5 +1,11 @@
+import { GlobalModelDialog } from "@/features/model-meta/ModelMeta";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useRef, useCallback, useMemo } from "react";
+import {
+  modelConnection,
+  resolveModelCapabilities,
+  defaultModelCapabilities,
+} from "@ccrelay/model-meta";
+import { useEffect, useEffectEvent, useState, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Copy,
@@ -97,6 +103,7 @@ export default function Providers() {
   const [coworkHelperOpen, setCoworkHelperOpen] = useState(false);
   const [coworkHelperKey, setCoworkHelperKey] = useState(0);
   const [formData, setFormData] = useState<AddProviderRequest>(DEFAULT_FORM);
+  const [metaProvider, setMetaProvider] = useState<string>();
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [duplicateSource, setDuplicateSource] = useState<Provider | null>(null);
@@ -111,6 +118,7 @@ export default function Providers() {
   const [idChanged, setIdChanged] = useState(false);
   const [apiKeyChanged, setApiKeyChanged] = useState(false);
   const [ruleTestOpen, setRuleTestOpen] = useState(false);
+  const [probeModel, setProbeModel] = useState("");
   const [protocolDetectNonce, setProtocolDetectNonce] = useState(0);
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false);
   // Raw text states for YAML fields (allow editing invalid YAML temporarily)
@@ -450,7 +458,51 @@ export default function Providers() {
     setShowAddModal(true);
   };
 
+  const openLinkedProvider = useEffectEvent((provider: Provider, model: string) => {
+    openEditModal(provider);
+    setProbeModel(model);
+  });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.split("?")[1]);
+    const target = providersData?.providers.find(p => p.id === params.get("edit"));
+    if (!target) return;
+    window.history.replaceState(null, "", "#providers");
+    openLinkedProvider(target, params.get("model") ?? "");
+  }, [providersData]);
+
+  const connection = modelConnection(formData);
+  const probeModels = Array.from(
+    new Set(
+      [
+        probeModel,
+        ...(formData.useCustomModelsList
+          ? customModelsText.split("\n").map(l => l.split(";")[0].trim())
+          : (upstreamModels.models ?? [])),
+        ...(formData.modelMappingEnabled !== false
+          ? (formData.modelMap?.map(m => m.model) ?? [])
+          : []),
+      ].filter(Boolean)
+    )
+  );
+  const restricted =
+    connection.wire === "chat"
+      ? probeModels.filter(
+          model =>
+            resolveModelCapabilities(model, connection, defaultModelCapabilities(model))
+              .requiresResponses
+        )
+      : [];
+  const limited =
+    connection.wire === "chat"
+      ? probeModels.filter(
+          model =>
+            resolveModelCapabilities(model, connection, defaultModelCapabilities(model))
+              .noReasoningWithTools
+        )
+      : [];
   const closeModal = () => {
+    setProtocolDetectNonce(0);
+    setProbeModel("");
     setShowAddModal(false);
     setEditingProvider(null);
     resetSensitiveEditState();
@@ -1198,6 +1250,20 @@ export default function Providers() {
                         ) : (
                           <span className="min-w-0 flex-1" />
                         )}
+                        {!selectMode && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto h-6 shrink-0 px-1.5 text-[10px] opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setMetaProvider(provider.id);
+                            }}
+                          >
+                            {t("modelMeta.title")}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="ghost"
@@ -1267,6 +1333,9 @@ export default function Providers() {
         </Card>
       )}
 
+      {metaProvider && (
+        <GlobalModelDialog providerId={metaProvider} onClose={() => setMetaProvider(undefined)} />
+      )}
       <WizardDialog
         open={showWizard}
         onOpenChange={setShowWizard}
@@ -1433,23 +1502,56 @@ export default function Providers() {
                 </div>
               </div>
 
-              <ProtocolDetectField
-                providerType={formData.providerType}
-                baseUrl={formData.baseUrl}
-                apiKey={endpointTestApiKey}
-                providerId={endpointTestProviderId}
-                modelId={
-                  customFirstModelId || (upstreamModels.models && upstreamModels.models[0]) || null
-                }
-                variant={testVariants?.[0] ?? null}
-                detectNonce={protocolDetectNonce}
-                onSwitch={next =>
-                  setFormData(prev => ({
-                    ...prev,
-                    providerType: next,
-                  }))
-                }
-              />
+              {formData.providerType !== "anthropic" && (
+                <div className="space-y-2 rounded-md border p-3 text-xs">
+                  {restricted.length > 0 && (
+                    <p className="break-words text-amber-700 dark:text-amber-400">
+                      <strong className="block break-all">{restricted.join(", ")}</strong>
+                      {t("modelMeta.requiresResponses")}
+                    </p>
+                  )}
+                  {limited.length > 0 && (
+                    <p className="break-words text-muted-foreground">
+                      <strong className="block break-all">{limited.join(", ")}</strong>
+                      {t("modelMeta.noReasoning")}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-start gap-2">
+                    {probeModels.length > 0 && (
+                      <select
+                        className="h-7 min-w-0 max-w-full rounded-md border bg-background px-2 text-xs sm:max-w-64"
+                        aria-label={t("modelMeta.testModel")}
+                        value={probeModel || probeModels[0]}
+                        onChange={e => setProbeModel(e.target.value)}
+                      >
+                        {probeModels.map(m => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="min-w-32 flex-1">
+                      <ProtocolDetectField
+                        providerType={formData.providerType}
+                        baseUrl={formData.baseUrl}
+                        apiKey={endpointTestApiKey}
+                        providerId={endpointTestProviderId}
+                        modelId={probeModel || probeModels[0] || null}
+                        variant={testVariants?.[0] ?? null}
+                        detectNonce={protocolDetectNonce}
+                        onSwitch={next =>
+                          setFormData(prev => ({
+                            ...prev,
+                            providerType: next,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">{t("modelMeta.checkHint")}</p>
+                </div>
+              )}
               {editingProvider && editingProvider.providerType !== formData.providerType ? (
                 <p className="text-[10px] text-muted-foreground">
                   {t("providers.protocolDetect.aliasHint")}

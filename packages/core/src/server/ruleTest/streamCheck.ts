@@ -27,6 +27,9 @@ export async function runStreamCheck(input: {
   executor.setUpstreamTimeoutProvider(() => input.timeoutMs);
 
   const processed = bodyProcessor.process(input.inboundBody, input.routing, false);
+  if (processed.toolError) {
+    return { status: "unsupported", reason: "tools_need_responses" };
+  }
   const clientRes = new MemoryClientResponse();
   const abort = new AbortController();
   const onAbort = (): void => abort.abort();

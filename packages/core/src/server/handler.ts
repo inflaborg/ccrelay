@@ -28,6 +28,7 @@ import {
 import { LeaderElection, describePortConflict } from "./leaderElection";
 import { eventLoopMonitor } from "./eventLoopMonitor";
 import { isStaticRequest, serveStatic } from "./static";
+import { refreshModelProfiles } from "../api/clientConfig";
 import { isApiRequest, handleApiRequest } from "../api";
 import { cancelUpdateCheck, scheduleUpdateCheck } from "./updateCheck";
 import { ProxyExecutor } from "./proxy/executor";
@@ -594,9 +595,9 @@ export class ProxyServer {
       this.server.listen(port, host, () => {
         this.isRunning = true;
         this.log.info(`Server started on http://${host}:${port}`);
-        if (this.modelCatalog.isEnabled()) {
-          void this.modelCatalog.ensureReady();
-        }
+        void refreshModelProfiles(this, "startup").catch(err =>
+          this.log.error("Could not initialize model profiles", err)
+        );
         scheduleUpdateCheck();
         resolve(undefined);
       });

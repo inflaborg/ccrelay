@@ -34,6 +34,7 @@ import { handleUpdateCheck, handleTriggerUpdateCheck } from "./updateCheck";
 import { handleQueueStats, handleClearQueue, setServer as setQueueServer } from "./queue";
 import {
   handleGetClientConfig,
+  handleModelProfiles,
   handleApplyClientConfig,
   setServer as setClientConfigServer,
 } from "./clientConfig";
@@ -279,6 +280,19 @@ export function handleApiRequest(req: http.IncomingMessage, res: http.ServerResp
   // Check for POST /ccrelay/api/reload
   if (reqPath === "/ccrelay/api/reload" && method === "POST") {
     handleReloadConfig(req, res, {});
+    return true;
+  }
+
+  if (reqPath === "/ccrelay/api/model-meta" && (method === "GET" || method === "POST")) {
+    handleModelProfiles(req, res).catch(err => {
+      log.error("Error handling model metadata", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, {
+          error:
+            "Cannot load or save model settings. Check ~/.ccrelay/model-meta.json and the Codex catalog.",
+        });
+      }
+    });
     return true;
   }
 
