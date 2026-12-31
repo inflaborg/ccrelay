@@ -22,3 +22,4 @@ packages/core/src/api/version.generated.ts
 # Signing certificates (never commit)
 signing/
 *.p12
+.env
