@@ -31,7 +31,7 @@ export const GEMINI_MODEL_FAMILIES: readonly ModelFamilyEntry[] = [
   {
     id: "gemini-3-plus",
     vendor: "gemini",
-    match: [],
+    match: ["gemini-helium"],
     // gemini-3.1-flash, gemini-3.5-flash, gemini-3.6-flash, gemini-3.1-pro, …
     matchRegex: /^gemini-[3-9]/,
     meta: {

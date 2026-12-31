@@ -88,6 +88,7 @@ describe("buildModelConfig", () => {
     expect(c.useCustomModelsList).toBe(true);
     if (c.useCustomModelsList) {
       expect(c.customModelsList).toEqual([
+        `glm-5.4;GLM 5.4;${alias("glm-5.4")}`,
         `glm-5.3;GLM 5.3;${alias("glm-5.3")}`,
         `glm-5.3-flash;GLM 5.3 Flash;${alias("glm-5.3-flash")}`,
       ]);
@@ -493,15 +494,15 @@ describe("generateProviders", () => {
     const out = generateProviders(preset, {
       selections: initSelections(preset),
       apiKey: "lc-key",
-      modelIds: ["LongCat-2.0"],
+      modelIds: preset.defaultModelIds,
       claudeSupport: true,
       useCustomModels: true,
     });
     expect(out).toHaveLength(2);
     expect(out[0]).toMatchObject({
       id: "longcat-openai",
-      providerType: "openai_chat",
-      baseUrl: "https://api.longcat.chat/openai",
+      providerType: "openai",
+      baseUrl: "https://api.longcat.chat/openai/v1",
       apiKey: "lc-key",
     });
     expect(out[1]).toMatchObject({
@@ -510,7 +511,7 @@ describe("generateProviders", () => {
       baseUrl: "https://api.longcat.chat/anthropic",
       apiKey: "lc-key",
     });
-    expect(out[0].customModelsList?.[0]).toMatch(/^LongCat-2\.0;/);
+    expect(out[0].customModelsList?.[0]).toMatch(/^LongCat-2\.5;/);
   });
 });
 

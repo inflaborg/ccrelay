@@ -34,7 +34,7 @@ function mergeSelections(
 ): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = { ...selections };
   for (const opt of preset.options) {
-    if (out[opt.key] === undefined) {
+    if (out[opt.key] === undefined || (opt.dependsOn && out[opt.dependsOn] !== true)) {
       out[opt.key] = opt.defaultValue;
     }
   }
@@ -315,7 +315,10 @@ export function generateProviders(preset: PartnerPreset, input: WizardInput): Ad
   const nameCustomized = Boolean(trimmedNameBase && trimmedNameBase !== preset.namePrefix);
   const reservedIds = new Set(input.existingProviderIds ?? []);
 
-  return preset.variants.map(variant => {
+  const variants = preset.variants.filter(
+    v => !v.enabledBy || input.selections[v.enabledBy] === true
+  );
+  return variants.map(variant => {
     const baseUrl = resolveTemplate(variant.urlTemplate, templateValues);
     const idSuffix = resolveTemplate(variant.idSuffix, templateValues);
     const nameSuffix = resolveTemplate(variant.nameSuffix, templateValues);

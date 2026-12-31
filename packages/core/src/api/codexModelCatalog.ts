@@ -105,7 +105,15 @@ const CODEX_MAX_REASONING_LEVEL = {
   description: "Maximum reasoning depth for the hardest tasks",
 };
 
-function codexReasoningLevelsForSlug(slug: string): Array<{ effort: string; description: string }> {
+function codexReasoningLevelsForSlug(
+  slug: string,
+  supported?: string[]
+): Array<{ effort: string; description: string }> {
+  if (supported) {
+    return [...CODEX_REASONING_LEVELS, CODEX_MAX_REASONING_LEVEL].filter(level =>
+      supported.includes(level.effort)
+    );
+  }
   const levels = CODEX_REASONING_LEVELS.map(level => ({ ...level }));
   const efforts = resolveModelMeta(slug).openaiChat?.validReasoningEfforts;
   if (efforts?.includes("max")) {
@@ -140,7 +148,9 @@ function catalogEntryTemplate(
     description: displayName,
     base_instructions: BASE_INSTRUCTIONS,
     default_reasoning_level: capabilities.reasoning ? "high" : null,
-    supported_reasoning_levels: capabilities.reasoning ? codexReasoningLevelsForSlug(id) : [],
+    supported_reasoning_levels: capabilities.reasoning
+      ? codexReasoningLevelsForSlug(id, capabilities.codexEfforts)
+      : [],
     shell_type: "shell_command",
     visibility: "list",
     supported_in_api: true,

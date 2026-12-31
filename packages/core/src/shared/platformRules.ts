@@ -54,7 +54,7 @@ export const PLATFORM_RULE_CATALOG: readonly PlatformRuleCatalogEntry[] = [
   },
   {
     id: "minimax",
-    domains: ["api.minimax.io", "api.minimaxi.com"],
+    domains: ["api.minimax.io", "api.minimax.cn", "api.minimaxi.com"],
     wires: ["chat"],
   },
   {

@@ -132,6 +132,9 @@ export function sanitizeOpenAiChatRequestRecord(data: Record<string, unknown>): 
 
 function inferOpenAiVendor(model: string): ModelMeta["vendor"] {
   const m = model.toLowerCase();
+  if (/(?:^|:)minimax-(?:m4(?:-highspeed)?|m3\.1-flash)$/.test(m)) {
+    return "generic";
+  }
   if (m.includes("gemini")) {
     return "gemini";
   }

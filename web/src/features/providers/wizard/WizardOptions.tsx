@@ -21,13 +21,16 @@ function cardButtonClass(selected: boolean) {
 export function WizardOptions({ preset, selections, onChange }: WizardOptionsProps) {
   const { t } = useTranslation();
 
-  if (preset.options.length === 0) {
+  const visible = preset.options.filter(
+    opt => !opt.dependsOn || selections[opt.dependsOn] === true
+  );
+  if (visible.length === 0) {
     return null;
   }
 
   return (
     <div className="space-y-4">
-      {preset.options.map(opt => (
+      {visible.map(opt => (
         <div key={opt.key} className="space-y-2">
           <div className="text-xs font-medium">{t(opt.label)}</div>
           {opt.type === "select" && opt.options ? (

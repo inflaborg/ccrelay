@@ -150,9 +150,9 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 
 提供商向导内置 Z.ai GLM、小米 MiMo、DeepSeek、MiniMax、Google Gemini、Azure OpenAI、美团 LongCat、Astraflow（UCloud）预设。其他任意 OpenAI / Anthropic 兼容接口（如 Kimi、Qwen、OpenRouter 或自建网关）填写自定义 Base URL 即可使用。
 
-### 已验证上游（按主机）
+### 供应商接口（按主机名）
 
-下表每一行都是我们测试过的提供商。CCRelay 根据 `baseUrl` 中的主机名识别提供商。
+各品牌的模型 ID 和接口地址见[供应商预设](docs/provider-presets.md)。 CCRelay 根据 `baseUrl` 中的主机名识别提供商。
 
 - **表中列出的主机**：转换格式，并针对该厂商修正工具、消息和请求细节。
 - **其他主机**：只转换格式，除非设置了 `platformRule`，或使用了「帮我选」。
@@ -163,9 +163,9 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 
 | 提供商（目标主机）                                                    | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | 服务端联网搜索工具 |
 | --------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------ |
-| **Z.ai GLM**（`api.z.ai`、`open.bigmodel.cn`）                        | 支持                     | 支持                       | 不支持                 | 仅 Anthropic 端点  |
-| **小米 MiMo**（`api.xiaomimimo.com`）                                 | 支持                     | 支持                       | 不支持                 | 仅 Chat            |
-| **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                   | 支持                     | 支持                       | 不支持                 | 不支持             |
+| **Z.ai GLM**（`api.z.ai`、`open.bigmodel.cn`）                        | 支持                     | 支持                       | 独立地址               | 仅 Anthropic 端点  |
+| **小米 MiMo**（`api.xiaomimimo.com`）                                 | 支持                     | 支持                       | 支持                   | 仅 Chat            |
+| **MiniMax**（`api.minimax.io`、`api.minimax.cn`、`api.minimaxi.com`） | 支持                     | 支持                       | 支持                   | Anthropic / Responses |
 | **Google Gemini**（`generativelanguage.googleapis.com`，OpenAI 兼容） | 不支持                   | 支持                       | 不支持                 | 不支持             |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                   | 不支持                   | 支持                       | 支持                   | 仅 Responses API   |
 | **xAI Grok**（`api.x.ai`、`api.grok.com`）                            | 不支持                   | 支持                       | 支持                   | 仅 Responses API   |

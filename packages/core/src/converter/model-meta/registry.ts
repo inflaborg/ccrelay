@@ -8,6 +8,7 @@ import { GROK_MODEL_FAMILIES } from "./families.grok";
 import { KIMI_MODEL_FAMILIES } from "./families.kimi";
 import { LONGCAT_MODEL_FAMILIES } from "./families.longcat";
 import { META_MODEL_FAMILIES } from "./families.meta";
+import { MINIMAX_MODEL_FAMILIES } from "./families.minimax";
 import { MIMO_MODEL_FAMILIES } from "./families.mimo";
 import { OPENAI_MODEL_FAMILIES } from "./families.openai";
 import { QWEN_MODEL_FAMILIES } from "./families.qwen";
@@ -22,6 +23,7 @@ import type {
 
 const ALL_FAMILIES: readonly ModelFamilyEntry[] = [
   ...STEALTH_MODEL_FAMILIES,
+  ...MINIMAX_MODEL_FAMILIES,
   ...MIMO_MODEL_FAMILIES,
   ...LONGCAT_MODEL_FAMILIES,
   ...META_MODEL_FAMILIES,

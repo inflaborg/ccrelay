@@ -376,6 +376,25 @@ function headersForFetch(headers: Record<string, string>): Record<string, string
   return out;
 }
 
+/** Both probes can reach a valid endpoint but lack permission or credits to generate.
+ * Match Google's error text in both its array and object envelopes. */
+export function probeAccessIssue(status: number, body: string): string | undefined {
+  switch (status) {
+    case 401:
+      return "auth";
+    case 402:
+      return /prepayment credits are depleted/i.test(body) ? "credits_depleted" : "billing";
+    case 403:
+      return /GenerateContent(?:Stream)? (?:is|are) blocked|API_KEY_SERVICE_BLOCKED/i.test(body)
+        ? "method_blocked"
+        : "forbidden";
+    case 429:
+      return "rate_limit";
+    default:
+      return undefined;
+  }
+}
+
 async function runSingleVariantTest(
   v: WizardEndpointVariantInput,
   apiKey: string,
@@ -416,28 +435,12 @@ async function runSingleVariantTest(
   const ct = res.headers.get("content-type");
   const status = res.status;
 
-  if (status === 401 || status === 403) {
-    const text = await res.text();
-    log.warn(
-      `[wizard/test] ${v.id}: auth error HTTP ${status} (${elapsed}ms): ${text.slice(0, 200)}`
-    );
-    return { pass: false, httpStatus: status, detail: "auth" };
-  }
-
-  if (status >= 500) {
-    const text = await res.text();
-    log.warn(
-      `[wizard/test] ${v.id}: server error HTTP ${status} (${elapsed}ms): ${text.slice(0, 200)}`
-    );
-    return { pass: false, httpStatus: status, detail: "server" };
-  }
-
-  if (status >= 400 && status < 500) {
-    const text = await res.text();
-    log.warn(
-      `[wizard/test] ${v.id}: client error HTTP ${status} (${elapsed}ms): ${text.slice(0, 200)}`
-    );
-    return { pass: false, httpStatus: status, detail: "client" };
+  if (status >= 400) {
+    // Upstream bodies can contain keys and project IDs. Keep only a safe reason code.
+    const text = await res.text().catch(() => "");
+    const detail = probeAccessIssue(status, text) ?? (status >= 500 ? "server" : "client");
+    log.warn(`[wizard/test] ${v.id}: ${detail} HTTP ${status} (${elapsed}ms)`);
+    return { pass: false, httpStatus: status, detail };
   }
 
   if (status >= 200 && status < 300) {

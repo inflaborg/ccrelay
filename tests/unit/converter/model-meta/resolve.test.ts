@@ -247,6 +247,8 @@ describe("resolveModelMeta", () => {
       "gpt-4": "gpt-4.1",
       "gpt-3.5": "gpt-3.5-turbo",
       "gpt-generic": "gpt-oss-20b",
+      "minimax-adaptive": "MiniMax-M4",
+      "mimo-v2.6": "mimo-v2.6-pro",
       "mimo-v2.5-pro": "mimo-v2.5-pro",
       "mimo-v2.5": "mimo-v2.5",
       "muse-spark": "muse-spark-1",
@@ -260,6 +262,8 @@ describe("resolveModelMeta", () => {
       "gemini-2.5-pro": "gemini-2.5-pro",
       "gemini-3-plus": "gemini-3.1-pro",
       gemini: "gemini-2.0-flash",
+      "deepseek-flash": "deepseek-flash",
+      "deepseek-v4-pro": "deepseek-v4-pro",
       "deepseek-reasoner": "deepseek-reasoner",
       "deepseek-chat": "deepseek-chat",
     };

@@ -150,9 +150,9 @@ Yes. CCRelay is open source under the MIT License.
 
 The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Google Gemini, Azure OpenAI, Meituan LongCat, and Astraflow (UCloud). Any other OpenAI- or Anthropic-compatible API (for example Kimi, Qwen, OpenRouter, or a self-hosted gateway) works with a custom base URL.
 
-### Verified upstreams (by host)
+### Provider APIs by host
 
-Each row below is a provider we have tested. CCRelay recognizes a provider by the hostname in its `baseUrl`.
+See [provider presets](docs/provider-presets.md) for model IDs and endpoint details. CCRelay recognizes a provider by the hostname in its `baseUrl`.
 
 - **Listed hosts** get format conversion plus vendor-specific fixes for tools, messages, and request details.
 - **Other hosts** get format conversion only, unless you set `platformRule` or use **Pick for me**.
@@ -163,9 +163,9 @@ Each row below is a provider we have tested. CCRelay recognizes a provider by th
 
 | Provider (target host)                                                     | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | Web Search Server Tools |
 | -------------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ----------------------- |
-| **Z.ai GLM** (`api.z.ai`, `open.bigmodel.cn`)                              | Supported                | Supported                  | Not supported          | Anthropic endpoint only |
-| **Xiaomi MiMo** (`api.xiaomimimo.com`)                                     | Supported                | Supported                  | Not supported          | Chat only               |
-| **MiniMax** (`api.minimax.io`, `api.minimaxi.com`)                         | Supported                | Supported                  | Not supported          | Not supported           |
+| **Z.ai GLM** (`api.z.ai`, `open.bigmodel.cn`)                              | Supported                | Supported                  | Separate URL           | Anthropic endpoint only |
+| **Xiaomi MiMo** (`api.xiaomimimo.com`)                                     | Supported                | Supported                  | Supported              | Chat only               |
+| **MiniMax** (`api.minimax.io`, `api.minimax.cn`, `api.minimaxi.com`)       | Supported                | Supported                  | Supported              | Anthropic / Responses |
 | **Google Gemini** (OpenAI-compatible, `generativelanguage.googleapis.com`) | Not supported            | Supported                  | Not supported          | Not supported           |
 | **Azure OpenAI** (`*.cognitiveservices.azure.com`)                         | Not supported            | Supported                  | Supported              | Responses API only      |
 | **xAI Grok** (`api.x.ai`, `api.grok.com`)                                  | Not supported            | Supported                  | Supported              | Responses API only      |

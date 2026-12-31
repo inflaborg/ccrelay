@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { upstreamModelIdToDisplayName } from "./presets";
 import type { PartnerPreset } from "./types";
 import type { UpstreamModelsResult } from "./useUpstreamModels";
 
@@ -48,6 +50,7 @@ function cardButtonClass(selected: boolean) {
 export interface WizardCredentialsProps {
   preset: PartnerPreset;
   modelsPlaceholder?: string;
+  selections: Record<string, string | boolean>;
   useCustomModels: boolean;
   onUseCustomModelsChange: (v: boolean) => void;
   upstreamModels: UpstreamModelsResult;
@@ -66,6 +69,7 @@ export interface WizardCredentialsProps {
 export function WizardCredentials({
   preset,
   modelsPlaceholder,
+  selections,
   useCustomModels,
   onUseCustomModelsChange,
   upstreamModels,
@@ -81,6 +85,8 @@ export function WizardCredentials({
   onClaudeSupportChange,
 }: WizardCredentialsProps) {
   const { t } = useTranslation();
+
+  const selectedIds = new Set(modelIdsText.split("\n").map(line => line.split(";")[0].trim()));
 
   /** Custom list ON: show left reference only when fetch succeeded with ≥1 model */
   const showUpstreamReferenceColumn =
@@ -270,12 +276,38 @@ export function WizardCredentials({
               ) : null}
             </label>
             <textarea
+              aria-label={t("wizard.field.models")}
               className="min-h-[120px] w-full px-2 py-1.5 font-mono text-xs border rounded-md bg-background"
               value={modelIdsText}
               onChange={e => onModelIdsTextChange(e.target.value)}
-              placeholder={modelsPlaceholder ?? t("wizard.placeholder.models")}
+              placeholder={modelsPlaceholder || t("wizard.placeholder.models")}
             />
-            <p className="text-[10px] text-muted-foreground">{t("wizard.help.models")}</p>
+            {preset.optionalModels?.map(({ id, noteKey, hideWhen }) =>
+              selectedIds.has(id) || (hideWhen && selections[hideWhen]) ? null : (
+                <div key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-2 text-[11px]"
+                    onClick={() =>
+                      onModelIdsTextChange(
+                        [modelIdsText.trimEnd(), `${id};${upstreamModelIdToDisplayName(id)}`]
+                          .filter(Boolean)
+                          .join("\n")
+                      )
+                    }
+                  >
+                    <Plus className="size-3" />
+                    {id}
+                  </Button>
+                  <span className="text-[11px] text-muted-foreground">{t(noteKey)}</span>
+                </div>
+              )
+            )}
+            <p className="text-[10px] text-muted-foreground">
+              {t(preset.id === "azure-openai" ? "wizard.help.azureModels" : "wizard.help.models")}
+            </p>
           </div>
         </div>
       )}
@@ -289,7 +321,7 @@ export function WizardCredentials({
         />
         <Label
           htmlFor="wizard-claude-support"
-          className="cursor-pointer text-xs font-normal leading-snug"
+          className="block min-w-0 cursor-pointer text-xs font-normal leading-snug"
         >
           <span className="font-medium">{t("wizard.field.claudeSupport")}</span>
           <span className="mt-0.5 block text-muted-foreground">

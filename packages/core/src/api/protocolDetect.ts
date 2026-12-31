@@ -15,6 +15,7 @@ import { buildProviderTargetUrl, prepareProviderHeaders } from "../server/router
 import { Logger } from "../utils/logger";
 import { parseJsonBody, sendJson } from "./httpJson";
 import {
+  probeAccessIssue,
   resolveWizardApiKey,
   snapshotToTempProvider,
   type WizardEndpointVariantInput,
@@ -145,11 +146,9 @@ export function classifyProtocolProbe(input: {
   body: string;
 }): ProtocolDetectEndpointResult {
   const { wire, status, contentType, body } = input;
-  if (status === 401 || status === 403) {
-    return { status: "inconclusive", httpStatus: status, reason: "auth" };
-  }
-  if (status === 429) {
-    return { status: "inconclusive", httpStatus: status, reason: "rate_limit" };
+  const accessIssue = probeAccessIssue(status, body);
+  if (accessIssue) {
+    return { status: "inconclusive", httpStatus: status, reason: accessIssue };
   }
   if (status >= 500 || status === 0) {
     return { status: "inconclusive", httpStatus: status, reason: "upstream" };

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { probeErrorKey } from "./probeErrorKey";
 import { Button } from "@/components/ui/button";
 import { api } from "@/api/client";
 import type {
@@ -107,6 +108,12 @@ export function ProtocolDetectField(props: ProtocolDetectFieldProps) {
     const chat = result.chat.status;
     const responses = result.responses.status;
     if (chat === "inconclusive" || responses === "inconclusive") {
+      const active = props.providerType === "openai_responses" ? result.responses : result.chat;
+      const key =
+        active.status === "inconclusive" && active.httpStatus
+          ? probeErrorKey(active.reason)
+          : undefined;
+      if (key) return { text: t(key, { status: String(active.httpStatus) }), suggest: undefined };
       return {
         text: t("providers.protocolDetect.inconclusive", { model: result.modelId }),
         suggest: undefined,

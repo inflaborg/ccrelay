@@ -328,6 +328,7 @@ export function WizardDialog({
                 <WizardCredentials
                   preset={preset}
                   modelsPlaceholder={modelsPlaceholder}
+                  selections={selections}
                   useCustomModels={useCustomModels}
                   onUseCustomModelsChange={setUseCustomModels}
                   upstreamModels={upstreamModels}
@@ -369,9 +370,7 @@ export function WizardDialog({
                     />
                   </div>
                 ) : null}
-                {preset.id === "generic-openai-chat" ||
-                preset.id === "generic-anthropic" ||
-                preset.id === "azure-openai" ? (
+                {preset.requireUserBaseUrl ? (
                   <div className="mt-4">
                     <PlatformRuleField
                       providerType={probeProviderType}

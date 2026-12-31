@@ -13,6 +13,8 @@ const VENDOR_DISPLAY: Record<string, string> = {
   llama: "Llama",
   qwen: "Qwen",
   longcat: "LongCat",
+  flashx: "FlashX",
+  ultraspeed: "UltraSpeed",
 };
 
 /**
@@ -129,35 +131,19 @@ export const GENERIC_ENDPOINT_PRESETS: readonly PartnerPreset[] = [
   },
 ];
 
+/** Reviewed 2026-12-31. Sources and endpoint notes: docs/provider-presets.md.
+ * The first model is also the default wildcard target and connection test model. */
 const PARTNER_PRESETS_LIST: PartnerPreset[] = [
-  {
-    id: "tuning-engines",
-    nameKey: "wizard.brand.tuningEngines",
-    mode: "inject",
-    idPrefix: "tuning-engines",
-    namePrefix: "Tuning-Engines",
-    defaultModelIds: ["llama-3.3-70b-fp8", "qwen-2.5-coder-32b"],
-    defaultCustomModels: true,
-    authHeader: "authorization",
-    fixedBaseUrl: "https://api.tuningengines.com/v1",
-    options: [],
-    segmentRules: [],
-    variants: [
-      {
-        providerType: "openai_chat",
-        urlTemplate: "{fixedBaseUrl}",
-        idSuffix: "openai",
-        nameSuffix: "",
-      },
-    ],
-  },
   {
     id: "glm",
     nameKey: "wizard.brand.glm",
     mode: "inject",
     idPrefix: "glm",
     namePrefix: "GLM",
-    defaultModelIds: ["glm-5.3", "glm-5.3-flash"],
+    defaultModelIds: ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
+    optionalModels: [
+      { id: "glm-5.3-flashx", noteKey: "wizard.models.payAsYouGo", hideWhen: "plan" },
+    ],
     defaultCustomModels: true,
     options: [
       {
@@ -173,6 +159,12 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
       {
         key: "plan",
         label: "wizard.option.codingPlan",
+        type: "toggle",
+        defaultValue: false,
+      },
+      {
+        key: "responses",
+        label: "wizard.option.addResponses",
         type: "toggle",
         defaultValue: false,
       },
@@ -216,6 +208,13 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         idSuffix: "{regionTag}-openai",
         nameSuffix: "{regionTag}-OpenAI",
       },
+      {
+        enabledBy: "responses",
+        providerType: "openai_responses",
+        urlTemplate: "{regionHost}/api/v1",
+        idSuffix: "{regionTag}-responses",
+        nameSuffix: "{regionTag}-Responses",
+      },
     ],
   },
   {
@@ -225,6 +224,13 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     idPrefix: "mimo",
     namePrefix: "MiMo",
     defaultModelIds: ["mimo-v2.6-pro", "mimo-v2.6-flash"],
+    optionalModels: [
+      {
+        id: "mimo-v2.6-pro-ultraspeed",
+        noteKey: "wizard.models.specialAccess",
+        hideWhen: "tokenPlan",
+      },
+    ],
     defaultCustomModels: true,
     authHeader: "authorization",
     authHeaderWhen: { optionKey: "tokenPlan", equals: true },
@@ -237,11 +243,13 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
       },
       {
         key: "region",
+        dependsOn: "tokenPlan",
         label: "wizard.option.region",
         type: "select",
         options: [
-          { value: "intl", label: "wizard.region.international" },
+          { value: "intl", label: "wizard.region.singapore" },
           { value: "cn", label: "wizard.region.china" },
+          { value: "eu", label: "wizard.region.europe" },
         ],
         defaultValue: "intl",
       },
@@ -253,6 +261,7 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         map: {
           intl: "intl",
           cn: "cn",
+          eu: "eu",
         },
       },
     ],
@@ -264,13 +273,13 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
           true_intl: "https://token-plan-sgp.xiaomimimo.com",
           true_cn: "https://token-plan-cn.xiaomimimo.com",
           false_intl: "https://api.xiaomimimo.com",
-          false_cn: "https://api.xiaomimimo.com",
+          true_eu: "https://token-plan-ams.xiaomimimo.com",
         },
       },
     ],
     variants: [
       {
-        providerType: "openai_chat",
+        providerType: "openai",
         urlTemplate: "{host}/v1",
         idSuffix: "{regionTag}-openai",
         nameSuffix: "{regionTag}-OpenAI",
@@ -289,7 +298,14 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     mode: "inject",
     idPrefix: "azure",
     namePrefix: "Azure-OpenAI",
-    defaultModelIds: ["gpt-5.4", "gpt-5.4-mini", "gpt-5.5"],
+    defaultModelIds: [
+      "gpt-6.3-astra",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+    ],
     defaultCustomModels: true,
     authHeader: "authorization",
     requireUserBaseUrl: true,
@@ -311,7 +327,8 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     mode: "inject",
     idPrefix: "minimax",
     namePrefix: "MiniMax",
-    defaultModelIds: ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5"],
+    defaultModelIds: ["MiniMax-M4", "MiniMax-M3.1-Flash"],
+    optionalModels: [{ id: "MiniMax-M4-Highspeed", noteKey: "wizard.models.payAsYouGo" }],
     defaultCustomModels: true,
     options: [
       {
@@ -331,7 +348,7 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         fromOption: "region",
         map: {
           intl: "https://api.minimax.io",
-          cn: "https://api.minimaxi.com",
+          cn: "https://api.minimax.cn",
         },
       },
       {
@@ -345,7 +362,7 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     ],
     variants: [
       {
-        providerType: "openai_chat",
+        providerType: "openai",
         urlTemplate: "{regionHost}/v1",
         idSuffix: "{regionTag}-openai",
         nameSuffix: "{regionTag}-OpenAI",
@@ -364,7 +381,12 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     mode: "inject",
     idPrefix: "gemini",
     namePrefix: "Gemini-OpenAI",
-    defaultModelIds: ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-pro-preview"],
+    defaultModelIds: [
+      "gemini-helium",
+      "gemini-4-carbon;Gemini Carbon",
+      "gemini-4-neon;Gemini Neon",
+      "gemini-3.5-flash-lite;Gemini 3.5 Flash-Lite",
+    ],
     defaultCustomModels: true,
     fixedBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     options: [],
@@ -385,7 +407,7 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     idPrefix: "astraflow",
     namePrefix: "Astraflow",
     defaultModelIds: [],
-    defaultCustomModels: true,
+    defaultCustomModels: false,
     authHeader: "authorization",
     options: [
       {
@@ -404,7 +426,7 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         segmentKey: "regionHost",
         fromOption: "region",
         map: {
-          intl: "https://api-us-ca.umodelverse.ai",
+          intl: "https://api.umodelverse.ai",
           cn: "https://api.modelverse.cn",
         },
       },
@@ -432,23 +454,23 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     mode: "inject",
     idPrefix: "deepseek",
     namePrefix: "DeepSeek",
-    defaultModelIds: ["deepseek-v4-pro", "deepseek-v4.1-flash"],
+    defaultModelIds: ["deepseek-flash;DeepSeek V4.1 Flash", "deepseek-v4-pro"],
     defaultCustomModels: true,
-    fixedBaseUrl: "https://api.deepseek.com/v1",
+    fixedBaseUrl: "https://api.deepseek.com",
     options: [],
     segmentRules: [],
     variants: [
       {
-        providerType: "openai_chat",
+        providerType: "openai",
         urlTemplate: "{fixedBaseUrl}",
         idSuffix: "openai",
-        nameSuffix: "-OpenAI",
+        nameSuffix: "OpenAI",
       },
       {
         providerType: "anthropic",
         urlTemplate: "https://api.deepseek.com/anthropic",
         idSuffix: "anthropic",
-        nameSuffix: "-Anthropic",
+        nameSuffix: "Anthropic",
       },
     ],
   },
@@ -458,23 +480,24 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
     mode: "inject",
     idPrefix: "longcat",
     namePrefix: "LongCat",
-    defaultModelIds: ["LongCat-2.0;LongCat 2.0"],
+    defaultModelIds: ["LongCat-2.5"],
+    optionalModels: [{ id: "LongCat-2.6-Flash-Preview", noteKey: "wizard.models.preview" }],
     defaultCustomModels: true,
     authHeader: "authorization",
     options: [],
     segmentRules: [],
     variants: [
       {
-        providerType: "openai_chat",
-        urlTemplate: "https://api.longcat.chat/openai",
+        providerType: "openai",
+        urlTemplate: "https://api.longcat.chat/openai/v1",
         idSuffix: "openai",
-        nameSuffix: "-OpenAI",
+        nameSuffix: "OpenAI",
       },
       {
         providerType: "anthropic",
         urlTemplate: "https://api.longcat.chat/anthropic",
         idSuffix: "anthropic",
-        nameSuffix: "-Anthropic",
+        nameSuffix: "Anthropic",
       },
     ],
   },

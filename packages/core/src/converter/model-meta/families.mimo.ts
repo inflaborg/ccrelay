@@ -6,9 +6,18 @@ const MULTIMODAL = inputMetaFromModalities(["text", "image"]);
 
 /**
  * Xiaomi MiMo (api.xiaomimimo.com).
- * mimo-v2.5 supports image; mimo-v2.5-pro is text-only.
+ * The V2.6 family accepts images, unlike the older V2.5 Pro.
  */
 export const MIMO_MODEL_FAMILIES: readonly ModelFamilyEntry[] = [
+  {
+    id: "mimo-v2.6",
+    vendor: "generic",
+    match: "mimo-v2.6-*",
+    meta: {
+      ...MULTIMODAL,
+      reasoning: { enabled: true, supportsThinking: true, supportsReasoningEffort: true },
+    },
+  },
   {
     id: "mimo-v2.5-pro",
     vendor: "generic",

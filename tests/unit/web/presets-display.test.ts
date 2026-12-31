@@ -40,13 +40,13 @@ describe("defaultModelIdsAsText", () => {
     const p = getPresetById("glm");
     expect(p).toBeDefined();
     const text = defaultModelIdsAsText(p!);
-    expect(text).toBe("glm-5.3;GLM 5.3\nglm-5.3-flash;GLM 5.3 Flash");
+    expect(text).toBe("glm-5.4;GLM 5.4\nglm-5.3;GLM 5.3\nglm-5.3-flash;GLM 5.3 Flash");
   });
 
-  it("expands LongCat preset with explicit display name", () => {
+  it("uses stable LongCat by default", () => {
     const p = getPresetById("longcat");
     expect(p).toBeDefined();
-    expect(defaultModelIdsAsText(p!)).toBe("LongCat-2.0;LongCat 2.0");
+    expect(defaultModelIdsAsText(p!)).toBe("LongCat-2.5;LongCat 2.5");
   });
 
   it("keeps explicit display name after semicolon", () => {

@@ -150,9 +150,9 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 
 プロバイダーウィザードには、Z.ai GLM、Xiaomi MiMo、DeepSeek、MiniMax、Google Gemini、Azure OpenAI、Meituan LongCat、Astraflow（UCloud）のプリセットがあります。その他の OpenAI / Anthropic 互換 API（たとえば Kimi、Qwen、OpenRouter、またはセルフホストのゲートウェイ）も、カスタムのベース URL で動作します。
 
-### 検証済みアップストリーム（ホスト別）
+### プロバイダーの API（ホスト別）
 
-下表の各行は、動作を確認したプロバイダーです。CCRelay は `baseUrl` のホスト名でプロバイダーを判別します。
+モデル ID と接続先は[プロバイダーのプリセット](docs/provider-presets.md)をご覧ください。 CCRelay は `baseUrl` のホスト名でプロバイダーを判別します。
 
 - **表にあるホスト**: 形式の変換に加えて、ツール、メッセージ、リクエストの細部をベンダーに合わせて調整します。
 - **その他のホスト**: `platformRule` を設定するか「選んでもらう」を使わない限り、形式の変換のみです。
@@ -163,9 +163,9 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 
 | プロバイダー（対象ホスト）                                             | Anthropic `/v1/messages` | OpenAI `/chat/completions` | OpenAI `/v1/responses` | ウェブ検索サーバーツール |
 | ---------------------------------------------------------------------- | ------------------------ | -------------------------- | ---------------------- | ------------------------ |
-| **Z.ai GLM**（`api.z.ai`、`open.bigmodel.cn`）                         | 対応                     | 対応                       | 非対応                 | Anthropic エンドポイントのみ |
-| **Xiaomi MiMo**（`api.xiaomimimo.com`）                                | 対応                     | 対応                       | 非対応                 | Chat のみ                |
-| **MiniMax**（`api.minimax.io`、`api.minimaxi.com`）                    | 対応                     | 対応                       | 非対応                 | 非対応                   |
+| **Z.ai GLM**（`api.z.ai`、`open.bigmodel.cn`）                         | 対応                     | 対応                       | 別 URL                 | Anthropic エンドポイントのみ |
+| **Xiaomi MiMo**（`api.xiaomimimo.com`）                                | 対応                     | 対応                       | 対応                   | Chat のみ                |
+| **MiniMax**（`api.minimax.io`、`api.minimax.cn`、`api.minimaxi.com`）  | 対応                     | 対応                       | 対応                   | Anthropic / Responses |
 | **Google Gemini**（OpenAI 互換、`generativelanguage.googleapis.com`）  | 非対応                   | 対応                       | 非対応                 | 非対応                   |
 | **Azure OpenAI**（`*.cognitiveservices.azure.com`）                    | 非対応                   | 対応                       | 対応                   | Responses API のみ       |
 | **xAI Grok**（`api.x.ai`、`api.grok.com`）                             | 非対応                   | 対応                       | 対応                   | Responses API のみ       |
