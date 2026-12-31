@@ -1,8 +1,12 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 // API response fields use snake_case (prompt_tokens, input_tokens, etc.)
 
-import { describe, it, expect } from "vitest";
-import { extractTokenUsage } from "../../../packages/core/src/server/responseLogger";
+import { dbRowToLog, dbRowToLogWithoutBody } from "@/database/shared-utils";
+import { describe, it, expect, vi } from "vitest";
+import {
+  extractTokenUsage,
+  ResponseLogger,
+} from "../../../packages/core/src/server/responseLogger";
 
 describe("server: responseLogger token usage extraction", () => {
   it("extracts longcat mixed usage fields with zero placeholders", () => {
@@ -168,5 +172,179 @@ describe("server: responseLogger token usage extraction", () => {
       outputTokens: 0,
       cacheTokens: 0,
     });
+  });
+});
+
+describe("response usage compatibility", () => {
+  const usage = {
+    input_tokens: 112018,
+    output_tokens: 84,
+    input_tokens_details: { cached_tokens: 111393 },
+    output_tokens_details: { reasoning_tokens: 32 },
+    total_tokens: 112102,
+  };
+  const expected = { inputTokens: 112018, outputTokens: 84, cacheTokens: 111393 };
+  const completed = { type: "response.completed", response: { object: "response", usage } };
+
+  it("extracts nested final Responses usage without counting reasoning or cache twice", () => {
+    const body = [
+      ": heartbeat",
+      "event: response.created",
+      'data: {"response":{"usage":null}}',
+      "",
+      "event: response.completed",
+      `data: ${JSON.stringify(completed)}`,
+      "",
+      "data: [DONE]",
+    ].join("\n");
+    expect(extractTokenUsage(body)).toEqual(expected);
+    expect(extractTokenUsage(JSON.stringify(completed))).toEqual(expected);
+  });
+
+  it("handles compact SSE, CRLF, comments, malformed frames and multi-line data", () => {
+    const stream = [
+      "  data:broken",
+      "data:null",
+      "",
+      ":ping",
+      "event:response.incomplete",
+      ' data:{"response":{',
+      `data:"usage":${JSON.stringify(usage)}}}`,
+      "",
+      "data:[DONE]",
+    ].join("\r\n");
+    expect(extractTokenUsage(stream)).toEqual(expected);
+  });
+
+  it("keeps partial cumulative Anthropic counters and ignores zero placeholders", () => {
+    const stream = [
+      {
+        type: "message_start",
+        message: {
+          usage: {
+            input_tokens: 9,
+            cache_read_input_tokens: 100,
+            cache_creation_input_tokens: 3,
+            output_tokens: 1,
+          },
+        },
+      },
+      { type: "message_delta", usage: { input_tokens: 9, output_tokens: 20 } },
+      {
+        type: "message_delta",
+        usage: { input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 21 },
+      },
+    ];
+    expect(
+      extractTokenUsage(stream.map(event => `data:${JSON.stringify(event)}`).join("\n"))
+    ).toEqual({ inputTokens: 112, outputTokens: 21, cacheTokens: 100 });
+  });
+
+  it.each([
+    { data: completed },
+    { delta: { usage } },
+    { usage: { input_tokens: 112018, output_tokens: 84, cache_tokens: 111393 } },
+    {
+      metadata: {
+        usage: {
+          inputTokens: 112018,
+          outputTokens: 84,
+          cacheReadInputTokens: 111393,
+          totalTokens: 112102,
+        },
+      },
+    },
+    { response: { object: "response", usage: { ...usage, cache_read_input_tokens: 111393 } } },
+    { result: { usage } },
+    {
+      usage: {
+        prompt_tokens: 0,
+        input_tokens: "112018",
+        completion_tokens: 84,
+        prompt_cache_hit_tokens: 111393,
+      },
+    },
+    {
+      usage: {
+        inputTokens: 112018,
+        outputTokens: "84",
+        inputTokensDetails: { cachedTokens: "111393" },
+      },
+    },
+    {
+      usageMetadata: {
+        promptTokenCount: 112018,
+        candidatesTokenCount: 64,
+        thoughtsTokenCount: 20,
+        cachedContentTokenCount: 111393,
+      },
+    },
+    {
+      usage_metadata: {
+        prompt_token_count: 112018,
+        candidates_token_count: 84,
+        cached_content_token_count: 111393,
+      },
+    },
+  ])("normalizes known wrapper and provider aliases %#", value => {
+    expect(extractTokenUsage(JSON.stringify(value))).toEqual(expected);
+  });
+
+  it("accepts NDJSON and arrays of stream snapshots without summing repeated usage", () => {
+    const events = [
+      { usage: { prompt_tokens: 112018, cached_tokens: 111393 } },
+      { usage: { completion_tokens: 9 } },
+      { usage: { completion_tokens: 84 } },
+    ];
+    expect(extractTokenUsage(JSON.stringify(events))).toEqual(expected);
+    expect(extractTokenUsage(events.map(item => JSON.stringify(item)).join("\n"))).toEqual(
+      expected
+    );
+  });
+
+  it("does not read arbitrary content, malformed counters or generated tool payloads", () => {
+    expect(
+      extractTokenUsage(
+        JSON.stringify({
+          output: [{ usage }],
+          choices: [{ message: { content: JSON.stringify({ usage }) } }],
+          usage: { input_tokens: -1, completion_tokens: "12xyz", cached_tokens: 1.3 },
+        })
+      )
+    ).toEqual({});
+    expect(extractTokenUsage("data:null\n\ndata: {oops\ndata:[DONE]")).toEqual({});
+    expect(extractTokenUsage(undefined)).toEqual({});
+  });
+
+  it("merges converted and upstream counters independently before explicit overrides", () => {
+    const updateLogCompleted = vi.fn();
+    const logger = new ResponseLogger({
+      enabled: true,
+      logsEnabled: true,
+      updateLogCompleted,
+    });
+    const body = JSON.stringify({ usage: { prompt_tokens: 112018, completion_tokens: 0 } });
+    const upstream =
+      'data:{"response":{"usage":{"input_tokens":2,"output_tokens":84,"cached_tokens":111393}}}';
+    logger.logResponse("id", 12, 200, [Buffer.from(body)], undefined, upstream);
+    expect(updateLogCompleted.mock.calls[0].slice(7, 10)).toEqual([112018, 84, 111393]);
+    logger.logResponse("id", 12, 200, [Buffer.from(body)], undefined, upstream, undefined, {
+      cacheTokens: 0,
+    });
+    expect(updateLogCompleted.mock.calls[1].slice(7, 10)).toEqual([112018, 84, 0]);
+  });
+
+  it("recovers missing historical detail counters without replacing stored values or scanning list bodies", () => {
+    const row = {
+      id: 1,
+      path: "/responses",
+      response_body: Buffer.from(`data: ${JSON.stringify(completed)}`),
+      input_tokens: null,
+      output_tokens: 0,
+      cache_tokens: null,
+    };
+    expect(dbRowToLog(row)).toMatchObject({ ...expected, outputTokens: 0 });
+    expect(dbRowToLogWithoutBody(row).inputTokens).toBeNull();
+    expect(row.input_tokens).toBeNull();
   });
 });

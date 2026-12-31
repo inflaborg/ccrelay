@@ -74,6 +74,40 @@ describe("buildLogExportFilesForEntry", () => {
     expect(meta.path).toBe("/v1/messages");
   });
 
+  it("exports Responses analysis, schema and recovered usage in the same snapshot", () => {
+    const log = sampleLog({
+      requestBody:
+        '{"input":"Question","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}',
+      responseBody:
+        'event:response.completed\ndata:{"response":{"usage":{"input_tokens":16,"output_tokens":4}}}',
+      inputTokens: 16,
+      outputTokens: 4,
+      cacheTokens: 0,
+    });
+    const files = Object.fromEntries(
+      buildLogExportFilesForEntry(log).map(f => [f.path, f.content])
+    );
+    expect(files["42/request-analysis.md"]).toContain("Question");
+    expect(files["42/request-tools.md"]).toContain("Input Schema");
+    expect(files["42/response-analysis.md"]).toContain('"output_tokens": 4');
+    expect(JSON.parse(files["42/meta.json"])).toMatchObject({
+      inputTokens: 16,
+      outputTokens: 4,
+      cacheTokens: 0,
+    });
+  });
+
+  it("marks recovered request analysis but exports the stored bytes unchanged", () => {
+    const requestBody = '{"input":"partial text\n…[truncated 32 bytes]';
+    const files = buildLogExportFilesForEntry(
+      sampleLog({ requestBody, originalRequestBody: requestBody })
+    );
+    const entries = Object.fromEntries(files.map(file => [file.path, file.content]));
+    expect(entries["42/request-analysis.md"]).toContain("Partial request");
+    expect(entries["42/request-analysis.md"]).toContain("partial text…");
+    expect(entries["42/request-converted.json"]).toBe(requestBody);
+  });
+
   it("omits tools markdown when the request has no tools", () => {
     const files = buildLogExportFilesForEntry(
       sampleLog({

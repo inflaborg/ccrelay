@@ -4,14 +4,15 @@
 
 /** Partner preset ids in preferred UI order. */
 export const PARTNER_PRESET_DISPLAY_ORDER = [
+  "azure-openai",
+  "xai",
+  "gemini-openai",
+  "gemini-vertex",
   "glm",
   "xiaomi",
   "deepseek",
   "minimax",
   "longcat",
-  "azure-openai",
-  "gemini-openai",
-  "gemini-vertex",
   "astraflow",
 ] as const;
 

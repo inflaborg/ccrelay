@@ -70,13 +70,9 @@ async function pageStats(conn: SqliteMaintenanceConn): Promise<PageStats> {
 }
 
 /** Delete request-log rows matching `where`, oldest first, in fixed-size batches. */
-async function deleteLogsInBatches(
-  conn: SqliteMaintenanceConn,
-  where: string,
-  maxBatches = Number.POSITIVE_INFINITY
-): Promise<number> {
+async function deleteLogsInBatches(conn: SqliteMaintenanceConn, where: string): Promise<number> {
   let deleted = 0;
-  for (let batch = 0; batch < maxBatches; batch++) {
+  while (true) {
     const rows = await conn.query(
       `SELECT id FROM ${TABLE} WHERE ${where} ORDER BY timestamp ASC LIMIT ${MAINTENANCE_DELETE_BATCH}`
     );
@@ -92,6 +88,40 @@ async function deleteLogsInBatches(
     await yieldToEventLoop();
   }
   return deleted;
+}
+
+/** Estimate a bounded oldest-first prefix, then let the caller remeasure live pages.
+ * SQLite can read BLOB lengths without transferring the payloads to the worker.
+ * Budget an extra page per row for headers, indexes and page rounding: it is safer
+ * to undershoot and measure again than to evict more history than necessary.
+ */
+async function trimOldestBySize(
+  conn: SqliteMaintenanceConn,
+  excessBytes: number,
+  pageSize: number
+): Promise<number> {
+  // Look ahead one row. The size limit alone must not erase the newest request,
+  // even if it or the non-log tables exceed the entire budget.
+  const limit = Math.min(MAINTENANCE_DELETE_BATCH, Math.ceil(excessBytes / pageSize)) + 1;
+  const rows = await conn.query(
+    `SELECT id, COALESCE(length(request_body), 0) + COALESCE(length(response_body), 0)
+       + COALESCE(length(original_request_body), 0) + COALESCE(length(original_response_body), 0) AS bytes
+     FROM ${TABLE} ORDER BY timestamp ASC, id ASC LIMIT ${limit}`
+  );
+  const ids: number[] = [];
+  let remaining = excessBytes;
+  for (let i = 0; i < rows.length - 1 && remaining > 0; i++) {
+    const id = Number(rows[i].id);
+    if (!Number.isSafeInteger(id)) {
+      break;
+    }
+    ids.push(id);
+    remaining -= Number(rows[i].bytes) + pageSize;
+  }
+  if (ids.length) {
+    await conn.exec(`DELETE FROM ${TABLE} WHERE id IN (${ids.join(",")})`);
+  }
+  return ids.length;
 }
 
 export async function runSqliteLogMaintenance(
@@ -138,12 +168,14 @@ export async function runSqliteLogMaintenance(
       (stats.pageCount - stats.freePages) * stats.pageSize > capBytes &&
       batches < MAX_SIZE_CAP_BATCHES
     ) {
-      const n = await deleteLogsInBatches(conn, "1=1", 1);
+      const excess = (stats.pageCount - stats.freePages) * stats.pageSize - capBytes;
+      const n = await trimOldestBySize(conn, excess, stats.pageSize);
       if (n === 0) {
         break;
       }
       report.deletedBySize += n;
       batches++;
+      await yieldToEventLoop();
       stats = await pageStats(conn);
     }
   }

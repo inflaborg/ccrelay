@@ -9,10 +9,10 @@ import type {
   ProviderModelStatRow,
   RequestLog,
 } from "./types";
+import { resolveLogTokenUsage } from "./logTokenUsage";
 import { UNKNOWN_MODEL_LABEL } from "./types";
 
-/** Default per-body cap for stored request/response bodies (`logging.maxBodyBytes`). */
-export const DEFAULT_LOG_MAX_BODY_BYTES = 1_048_576;
+export { DEFAULT_LOG_MAX_BODY_BYTES } from "../shared/logRequest";
 
 /**
  * Cap a stored body at `maxBytes` UTF-8 bytes and append a marker with the dropped size.
@@ -283,6 +283,15 @@ export function dbRowToLogWithoutBody(row: Record<string, unknown>): RequestLog 
  */
 export function dbRowToLog(row: Record<string, unknown>): RequestLog {
   const models = extractModelsFromBodies(row);
+  const responseBody = bodyFieldToString(row.response_body);
+  const originalResponseBody = bodyFieldToString(row.original_response_body);
+  // Older loggers missed nested usage. Recover missing counters on detail reads
+  // without loading bodies for list queries or rewriting historical metrics.
+  const usage = [row.input_tokens, row.output_tokens, row.cache_tokens].some(
+    value => typeof value !== "number"
+  )
+    ? resolveLogTokenUsage(responseBody, originalResponseBody)
+    : {};
   return {
     id: row.id as number,
     timestamp: row.timestamp as number,
@@ -292,9 +301,9 @@ export function dbRowToLog(row: Record<string, unknown>): RequestLog {
     path: row.path as string,
     targetUrl: row.target_url as string | undefined,
     requestBody: bodyFieldToString(row.request_body),
-    responseBody: bodyFieldToString(row.response_body),
+    responseBody,
     originalRequestBody: bodyFieldToString(row.original_request_body),
-    originalResponseBody: bodyFieldToString(row.original_response_body),
+    originalResponseBody,
     requestHeaders: headerFieldToString(row.request_headers),
     responseHeaders: headerFieldToString(row.response_headers),
     statusCode: row.status_code as number | undefined,
@@ -306,9 +315,9 @@ export function dbRowToLog(row: Record<string, unknown>): RequestLog {
     routeType: row.route_type as RequestLog["routeType"],
     serviceHandler: (row.service_handler as string | undefined) ?? undefined,
     serviceMeta: parseServiceMetaColumn(row.service_meta),
-    inputTokens: row.input_tokens as number | undefined,
-    outputTokens: row.output_tokens as number | undefined,
-    cacheTokens: row.cache_tokens as number | undefined,
+    inputTokens: (row.input_tokens as number | undefined) ?? usage.inputTokens,
+    outputTokens: (row.output_tokens as number | undefined) ?? usage.outputTokens,
+    cacheTokens: (row.cache_tokens as number | undefined) ?? usage.cacheTokens,
     ttfb: row.ttfb as number | undefined,
     queueWaitMs: row.queue_wait_ms as number | undefined,
     upstreamTtfbMs: row.upstream_ttfb_ms as number | undefined,

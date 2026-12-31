@@ -63,7 +63,7 @@
 ## 3 ステップではじめる
 
 1. **デスクトップアプリをインストールします。** [Releases](https://github.com/inflaborg/ccrelay/releases/latest) からダウンロードして開きます。ローカルプロキシは `http://127.0.0.1:7575` で起動します。
-2. **プロバイダーを追加します。** **プロバイダー → プロバイダーを追加** を開き、プリセット（GLM、Xiaomi MiMo、DeepSeek、MiniMax、Gemini、Azure OpenAI、Meituan LongCat、Astraflow）を選ぶか任意のベース URL を入力し、API キーを貼り付け、組み込みテストを実行して作成します。
+2. **プロバイダーを追加します。** **プロバイダー → プロバイダーを追加** を開き、プリセット（Azure OpenAI、xAI Grok、Gemini (AI Studio / Vertex AI)、GLM、Xiaomi MiMo、DeepSeek、MiniMax、Meituan LongCat、Astraflow）を選ぶか任意のベース URL を入力し、API キーを貼り付け、組み込みテストを実行して作成します。
 3. **クライアントを接続します。** **クライアント設定** を開き、Claude Code、Claude Desktop、または Codex を選び、**適用** をクリックします。上の表に再起動とある場合は、クライアントを再起動します。
 
 あとからモデルを切り替えるには、別のプロバイダーカードを選んで **適用** をクリックするか、**スマートルーティング** をオンにして全プロバイダーのモデルを一度に一覧し、クライアント内で選びます。クライアント設定ページの **復元** は、クライアントへの変更を元に戻します。
@@ -148,7 +148,7 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 
 ## 対応プロバイダー
 
-プロバイダーウィザードには、Z.ai GLM、Xiaomi MiMo、DeepSeek、MiniMax、Google Gemini、Azure OpenAI、Meituan LongCat、Astraflow（UCloud）のプリセットがあります。その他の OpenAI / Anthropic 互換 API（たとえば Kimi、Qwen、OpenRouter、またはセルフホストのゲートウェイ）も、カスタムのベース URL で動作します。
+プロバイダーウィザードには、Azure OpenAI、xAI Grok、Gemini (AI Studio / Vertex AI)、Z.ai GLM、Xiaomi MiMo、DeepSeek、MiniMax、Meituan LongCat、Astraflow（UCloud）のプリセットがあります。その他の OpenAI / Anthropic 互換 API（たとえば Kimi、Qwen、OpenRouter、またはセルフホストのゲートウェイ）も、カスタムのベース URL で動作します。
 
 **Google Gemini：** AI Studio のキーには **Gemini（AI Studio）**、Google Cloud AI Platform の API キーには **Gemini（Vertex AI）** を選びます。Vertex プリセットはネイティブ Gemini API を使い、プロジェクト ID やリージョンの入力は不要です。まず Gemini 3.8 Flash で接続を確認し、権限に合わせて他のモデルを追加してください。
 
@@ -679,10 +679,10 @@ curl http://127.0.0.1:7575/openai/models \
 | 設定                     | デフォルト | 説明                                                                                             |
 | ------------------------ | ---------- | ------------------------------------------------------------------------------------------------ |
 | `logging.storeBodies`    | `true`     | ログタブにリクエスト／レスポンスのボディを保存します。トークンと性能指標は別に記録されます       |
-| `logging.maxBodyBytes` | `1048576` | ボディごとの最大保存バイト数。超えた分はマーカー付きで切り詰めます（0 = 無制限） |
+| `logging.maxBodyBytes` | `1048576` | 本文ごとの保存上限（バイト、0 = 無制限）。「設定 → ログ」で MiB 単位で変更できます。上限を超えたリクエストは直近のメッセージを優先して保存します。 |
 | `logging.retention.maxAgeDays` | `30` | この日数より古いログを削除します（0 = 保持） |
 | `logging.retention.maxRows` | `10000` | 保持するログの最大件数（0 = 無制限） |
-| `logging.retention.maxSizeMB` | `256` | SQLite のみ：データベースがこのサイズを超える間、最も古いログを削除します（0 = 無制限） |
+| `logging.retention.maxSizeMB` | `256` | SQLite のみ：上限を超えた分だけ古いログから削除し、最新の 1 件は残します（0 = 無制限） |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` または `"postgres"`                                                                   |
 
 `logging.enabled` は非推奨です。`storeBodies` が未設定の場合、フォールバックとして `enabled` が使われます。

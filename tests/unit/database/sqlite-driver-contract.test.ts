@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResponseLogger } from "@/server/responseLogger";
 import { createSqliteDriver } from "@/database/drivers/sqlite/factory";
 import type { DatabaseDriver, RequestLog } from "@/database/types";
 
@@ -134,6 +135,34 @@ for (const { kind, available } of cases) {
       expect(stored?.outputTokens).toBe(5);
       expect(stored?.ttfb).toBe(12);
       expect(stored?.responseBody).toBe('{"done":true}');
+    });
+
+    it("persists final Responses stream counters for both log lists and dashboard totals", async () => {
+      await open(true);
+      const clientId = "responses-stream";
+      driver.insertLogPending(
+        sampleLog({ clientId, path: "/responses", status: "pending", success: false })
+      );
+      await waitForQuery(driver, result => result.logs[0]?.status === "pending");
+      new ResponseLogger(driver).logResponse(
+        clientId,
+        120,
+        200,
+        [
+          Buffer.from('event: response.completed\ndata: {"response":{"us'),
+          Buffer.from(
+            'age":{"input_tokens":100,"output_tokens":12,"input_tokens_details":{"cached_tokens":70}}}}\n\n'
+          ),
+        ],
+        undefined
+      );
+      const { logs } = await waitForQuery(driver, result => result.logs[0]?.status === "completed");
+      expect(logs[0]).toMatchObject({ inputTokens: 100, outputTokens: 12, cacheTokens: 70 });
+      expect(await driver.getStats()).toMatchObject({
+        totalInputTokens: 100,
+        totalOutputTokens: 12,
+        totalCacheTokens: 70,
+      });
     });
 
     it.each(["timeout", "cancelled"] as const)("records updateLogStatus %s", async status => {

@@ -1,3 +1,5 @@
+import { logEvents, type LogObject } from "@ccrelay/shared/logEvents";
+
 /**
  * Reconstruct a single Anthropic-style Messages `message` object from an SSE log body
  * (event:/data: lines with JSON payloads). Transport events are folded into merged
@@ -80,12 +82,13 @@ function finalizeContentBlock(block: WorkingBlock): Record<string, unknown> {
  * Parse `responseBody` that looks like Anthropic SSE. Returns `ok: false` with
  * `reason: "not_sse"` when the body is not SSE (caller may pretty-print raw JSON instead).
  */
-export function reconstructMessageFromSseLogBody(body: string): ReconstructMessageResult {
-  const trimmed = body.trim();
-  if (!trimmed) {
+export function reconstructMessageFromSseLogBody(
+  body: string | LogObject[]
+): ReconstructMessageResult {
+  if (typeof body === "string" && !body.trim()) {
     return { ok: false, reason: "empty" };
   }
-  if (!isSseLogBody(trimmed)) {
+  if (typeof body === "string" && !isSseLogBody(body)) {
     return { ok: false, reason: "not_sse" };
   }
 
@@ -93,23 +96,7 @@ export function reconstructMessageFromSseLogBody(body: string): ReconstructMessa
   const activeBlocks = new Map<number, WorkingBlock>();
   const finalizedByIndex: Record<number, unknown> = {};
 
-  const lines = trimmed.split("\n");
-  for (const line of lines) {
-    if (!line.startsWith("data: ")) {
-      continue;
-    }
-    const dataStr = line.slice(6).trim();
-    if (!dataStr || dataStr === "[DONE]") {
-      continue;
-    }
-
-    let data: Record<string, unknown>;
-    try {
-      data = JSON.parse(dataStr) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-
+  for (const data of typeof body === "string" ? logEvents(body) : body) {
     const evType = data.type as string | undefined;
 
     if (evType === "message_start" && data.message && typeof data.message === "object") {

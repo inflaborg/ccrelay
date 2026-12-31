@@ -1,3 +1,5 @@
+import { asLogObject, logEvents, type LogObject } from "@ccrelay/shared/logEvents";
+
 /**
  * Reconstruct a merged OpenAI Chat Completions `chat.completion` object from an SSE log body
  * (`data:` lines with `object: "chat.completion.chunk"`). Supports `reasoning_content` (MiMo/DeepSeek)
@@ -14,47 +16,24 @@ interface ToolCallAccum {
   function: { name: string; arguments: string };
 }
 
-function parseDataPayload(line: string): string | null {
-  const t = line.trim();
-  if (!t.startsWith("data:")) {
-    return null;
-  }
-  const rest = t.slice(5).trimStart();
-  if (!rest || rest === "[DONE]") {
-    return null;
-  }
-  return rest;
+function isChatChunk(data: LogObject): boolean {
+  if (data.object === "chat.completion.chunk") return true;
+  const first = Array.isArray(data.choices) && asLogObject(data.choices[0]);
+  return Boolean(first && asLogObject(first.delta));
 }
 
-/** True when the body contains Chat Completions stream chunks. */
 export function isOpenAIChatCompletionSseBody(body: string): boolean {
-  const trimmed = body.trim();
-  if (!trimmed) {
-    return false;
-  }
-  for (const line of trimmed.split("\n")) {
-    const dataStr = parseDataPayload(line);
-    if (!dataStr) {
-      continue;
-    }
-    try {
-      const data = JSON.parse(dataStr) as Record<string, unknown>;
-      if (data.object === "chat.completion.chunk") {
-        return true;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return false;
+  return Array.from(logEvents(body)).some(isChatChunk);
 }
 
-export function reconstructOpenAIChatFromSseLogBody(body: string): ReconstructOpenAIChatResult {
-  const trimmed = body.trim();
-  if (!trimmed) {
+export function reconstructOpenAIChatFromSseLogBody(
+  body: string | LogObject[]
+): ReconstructOpenAIChatResult {
+  if (typeof body === "string" && !body.trim()) {
     return { ok: false, reason: "empty" };
   }
-  if (!isOpenAIChatCompletionSseBody(trimmed)) {
+  const events = typeof body === "string" ? Array.from(logEvents(body)) : body;
+  if (!events.some(isChatChunk)) {
     return { ok: false, reason: "not_openai_chat_sse" };
   }
 
@@ -68,19 +47,7 @@ export function reconstructOpenAIChatFromSseLogBody(body: string): ReconstructOp
   let usage: Record<string, unknown> | undefined;
   const toolCallsByIndex = new Map<number, ToolCallAccum>();
 
-  for (const line of trimmed.split("\n")) {
-    const dataStr = parseDataPayload(line);
-    if (!dataStr) {
-      continue;
-    }
-
-    let data: Record<string, unknown>;
-    try {
-      data = JSON.parse(dataStr) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-
+  for (const data of events) {
     if (typeof data.id === "string") {
       id = data.id;
     }
@@ -91,7 +58,7 @@ export function reconstructOpenAIChatFromSseLogBody(body: string): ReconstructOp
       model = data.model;
     }
     if (data.usage && typeof data.usage === "object") {
-      usage = { ...(data.usage as Record<string, unknown>) };
+      usage = { ...usage, ...asLogObject(data.usage) };
     }
 
     const choices = data.choices;
@@ -99,7 +66,8 @@ export function reconstructOpenAIChatFromSseLogBody(body: string): ReconstructOp
       continue;
     }
 
-    const choice = choices[0] as Record<string, unknown>;
+    const choice = asLogObject(choices[0]);
+    if (!choice) continue;
     if (choice.finish_reason !== undefined && choice.finish_reason !== null) {
       finishReason = String(choice.finish_reason);
     }

@@ -63,7 +63,7 @@
 ## 三步上手
 
 1. **安装桌面应用。** 从 [Releases](https://github.com/inflaborg/ccrelay/releases/latest) 下载并打开，本地代理会在 `http://127.0.0.1:7575` 启动。
-2. **添加提供商。** 打开 **提供商 → 添加提供商**，选择预设（GLM、小米 MiMo、DeepSeek、MiniMax、Gemini、Azure OpenAI、美团 LongCat、Astraflow）或填写任意 Base URL，粘贴 API Key，运行内置测试后创建。
+2. **添加提供商。** 打开 **提供商 → 添加提供商**，选择预设（Azure OpenAI、xAI Grok、Gemini (AI Studio / Vertex AI)、GLM、小米 MiMo、DeepSeek、MiniMax、美团 LongCat、Astraflow）或填写任意 Base URL，粘贴 API Key，运行内置测试后创建。
 3. **连接客户端。** 打开 **客户端配置**，选择 Claude Code、Claude Desktop 或 Codex，点击 **应用**。若上表注明需要重启，请重启该客户端。
 
 之后要切换模型，选中另一张提供商卡片并点击 **应用**；或开启 **智能路由**，一次列出所有提供商的模型，直接在客户端里选择。客户端配置页的 **还原** 可撤销对客户端的修改。
@@ -148,7 +148,7 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 
 ## 支持的提供商
 
-提供商向导内置 Z.ai GLM、小米 MiMo、DeepSeek、MiniMax、Google Gemini、Azure OpenAI、美团 LongCat、Astraflow（UCloud）预设。其他任意 OpenAI / Anthropic 兼容接口（如 Kimi、Qwen、OpenRouter 或自建网关）填写自定义 Base URL 即可使用。
+提供商向导内置 Azure OpenAI、xAI Grok、Gemini (AI Studio / Vertex AI)、Z.ai GLM、小米 MiMo、DeepSeek、MiniMax、美团 LongCat、Astraflow（UCloud）预设。其他任意 OpenAI / Anthropic 兼容接口（如 Kimi、Qwen、OpenRouter 或自建网关）填写自定义 Base URL 即可使用。
 
 **Google Gemini：** AI Studio 密钥请选择 **Gemini（AI Studio）**，Google Cloud AI Platform 密钥请选择 **Gemini（Vertex AI）**。后者使用原生 Gemini 接口，不需要填写项目 ID 或地区。先用 Gemini 3.8 Flash 测试连接，再按项目权限添加其他模型。
 
@@ -679,10 +679,10 @@ curl http://127.0.0.1:7575/openai/models \
 | 设置                     | 默认值     | 描述                                                                 |
 | ------------------------ | ---------- | -------------------------------------------------------------------- |
 | `logging.storeBodies`    | `true`     | 在日志页保存请求/响应正文。Token 与性能指标另行记录，不受此开关影响 |
-| `logging.maxBodyBytes` | `1048576` | 每个正文的最大保存字节数，超出部分截断并加标记（0 = 无限制） |
+| `logging.maxBodyBytes` | `1048576` | 每个正文的保存上限（字节，0 = 无限制）。可在「设置 → 日志」中用 MiB 调整；请求超限时优先保留最近的消息。 |
 | `logging.retention.maxAgeDays` | `30` | 删除早于该天数的日志（0 = 不按时间删除） |
 | `logging.retention.maxRows` | `10000` | 最多保留的日志条数（0 = 无限制） |
-| `logging.retention.maxSizeMB` | `256` | 仅 SQLite：数据库超过该大小时删除最旧的日志（0 = 无限制） |
+| `logging.retention.maxSizeMB` | `256` | 仅 SQLite：超限时按需删除最旧的日志，保留最新一条（0 = 无限制） |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` 或 `"postgres"`                                           |
 
 `logging.enabled` 已弃用。未设置 `storeBodies` 时回退到 `enabled`。

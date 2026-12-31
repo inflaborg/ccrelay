@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { formatTokenCount } from "@/lib/tokenCount";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,12 +31,6 @@ import {
 import type { ApiKeyListItem, StatsRange } from "@/types/api";
 import { clientApiKeyReminderNeeded } from "@/features/client-config/ClientApiKeySection";
 import { ApiKeyUsageDialog } from "./ApiKeyUsageDialog";
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString();
-}
 
 function formatLastUsed(ts: number | null, neverLabel: string): string {
   if (!ts) return neverLabel;
@@ -329,7 +324,7 @@ export default function ApiKeys() {
                           className="underline-offset-2 hover:underline"
                           onClick={() => setUsageTarget(item)}
                         >
-                          {formatTokens(
+                          {formatTokenCount(
                             item.totalInputTokens + item.totalOutputTokens + item.totalCacheTokens
                           )}
                         </button>

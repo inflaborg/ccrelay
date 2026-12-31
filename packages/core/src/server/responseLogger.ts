@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/naming-convention */
-// API response fields use snake_case (input_tokens, prompt_tokens, etc.)
-
 /**
  * Response logger for database logging
  */
@@ -10,159 +7,10 @@ import { ScopedLogger } from "../utils/logger";
 import type { LogDatabase } from "../database";
 import type { LogResponseTiming } from "../database/types";
 import { isTokenUsageRequestPath } from "../converter/paths";
+import { resolveLogTokenUsage, type LogTokenUsage } from "../database/logTokenUsage";
 
-export interface LogResponseTokenOverrides {
-  inputTokens?: number;
-  outputTokens?: number;
-  cacheTokens?: number;
-}
-
-interface UsageRecord {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  effectiveCachedTokens?: number;
-  prompt_tokens_details?: { cached_tokens?: number };
-  input_tokens_details?: { cached_tokens?: number };
-  completion_tokens_details?: { reasoning_tokens?: number };
-}
-
-interface UsageFields {
-  usage?: UsageRecord;
-  message?: {
-    usage?: UsageRecord;
-  };
-}
-
-function firstNonZero(...values: Array<number | undefined>): number | undefined {
-  for (const value of values) {
-    if (typeof value === "number" && value > 0) {
-      return value;
-    }
-  }
-  return undefined;
-}
-
-function firstDefined(...values: Array<number | undefined>): number | undefined {
-  for (const value of values) {
-    if (typeof value === "number") {
-      return value;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Extract token usage from a response body (handles both JSON and SSE formats).
- */
-export function extractTokenUsage(body: string | undefined): LogResponseTokenOverrides {
-  if (!body) {
-    return {};
-  }
-
-  // Try direct JSON parse first
-  try {
-    const parsed = JSON.parse(body) as UsageFields;
-    return extractUsageFromObj(parsed);
-  } catch {
-    // Not direct JSON — try SSE format
-  }
-
-  // SSE format: scan data lines and accumulate usage
-  const result: LogResponseTokenOverrides = {};
-  for (const line of body.split("\n")) {
-    if (!line.startsWith("data: ") || line === "data: [DONE]") {
-      continue;
-    }
-    try {
-      const event = JSON.parse(line.slice(6)) as UsageFields;
-      const usage = extractUsageFromObj(event);
-      if (usage.inputTokens !== undefined) {
-        result.inputTokens = usage.inputTokens;
-      }
-      if (usage.outputTokens !== undefined) {
-        result.outputTokens = usage.outputTokens;
-      }
-      if (usage.cacheTokens !== undefined) {
-        result.cacheTokens = usage.cacheTokens;
-      }
-    } catch {
-      // Skip malformed SSE lines
-    }
-  }
-
-  return result;
-}
-
-/**
- * Extract usage from a parsed JSON object (Anthropic, OpenAI Chat, or Responses format).
- * Stored input_tokens always means total prompt tokens; cache_tokens is the cached subset.
- */
-function extractUsageFromObj(obj: UsageFields): LogResponseTokenOverrides {
-  const usage = obj.usage || obj.message?.usage;
-  if (!usage) {
-    return {};
-  }
-
-  const cacheTokens =
-    firstNonZero(
-      usage.prompt_tokens_details?.cached_tokens,
-      usage.input_tokens_details?.cached_tokens,
-      usage.cache_read_input_tokens,
-      usage.effectiveCachedTokens
-    ) ??
-    firstDefined(
-      usage.prompt_tokens_details?.cached_tokens,
-      usage.input_tokens_details?.cached_tokens,
-      usage.cache_read_input_tokens,
-      usage.effectiveCachedTokens
-    );
-
-  const inputTokens = normalizeTotalInputTokens(usage);
-  const outputTokens =
-    firstNonZero(usage.completion_tokens, usage.output_tokens) ??
-    firstDefined(usage.completion_tokens, usage.output_tokens);
-
-  if (inputTokens === undefined && outputTokens === undefined && cacheTokens === undefined) {
-    return {};
-  }
-
-  return {
-    inputTokens,
-    outputTokens,
-    cacheTokens,
-  };
-}
-
-function normalizeTotalInputTokens(usage: UsageRecord): number | undefined {
-  const promptTotal = firstNonZero(usage.prompt_tokens) ?? firstDefined(usage.prompt_tokens);
-  if (promptTotal !== undefined) {
-    return promptTotal;
-  }
-
-  const inputRaw = firstNonZero(usage.input_tokens) ?? firstDefined(usage.input_tokens);
-  if (inputRaw === undefined) {
-    return undefined;
-  }
-
-  // Anthropic: input_tokens excludes cache; total prompt = input + cache read + cache write.
-  if (
-    typeof usage.cache_read_input_tokens === "number" ||
-    typeof usage.cache_creation_input_tokens === "number"
-  ) {
-    const cacheRead =
-      typeof usage.cache_read_input_tokens === "number" ? usage.cache_read_input_tokens : 0;
-    const cacheWrite =
-      typeof usage.cache_creation_input_tokens === "number" ? usage.cache_creation_input_tokens : 0;
-    return inputRaw + cacheRead + cacheWrite;
-  }
-
-  // Responses and others: input_tokens is already total prompt.
-  return inputRaw;
-}
+export { extractTokenUsage } from "../database/logTokenUsage";
+export type LogResponseTokenOverrides = LogTokenUsage;
 
 /**
  * Response logger handles logging request/response to database
@@ -170,7 +18,9 @@ function normalizeTotalInputTokens(usage: UsageRecord): number | undefined {
 export class ResponseLogger {
   private log = new ScopedLogger("ResponseLogger");
 
-  constructor(private database: LogDatabase) {}
+  constructor(
+    private database: Pick<LogDatabase, "enabled" | "logsEnabled" | "updateLogCompleted">
+  ) {}
 
   /**
    * Check if the database driver is available (metrics can be persisted).
@@ -253,11 +103,7 @@ export class ResponseLogger {
 
     const success = statusCode >= 200 && statusCode < 300 && !errorMessage;
 
-    // Extract token usage from response body (try converted first, then original)
-    let tokens = extractTokenUsage(responseBodyLog);
-    if (tokens.inputTokens === undefined && originalResponseBody) {
-      tokens = extractTokenUsage(originalResponseBody);
-    }
+    const tokens = resolveLogTokenUsage(responseBodyLog, originalResponseBody);
     if (tokenOverrides?.inputTokens !== undefined) {
       tokens.inputTokens = tokenOverrides.inputTokens;
     }

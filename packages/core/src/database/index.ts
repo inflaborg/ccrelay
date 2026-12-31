@@ -7,6 +7,7 @@ import * as path from "path";
 import * as os from "os";
 import { Logger } from "../utils/logger";
 import type { DatabaseDriver, DatabaseDriverConfig } from "./types";
+import { truncateLogRequest } from "./requestPreview";
 import { createDriver } from "./factory";
 import { isSqliteCliUnavailableError } from "./drivers/sqlite";
 import {
@@ -177,9 +178,9 @@ export class LogDatabase {
     }
     return {
       ...log,
-      requestBody: truncateLogBody(log.requestBody, max),
+      requestBody: truncateLogRequest(log.requestBody, max),
       responseBody: truncateLogBody(log.responseBody, max),
-      originalRequestBody: truncateLogBody(log.originalRequestBody, max),
+      originalRequestBody: truncateLogRequest(log.originalRequestBody, max),
       originalResponseBody: truncateLogBody(log.originalResponseBody, max),
     };
   }
