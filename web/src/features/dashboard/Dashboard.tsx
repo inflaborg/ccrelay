@@ -14,17 +14,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { formatTokenCount } from "@/lib/tokenCount";
 import { api } from "@/api/client";
 import type { StatsRange, ServerStatus } from "@/types/api";
 import { cn } from "@/lib/utils";
 import QueueStatus from "./QueueStatus";
 import { ProviderDetailDialog } from "./ProviderDetailDialog";
-
-function formatTokenCount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString();
-}
 
 function nonCacheInputTokens(input: number, cache: number): number {
   return Math.max(0, input - cache);

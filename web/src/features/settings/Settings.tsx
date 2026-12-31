@@ -29,6 +29,8 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
+import { DEFAULT_LOG_MAX_BODY_BYTES } from "@ccrelay/shared/logRequest";
+import { bodyLimitBytes, bodyLimitMiB } from "./bodyLimit";
 import { isElectronDesktop } from "@/lib/desktopShell";
 import { APP_LOCALES, applyAppLocale, parseAppLocale } from "@/i18n";
 import type {
@@ -142,6 +144,7 @@ function cloneRouting(routing: RoutingSettings): RoutingSettings {
 const SAVED_MESSAGE_DURATION_MS = 5000;
 
 function SaveBar({
+  disabled,
   mutation,
   onSave,
 }: {
@@ -154,6 +157,7 @@ function SaveBar({
     reset: () => void;
   };
   onSave: () => void;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const restartRequired = Boolean(mutation.isSuccess && mutation.data?.restartRequired);
@@ -180,7 +184,7 @@ function SaveBar({
         <Button
           size="sm"
           className="h-7 shrink-0 text-xs"
-          disabled={mutation.isPending}
+          disabled={disabled || mutation.isPending}
           onClick={onSave}
         >
           {mutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : t("common.save")}
@@ -1250,14 +1254,22 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(data);
 
+  const limitId = useId();
+  const [unlimited, setUnlimited] = useState(data.maxBodyBytes === 0);
+  const [limitMiB, setLimitMiB] = useState(() =>
+    bodyLimitMiB(data.maxBodyBytes || DEFAULT_LOG_MAX_BODY_BYTES)
+  );
+  const maxBodyBytes = unlimited ? 0 : bodyLimitBytes(limitMiB);
+
   const mutation = useMutation({
-    mutationFn: (d: LoggingSettings) =>
-      api.patchConfig({ section: "logging", data: d as unknown as Record<string, unknown> }),
+    mutationFn: (d: LoggingSettings) => api.patchConfig({ section: "logging", data: { ...d } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["config"] }),
   });
 
   const db = form.database ?? { type: "sqlite" as const };
   const storeBodies = form.storeBodies ?? form.enabled ?? true;
+  const invalidLimit = storeBodies && maxBodyBytes === undefined;
+  const databaseChanged = JSON.stringify(form.database) !== JSON.stringify(data.database);
 
   return (
     <Section title={t("settings.logging.title")}>
@@ -1267,6 +1279,53 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
         label={t("settings.logging.enable")}
       />
       <p className="text-[11px] text-muted-foreground -mt-1">{t("settings.logging.enableHint")}</p>
+      <div className="space-y-1.5">
+        <Label htmlFor={limitId} className="text-xs font-medium">
+          {t("settings.logging.bodyLimit")}
+        </Label>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="relative w-36">
+            <Input
+              id={limitId}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              className="h-8 pr-12 font-mono text-xs"
+              value={unlimited ? "" : limitMiB}
+              disabled={!storeBodies || unlimited || mutation.isPending}
+              aria-invalid={invalidLimit}
+              aria-describedby={`${limitId}-hint`}
+              onChange={e => {
+                setLimitMiB(e.target.value);
+                mutation.reset();
+              }}
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+              MiB
+            </span>
+          </div>
+          <Toggle
+            checked={unlimited}
+            disabled={!storeBodies || mutation.isPending}
+            label={t("settings.logging.unlimited")}
+            onChange={value => {
+              setUnlimited(value);
+              mutation.reset();
+            }}
+          />
+        </div>
+        <p
+          id={`${limitId}-hint`}
+          className={cn("text-[11px]", invalidLimit ? "text-destructive" : "text-muted-foreground")}
+        >
+          {invalidLimit
+            ? t("settings.logging.invalidBodyLimit")
+            : unlimited
+              ? t("settings.logging.unlimitedHint")
+              : t("settings.logging.bodyLimitHint")}
+        </p>
+      </div>
       <Field label={t("settings.logging.databaseType")}>
         <SelectField
           value={db.type}
@@ -1356,10 +1415,12 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
       )}
       <SaveBar
         mutation={mutation}
+        disabled={invalidLimit}
         onSave={() =>
           mutation.mutate({
             storeBodies,
-            database: form.database,
+            ...(storeBodies && { maxBodyBytes }),
+            ...(databaseChanged && { database: form.database }),
           })
         }
       />

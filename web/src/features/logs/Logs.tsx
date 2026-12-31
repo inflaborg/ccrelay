@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { memo, useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { InfiniteTable, type InfiniteTableColumn } from "@/components/ui/infinite-table";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
+import { formatTokenCount } from "@/lib/tokenCount";
 import { api, type LogEntry } from "@/api/client";
 import {
   effectiveGenMs,
@@ -41,16 +42,15 @@ import {
   outputTps,
 } from "./streamPerf";
 import { formatServiceMetaForDetail, formatServiceMetaSummary } from "./service-log-display";
-import {
-  formatJson,
-  parseRequestMarkdownAnalysis,
-  parseToolsMarkdown,
-  reconstructResponseStructuredJson,
-} from "./log-analysis";
+import { isRequestPreview } from "@ccrelay/shared/logRequest";
+import { analyzeLogRequest } from "./requestAnalysis";
+import { formatJson, reconstructResponseStructuredJson } from "./log-analysis";
 import { logExportFilename, logExportZipEntries, MAX_LOG_EXPORT_IDS } from "./log-export";
 import { zipFiles } from "@/lib/zip";
 
 const PAGE_SIZE = 50;
+// Large tool transcripts should not be highlighted again on every stats refresh.
+const LogMarkdown = memo(MarkdownViewer);
 
 /** Parse a masked-JSON header string into [key, value] entries (arrays joined). */
 const parseHeaderEntries = (headersJson: string | undefined): Array<[string, string]> | null => {
@@ -432,10 +432,18 @@ export default function Logs() {
   }, [selectedLogId]);
 
   const selectedLog = detailData?.log || null;
+  const requestBody = selectedLog?.requestBody || selectedLog?.originalRequestBody;
+  const rawRequest =
+    (requestTab === "original" && selectedLog?.originalRequestBody) || requestBody || "";
 
-  const parsedRequestAnalysis = useMemo(() => {
-    return selectedLog?.requestBody ? parseRequestMarkdownAnalysis(selectedLog.requestBody) : "";
-  }, [selectedLog?.requestBody]);
+  const {
+    markdown: parsedRequestAnalysis,
+    tools: parsedToolsMarkdown,
+    partial: requestPartial,
+  } = useMemo(
+    () => analyzeLogRequest(selectedLog?.requestBody, selectedLog?.originalRequestBody),
+    [selectedLog?.requestBody, selectedLog?.originalRequestBody]
+  );
 
   /** Parsed [key, value] entries for the masked request/response header JSON. */
   const parsedRequestHeaders = useMemo(
@@ -457,12 +465,13 @@ export default function Logs() {
 
   const hasStructuredResponseAnalysis = responseStructuredJson.length > 0;
 
-  const parsedToolsMarkdown = useMemo(
-    () => parseToolsMarkdown(selectedLog?.requestBody),
-    [selectedLog?.requestBody]
-  );
-
   const providers = stats?.byProvider ? Object.keys(stats.byProvider) : [];
+
+  const tokenLabels = [
+    t("logs.detail.tokenIn"),
+    t("logs.detail.tokenOut"),
+    t("logs.detail.tokenCache"),
+  ];
 
   // Define table columns
   const columns: InfiniteTableColumn<LogEntry>[] = [
@@ -590,7 +599,7 @@ export default function Logs() {
       ),
       className: "hidden sm:table-cell",
       headerClassName: "hidden sm:table-cell",
-      width: 200,
+      width: 154,
     },
     {
       id: "provider",
@@ -646,31 +655,24 @@ export default function Logs() {
     {
       id: "tokens",
       header: t("logs.table.header.tokens"),
+      headerTitle: tokenLabels.join(" / "),
       cell: log => {
-        if (log.inputTokens == null && log.outputTokens == null)
-          return <span className="text-[11px]">-</span>;
-        const parts: string[] = [];
-        if (log.inputTokens != null) parts.push(`${log.inputTokens}`);
-        if (log.outputTokens != null) parts.push(`${log.outputTokens}`);
-        if (log.cacheTokens != null && log.cacheTokens > 0) {
-          const v =
-            log.cacheTokens >= 1000
-              ? `${(log.cacheTokens / 1000).toFixed(1)}K`
-              : `${log.cacheTokens}`;
-          parts.push(v);
-        }
+        const counts = [log.inputTokens, log.outputTokens, log.cacheTokens];
+        if (counts.every(value => value == null)) return <span className="text-[11px]">-</span>;
+        const title = counts
+          .map((value, i) => `${tokenLabels[i]}: ${value?.toLocaleString() ?? "-"}`)
+          .join(" / ");
+        // Keep input/output positions stable even if the provider reports only one.
+        const visible = log.cacheTokens ? counts : counts.slice(0, 2);
         return (
-          <span
-            className="font-mono text-[11px]"
-            title={`In: ${log.inputTokens ?? 0} / Out: ${log.outputTokens ?? 0} / Cache: ${log.cacheTokens ?? 0}`}
-          >
-            {parts.join("/")}
+          <span className="block truncate font-mono text-[11px]" title={title}>
+            {visible.map(value => (value == null ? "-" : formatTokenCount(value))).join("/")}
           </span>
         );
       },
       className: "hidden md:table-cell",
-      headerClassName: "hidden md:table-cell",
-      width: 110,
+      headerClassName: "hidden md:table-cell px-2",
+      width: 156,
     },
     {
       id: "ttfb",
@@ -1075,7 +1077,7 @@ export default function Logs() {
                     </div>
                   )}
 
-                  {selectedLog.requestBody && (
+                  {requestBody && (
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
@@ -1090,7 +1092,7 @@ export default function Logs() {
                             )}
                             {t("logs.detail.requestBody")}
                           </h4>
-                          {selectedLog.originalRequestBody && !requestBodyCollapsed && (
+                          {!requestBodyCollapsed && (
                             <div className="flex items-center -mb-2 ml-2">
                               <TabButton
                                 active={requestTab === "analysis"}
@@ -1106,49 +1108,23 @@ export default function Logs() {
                                   {t("logs.detail.tab.tools")}
                                 </TabButton>
                               )}
-                              <TabButton
-                                active={requestTab === "converted"}
-                                onClick={() => setRequestTab("converted")}
-                              >
-                                {t("logs.detail.tab.converted")}
-                              </TabButton>
+                              {selectedLog.requestBody && selectedLog.originalRequestBody && (
+                                <TabButton
+                                  active={requestTab === "converted"}
+                                  onClick={() => setRequestTab("converted")}
+                                >
+                                  {t("logs.detail.tab.converted")}
+                                </TabButton>
+                              )}
                               <TabButton
                                 active={requestTab === "original"}
                                 onClick={() => setRequestTab("original")}
                               >
-                                {t("logs.detail.tab.original")}
-                              </TabButton>
-                              {parsedRequestHeaders && (
-                                <TabButton
-                                  active={requestTab === "headers"}
-                                  onClick={() => setRequestTab("headers")}
-                                >
-                                  {t("logs.detail.requestHeaders")}
-                                </TabButton>
-                              )}
-                            </div>
-                          )}
-                          {!selectedLog.originalRequestBody && !requestBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
-                              <TabButton
-                                active={requestTab === "analysis"}
-                                onClick={() => setRequestTab("analysis")}
-                              >
-                                {t("logs.detail.tab.analysis")}
-                              </TabButton>
-                              {parsedToolsMarkdown && (
-                                <TabButton
-                                  active={requestTab === "tools"}
-                                  onClick={() => setRequestTab("tools")}
-                                >
-                                  {t("logs.detail.tab.tools")}
-                                </TabButton>
-                              )}
-                              <TabButton
-                                active={requestTab === "converted"}
-                                onClick={() => setRequestTab("converted")}
-                              >
-                                {t("logs.detail.tab.raw")}
+                                {t(
+                                  selectedLog.requestBody && selectedLog.originalRequestBody
+                                    ? "logs.detail.tab.original"
+                                    : "logs.detail.tab.raw"
+                                )}
                               </TabButton>
                               {parsedRequestHeaders && (
                                 <TabButton
@@ -1164,13 +1140,7 @@ export default function Logs() {
                         <div className="flex items-center gap-2">
                           {requestTab !== "headers" && (
                             <span className="text-[10px] text-muted-foreground font-normal">
-                              {
-                                (requestTab === "original" && selectedLog.originalRequestBody
-                                  ? selectedLog.originalRequestBody
-                                  : selectedLog.requestBody
-                                ).length
-                              }{" "}
-                              {t("logs.detail.chars")}
+                              {rawRequest.length} {t("logs.detail.chars")}
                             </span>
                           )}
                           <Button
@@ -1194,14 +1164,7 @@ export default function Logs() {
                               } else if (requestTab === "tools" && parsedToolsMarkdown) {
                                 handleCopy(parsedToolsMarkdown, "request");
                               } else {
-                                handleCopy(
-                                  formatJson(
-                                    requestTab === "original" && selectedLog.originalRequestBody
-                                      ? selectedLog.originalRequestBody
-                                      : selectedLog.requestBody || ""
-                                  ),
-                                  "request"
-                                );
+                                handleCopy(formatJson(rawRequest), "request");
                               }
                             }}
                           >
@@ -1221,19 +1184,23 @@ export default function Logs() {
                       </div>
                       {!requestBodyCollapsed && (
                         <div className="bg-card border p-3 rounded overflow-auto max-h-[500px]">
+                          {requestTab !== "headers" &&
+                            (requestTab === "analysis" || requestTab === "tools"
+                              ? requestPartial
+                              : isRequestPreview(rawRequest)) && (
+                              <p className="mb-2 text-xs text-muted-foreground">
+                                {t("logs.detail.requestPreview")}
+                              </p>
+                            )}
                           {requestTab === "headers" ? (
                             <HeaderList entries={parsedRequestHeaders ?? []} />
                           ) : requestTab === "analysis" ? (
-                            <MarkdownViewer content={parsedRequestAnalysis} />
+                            <LogMarkdown content={parsedRequestAnalysis} />
                           ) : requestTab === "tools" && parsedToolsMarkdown ? (
-                            <MarkdownViewer content={parsedToolsMarkdown} />
+                            <LogMarkdown content={parsedToolsMarkdown} />
                           ) : (
                             <pre className="text-[11px] font-mono m-0 whitespace-pre text-muted-foreground">
-                              {formatJson(
-                                requestTab === "original" && selectedLog.originalRequestBody
-                                  ? selectedLog.originalRequestBody
-                                  : selectedLog.requestBody || ""
-                              )}
+                              {formatJson(rawRequest)}
                             </pre>
                           )}
                         </div>

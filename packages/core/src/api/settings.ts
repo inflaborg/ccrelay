@@ -7,6 +7,7 @@
 import * as http from "http";
 import type { ProxyServer } from "../server/handler";
 import { getDefaultRoutingSettings, resolveLoggingStoreBodies } from "../config";
+import { resolveLogMaxBodyBytes } from "../config/logging";
 import { sendJson, parseJsonBody } from "./index";
 import {
   collectCodexModelsFromSmartRouting,
@@ -15,7 +16,7 @@ import {
 
 let serverInstance: ProxyServer | null = null;
 
-export function setServer(server: ProxyServer): void {
+export function setServer(server: ProxyServer | null): void {
   serverInstance = server;
 }
 
@@ -67,6 +68,7 @@ export function handleGetConfig(_req: http.IncomingMessage, res: http.ServerResp
       logging: {
         ...logging,
         storeBodies: resolveLoggingStoreBodies(logging),
+        maxBodyBytes: resolveLogMaxBodyBytes(logging),
       },
       routingDefaults: { forward: bundled.forward, block: bundled.block },
     });
@@ -130,8 +132,20 @@ export async function handlePatchConfig(
       return;
     }
 
+    if (section === "logging" && "maxBodyBytes" in body.data) {
+      const bytes = body.data.maxBodyBytes;
+      if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0) {
+        sendJson(res, 400, {
+          status: "error",
+          message: "maxBodyBytes must be a non-negative integer",
+        });
+        return;
+      }
+    }
+
+    // Body logging and retention are applied by the config change listener.
     const restartRequired =
-      section === "logging" ||
+      (section === "logging" && "database" in body.data) ||
       (section === "server" && serverPatchRequiresRestart(body.data, configManager));
 
     const result = configManager.updateConfigSection(

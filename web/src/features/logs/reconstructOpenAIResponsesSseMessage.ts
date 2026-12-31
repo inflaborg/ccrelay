@@ -1,3 +1,5 @@
+import { asLogObject, logEvents, type LogObject } from "@ccrelay/shared/logEvents";
+
 /**
  * Reconstruct an OpenAI Responses API `response` object from an SSE log body
  * (`event: response.*` + `data:` JSON). Prefers the final `response.completed` payload;
@@ -8,77 +10,39 @@ export type ReconstructOpenAIResponsesResult =
   | { ok: true; message: Record<string, unknown> }
   | { ok: false; reason: string };
 
-function parseDataPayload(line: string): string | null {
-  const t = line.trim();
-  if (!t.startsWith("data:")) {
-    return null;
-  }
-  const rest = t.slice(5).trimStart();
-  if (!rest || rest === "[DONE]") {
-    return null;
-  }
-  return rest;
+function isResponseEvent(data: LogObject): boolean {
+  return (
+    (typeof data.type === "string" && data.type.startsWith("response.")) ||
+    data.object === "response" ||
+    asLogObject(data.response)?.object === "response"
+  );
 }
 
-function parseSseDataLines(body: string): Record<string, unknown>[] {
-  const events: Record<string, unknown>[] = [];
-  for (const line of body.trim().split("\n")) {
-    const dataStr = parseDataPayload(line);
-    if (!dataStr) {
-      continue;
-    }
-    try {
-      events.push(JSON.parse(dataStr) as Record<string, unknown>);
-    } catch {
-      continue;
-    }
-  }
-  return events;
-}
-
-/** True when the body contains OpenAI Responses API streaming events. */
 export function isOpenAIResponsesSseBody(body: string): boolean {
-  const trimmed = body.trim();
-  if (!trimmed) {
-    return false;
-  }
-  for (const line of trimmed.split("\n")) {
-    const t = line.trim();
-    if (t.startsWith("event: response.")) {
-      return true;
-    }
-    const dataStr = parseDataPayload(line);
-    if (!dataStr) {
-      continue;
-    }
-    try {
-      const data = JSON.parse(dataStr) as Record<string, unknown>;
-      if (typeof data.type === "string" && data.type.startsWith("response.")) {
-        return true;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return false;
+  return Array.from(logEvents(body)).some(isResponseEvent);
 }
 
 export function reconstructOpenAIResponsesFromSseLogBody(
-  body: string
+  body: string | LogObject[]
 ): ReconstructOpenAIResponsesResult {
-  const trimmed = body.trim();
-  if (!trimmed) {
+  if (typeof body === "string" && !body.trim()) {
     return { ok: false, reason: "empty" };
   }
-  if (!isOpenAIResponsesSseBody(trimmed)) {
+  const events = typeof body === "string" ? Array.from(logEvents(body)) : body;
+  if (!events.some(isResponseEvent)) {
     return { ok: false, reason: "not_openai_responses_sse" };
   }
 
-  const events = parseSseDataLines(trimmed);
-
   for (const data of events) {
-    if (data.type === "response.completed" && data.response && typeof data.response === "object") {
-      return { ok: true, message: data.response as Record<string, unknown> };
+    const response = asLogObject(data.response) ?? data;
+    if (
+      data.type === "response.completed" ||
+      data.type === "response.incomplete" ||
+      data.type === "response.failed" ||
+      (response.object === "response" &&
+        (response.status === "completed" || response.status === "incomplete"))
+    ) {
+      return { ok: true, message: response };
     }
   }
 

@@ -679,7 +679,7 @@ The **API Keys** tab shows requests, errors, and tokens for each key, by provide
 | Setting                          | Default    | Description                                                                                          |
 | -------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
 | `logging.storeBodies`            | `true`     | Store request/response bodies in the Logs tab. Token and performance metrics are recorded separately |
-| `logging.maxBodyBytes`           | `1048576`  | Max stored size per body; longer bodies are cut with a marker (0 = unlimited)                       |
+| `logging.maxBodyBytes`           | `1048576`  | Bytes per body (0 = unlimited). Set in MiB under Settings → Logging. Oversized requests favor recent messages. |
 | `logging.retention.maxAgeDays`   | `30`       | Delete logs older than this many days (0 = keep)                                                     |
 | `logging.retention.maxRows`      | `10000`    | Keep at most this many logs (0 = unlimited)                                                          |
 | `logging.retention.maxSizeMB`    | `256`      | SQLite only: trim oldest logs to fit, keeping the newest request (0 = unlimited)                     |

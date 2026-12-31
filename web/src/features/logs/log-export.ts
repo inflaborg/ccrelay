@@ -1,12 +1,7 @@
+import { analyzeLogRequest } from "./requestAnalysis";
 import type { LogEntry } from "../../types/api";
 import type { ZipEntry } from "../../lib/zip";
-import {
-  formatHeadersJson,
-  formatJson,
-  parseRequestMarkdownAnalysis,
-  parseToolsMarkdown,
-  renderResponseAnalysisMarkdown,
-} from "./log-analysis";
+import { formatHeadersJson, formatJson, renderResponseAnalysisMarkdown } from "./log-analysis";
 
 export const MAX_LOG_EXPORT_IDS = 100;
 
@@ -32,6 +27,9 @@ function logMetaJson(log: LogEntry): string {
       providerName: log.providerName,
       statusCode: log.statusCode,
       duration: log.duration,
+      inputTokens: log.inputTokens,
+      outputTokens: log.outputTokens,
+      cacheTokens: log.cacheTokens,
       success: log.success,
       errorMessage: log.errorMessage ?? null,
       model: log.model ?? null,
@@ -55,14 +53,13 @@ export function buildLogExportFilesForEntry(log: LogEntry): LogExportFile[] {
     path: `${dir}/request-headers.json`,
     content: formatHeadersJson(log.requestHeaders),
   });
+  const { markdown, tools, partial } = analyzeLogRequest(log.requestBody, log.originalRequestBody);
   files.push({
     path: `${dir}/request-analysis.md`,
-    content: log.requestBody
-      ? parseRequestMarkdownAnalysis(log.requestBody)
-      : "*No parseable content found.*",
+    content: partial
+      ? `> Partial request: the stored body exceeded the size limit.\n\n${markdown}`
+      : markdown,
   });
-
-  const tools = parseToolsMarkdown(log.requestBody);
   if (tools) {
     files.push({ path: `${dir}/request-tools.md`, content: tools });
   }

@@ -27,6 +27,7 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **UI**
 
+- In **Settings → Logging**, set the size limit per request or response body in MiB or choose **Unlimited**. Changes apply to new log entries without restarting.
 - Partner presets now show brand logos, with Azure OpenAI, Grok and both Gemini options at the top.
 - **Model defaults** lets you set the context window, maximum input and supported features for each model on each provider. In **Client configuration → Codex**, you can preview the usable context and automatic compaction threshold, then change individual settings for Codex only.
 - **Load tools on demand** can reduce the space tool definitions take up in Codex. It is off by default and does not change web search.
@@ -53,6 +54,8 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Logs**
 
+- Request analysis now shows Responses conversations, tool calls and results, including provider-specific Chat, Messages and Gemini formats. Streaming responses now report input, output and cached tokens more reliably, and older log details recover missing counts when the response is still available.
+- Oversized requests now keep a partial preview that favors recent messages. Log details can also show the saved portion of older requests cut off mid-message.
 - SQLite now trims old requests based on the space needed. Exceeding the size limit no longer wipes a short history of large requests, and the newest request is always kept during size cleanup.
 
 **UI**

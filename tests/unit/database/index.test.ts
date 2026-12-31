@@ -92,6 +92,7 @@ describe("database: LogDatabase", () => {
   describe("retention policy and body cap", () => {
     type MockDriver = {
       insertLog: ReturnType<typeof vi.fn>;
+      insertLogPending: ReturnType<typeof vi.fn>;
       updateLogCompleted: ReturnType<typeof vi.fn>;
       cleanOldLogs: ReturnType<typeof vi.fn>;
     };
@@ -119,6 +120,34 @@ describe("database: LogDatabase", () => {
       const args = driver.updateLogCompleted.mock.calls[0];
       expect(args[2]).toBe(`${"s".repeat(16)}\n…[truncated 24 bytes]`);
       expect(args[6]).toBe("o".repeat(16));
+    });
+
+    it("keeps an analyzable tail for both copies of a large pending request", async () => {
+      await db.initialize(true, true);
+      db.setRetentionPolicy({ maxAgeDays: 30, maxRows: 10000, maxSizeMB: 256 }, 1024);
+      const body = JSON.stringify({
+        input: [
+          { role: "user", content: "A".repeat(1200) },
+          { role: "user", content: "latest" },
+        ],
+      });
+      db.insertLogPending({
+        timestamp: Date.now(),
+        providerId: "p",
+        providerName: "P",
+        method: "POST",
+        path: "/responses",
+        duration: 0,
+        success: false,
+        requestBody: body,
+        originalRequestBody: body,
+      });
+      const driver = driverOf(db);
+      const stored = driver.insertLogPending.mock.calls[0][0] as RequestLog;
+      for (const preview of [stored.requestBody, stored.originalRequestBody]) {
+        expect(Buffer.byteLength(preview!)).toBeLessThanOrEqual(1024);
+        expect(JSON.parse(preview!)).toHaveProperty("input.1.content", "latest");
+      }
     });
 
     it("runMaintenance passes the configured retention to the driver", async () => {

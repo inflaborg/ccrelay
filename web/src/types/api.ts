@@ -609,6 +609,8 @@ export interface WebFetchResponse {
 export interface LoggingSettings {
   /** Store request/response bodies in the Logs tab. */
   storeBodies?: boolean;
+  /** Bytes per stored request or response body. Zero means unlimited. */
+  maxBodyBytes?: number;
   /** @deprecated Use storeBodies. Kept for older YAML that only set enabled. */
   enabled?: boolean;
   database?: {
