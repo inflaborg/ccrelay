@@ -63,7 +63,7 @@
 ## 3단계로 시작하기
 
 1. **데스크톱 앱을 설치합니다.** [Releases](https://github.com/inflaborg/ccrelay/releases/latest)에서 받아 엽니다. 로컬 프록시는 `http://127.0.0.1:7575`에서 시작됩니다.
-2. **제공자를 추가합니다.** **제공자 → 제공자 추가**를 열고, 프리셋(GLM, Xiaomi MiMo, DeepSeek, MiniMax, Gemini, Azure OpenAI, Meituan LongCat, Astraflow)을 고르거나 아무 베이스 URL이나 입력한 다음 API 키를 붙여 넣고, 기본 제공 테스트를 실행한 뒤 만듭니다.
+2. **제공자를 추가합니다.** **제공자 → 제공자 추가**를 열고, 프리셋(Azure OpenAI, xAI Grok, Gemini (AI Studio / Vertex AI), GLM, Xiaomi MiMo, DeepSeek, MiniMax, Meituan LongCat, Astraflow)을 고르거나 아무 베이스 URL이나 입력한 다음 API 키를 붙여 넣고, 기본 제공 테스트를 실행한 뒤 만듭니다.
 3. **클라이언트를 연결합니다.** **클라이언트 구성**을 열고 Claude Code, Claude Desktop 또는 Codex를 선택한 다음 **적용**을 클릭합니다. 위 표에 다시 시작하라고 되어 있으면 클라이언트를 다시 시작합니다.
 
 나중에 모델을 바꾸려면 다른 제공자 카드를 선택하고 **적용**을 클릭하거나, **스마트 라우팅**을 켜서 모든 제공자의 모델을 한 목록으로 보고 클라이언트 안에서 고릅니다. 클라이언트 구성 페이지의 **복원**은 클라이언트 변경을 되돌립니다.
@@ -148,7 +148,7 @@ Claude Code는 다음 요청부터 새 제공자를 사용합니다. Codex CLI�
 
 ## 지원 제공자
 
-제공자 마법사에는 Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Google Gemini, Azure OpenAI, Meituan LongCat, Astraflow(UCloud) 프리셋이 있습니다. 그 밖의 OpenAI 또는 Anthropic 호환 API(예: Kimi, Qwen, OpenRouter, 자체 호스팅 게이트웨이)도 사용자 지정 베이스 URL로 동작합니다.
+제공자 마법사에는 Azure OpenAI, xAI Grok, Gemini (AI Studio / Vertex AI), Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Meituan LongCat, Astraflow(UCloud) 프리셋이 있습니다. 그 밖의 OpenAI 또는 Anthropic 호환 API(예: Kimi, Qwen, OpenRouter, 자체 호스팅 게이트웨이)도 사용자 지정 베이스 URL로 동작합니다.
 
 **Google Gemini:** AI Studio 키는 **Gemini (AI Studio)**, Google Cloud AI Platform API 키는 **Gemini (Vertex AI)** 를 선택하세요. Vertex 프리셋은 Gemini 기본 API를 사용하므로 프로젝트 ID나 리전이 필요하지 않습니다. Gemini 3.8 Flash로 연결을 테스트한 후 프로젝트 권한에 맞게 다른 모델을 추가하세요.
 

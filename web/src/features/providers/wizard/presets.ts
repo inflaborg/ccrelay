@@ -5,6 +5,7 @@ import { partnerPresetSortIndex } from "../providerSortOrder";
 /** Known vendor tokens → preferred display casing */
 const VENDOR_DISPLAY: Record<string, string> = {
   glm: "GLM",
+  grok: "Grok",
   gpt: "GPT",
   mimo: "MiMo",
   minimax: "MiniMax",
@@ -373,6 +374,27 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         urlTemplate: "{regionHost}/anthropic",
         idSuffix: "{regionTag}-anthropic",
         nameSuffix: "{regionTag}-Anthropic",
+      },
+    ],
+  },
+  {
+    id: "xai",
+    nameKey: "wizard.brand.xai",
+    mode: "inject",
+    idPrefix: "xai",
+    namePrefix: "xAI Grok",
+    defaultModelIds: ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"],
+    defaultCustomModels: true,
+    authHeader: "authorization",
+    fixedBaseUrl: "https://api.grok.com/v1",
+    options: [],
+    segmentRules: [],
+    variants: [
+      {
+        providerType: "openai",
+        urlTemplate: "{fixedBaseUrl}",
+        idSuffix: "grok",
+        nameSuffix: "",
       },
     ],
   },

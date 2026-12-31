@@ -63,7 +63,7 @@ Details for each client: [Client Integrations](#client-integrations).
 ## Get started in 3 steps
 
 1. **Install the desktop app.** Download it from [Releases](https://github.com/inflaborg/ccrelay/releases/latest) and open it. The local proxy starts on `http://127.0.0.1:7575`.
-2. **Add a provider.** Open **Providers → Add provider**, pick a preset (GLM, Xiaomi MiMo, DeepSeek, MiniMax, Gemini, Azure OpenAI, Meituan LongCat, Astraflow) or enter any base URL, paste your API key, run the built-in test, and create it.
+2. **Add a provider.** Open **Providers → Add provider**, pick a preset (Azure OpenAI, xAI Grok, Gemini (AI Studio / Vertex AI), GLM, Xiaomi MiMo, DeepSeek, MiniMax, Meituan LongCat, Astraflow) or enter any base URL, paste your API key, run the built-in test, and create it.
 3. **Connect your client.** Open **Client configuration**, choose Claude Code, Claude Desktop, or Codex, and click **Apply**. Restart the client if the table above says so.
 
 To switch models later, select another provider card and click **Apply**, or turn on **Smart Routing** to list models from every provider at once and pick one inside the client. **Restore** on the Client configuration page undoes the client changes.
@@ -148,7 +148,7 @@ Yes. CCRelay is open source under the MIT License.
 
 ## Supported providers
 
-The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Google Gemini, Azure OpenAI, Meituan LongCat, and Astraflow (UCloud). Any other OpenAI- or Anthropic-compatible API (for example Kimi, Qwen, OpenRouter, or a self-hosted gateway) works with a custom base URL.
+The provider wizard includes presets for Azure OpenAI, xAI Grok, Gemini (AI Studio / Vertex AI), Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Meituan LongCat, and Astraflow (UCloud). Any other OpenAI- or Anthropic-compatible API (for example Kimi, Qwen, OpenRouter, or a self-hosted gateway) works with a custom base URL.
 
 **Google Gemini:** Choose **Gemini (AI Studio)** for an AI Studio key or **Gemini (Vertex AI)** for a Google Cloud AI Platform API key. The Vertex preset uses the native Gemini API without a project ID or region. Start with Gemini 3.8 Flash and test the connection before adding optional models.
 

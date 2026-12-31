@@ -15,6 +15,7 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Protocol/Conversion**
 
+- The new **xAI Grok** preset uses Grok 4.7 by default and supports both Chat Completions and Responses.
 - Choose **Gemini (Vertex AI)** to use a Google Cloud API key without entering a project ID or region. The new preset supports streaming, image input and multi-turn tool calls. The existing Gemini preset is now labeled **Gemini (AI Studio)**.
 - The GLM wizard can add a separate Responses endpoint for Codex alongside Chat and Anthropic Messages.
 - Added the `openai_responses` provider type for upstreams that accept only the Responses API. Older versions reject this type and fail the whole config.
@@ -26,6 +27,7 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **UI**
 
+- Partner presets now show brand logos, with Azure OpenAI, Grok and both Gemini options at the top.
 - **Model defaults** lets you set the context window, maximum input and supported features for each model on each provider. In **Client configuration → Codex**, you can preview the usable context and automatic compaction threshold, then change individual settings for Codex only.
 - **Load tools on demand** can reduce the space tool definitions take up in Codex. It is off by default and does not change web search.
 - The provider form and wizard can pick a platform rule, show what automatic matching detected, and run **Pick for me** to test the applicable rules and adopt a recommendation.

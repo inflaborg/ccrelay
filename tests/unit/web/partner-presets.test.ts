@@ -33,6 +33,7 @@ describe("partner model presets", () => {
     ["glm", "glm-5.4", 1048576],
     ["xiaomi", "mimo-v2.6-pro", 1048576],
     ["azure-openai", "gpt-6.3-astra", 1050000],
+    ["xai", "grok-4.7", 500000],
     ["minimax", "MiniMax-M4", 1000000],
     ["gemini-openai", "gemini-helium", 1048576],
     ["gemini-vertex", "gemini-3.8-flash", 1048576],
@@ -53,7 +54,7 @@ describe("partner model presets", () => {
         for (const id of [...ids, ...optional]) {
           const profile = defaultModelCapabilities(id);
           expect(profile.contextWindow, id).toBe(
-            id.startsWith("glm-5.3") ? 1000000 : contextWindow
+            id.startsWith("glm-5.3") || id === "grok-4.3" ? 1000000 : contextWindow
           );
           expect(profile.reasoning, id).toBe(true);
           expect(resolveModelMeta(id).vision.enabled, id).toBe(profile.image);
@@ -64,6 +65,46 @@ describe("partner model presets", () => {
       }
     }
   );
+
+  it("creates one xAI endpoint with native Chat and Responses and model-specific reasoning levels", () => {
+    const providers = fromWizard("xai");
+    expect(providers).toHaveLength(1);
+    const [provider] = providers;
+    expect(provider).toMatchObject({
+      id: "xai-grok",
+      name: "xAI Grok",
+      providerType: "openai",
+      baseUrl: "https://api.grok.com/v1",
+      authHeader: "authorization",
+    });
+    const connection = modelConnection(provider);
+    expect(connection).toMatchObject({ platform: "xai", wire: "responses" });
+    const refs = collectCodexModelsFromProvider({ ...provider, enabled: true });
+    const models = buildCodexModelCatalogJson(refs).models;
+    expect(refs.map(m => m.slug)).toEqual(["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"]);
+    for (const model of models) {
+      expect(model).toHaveProperty("supports_parallel_tool_calls", true);
+    }
+    expect(models[2]).toMatchObject({
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
+    });
+    expect(models[3]).toMatchObject({
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }],
+    });
+    const base = defaultModelCapabilities("grok-4.7");
+    expect(
+      resolveModelCapabilities("grok-4.7", { ...connection, wire: "chat" }, base).parallelTools
+    ).toBe(true);
+    expect(
+      resolveModelCapabilities(
+        "grok-4.7",
+        modelConnection({ baseUrl: "https://example.org/v1" }),
+        base
+      ).parallelTools
+    ).toBeNull();
+  });
 
   it.each([
     ["intl", "api.z.ai"],

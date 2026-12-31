@@ -71,6 +71,7 @@ function support(scope: ToolScope, wire: PlatformRuleWire, preset: boolean | nul
 // Advertise only documented model + platform combinations; a matching ID on
 // an unrelated gateway is not enough. See docs/provider-presets.md.
 const partnerTools: Record<string, readonly string[]> = {
+  xai: ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"],
   glm: ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"],
   xiaomimimo: ["mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.6-pro-ultraspeed"],
   deepseek: ["deepseek-flash", "deepseek-v4-pro"],
@@ -85,6 +86,21 @@ const partnerTools: Record<string, readonly string[]> = {
     "gemini-3.5-flash-lite",
   ],
 };
+
+function partnerReasoningLevels(platform: string, id: string) {
+  if (platform === "deepseek" || id === "glm-5.4") {
+    return ["low", "high", "max"];
+  }
+  if (platform === "xai") {
+    if (id === "grok-4.3") {
+      return ["low", "medium"];
+    }
+    if (id === "grok-4.5") {
+      return ["low", "medium", "high"];
+    }
+  }
+  return undefined;
+}
 
 /** Catalog and UI use the expected Codex wire. The proxy passes the actual final wire.
  * Unknown means unverified, not a prohibition on a third-party gateway. */
@@ -111,6 +127,9 @@ export function resolveModelCapabilities(
     partner &&
     wire === "responses" &&
     (platform === "deepseek" || platform === "longcat" || id === "minimax-m4" || id === "glm-5.4");
+  const xaiParallel = partner && platform === "xai" && (wire === "chat" || wire === "responses");
+  const codexEfforts =
+    partner && wire === "responses" ? partnerReasoningLevels(platform, id) : undefined;
   const modelTools = support(
     global.tools,
     wire,
@@ -119,7 +138,7 @@ export function resolveModelCapabilities(
   const modelParallel = support(
     global.parallelTools,
     wire,
-    gptResponses || parallelResponses ? true : null
+    gptResponses || parallelResponses || xaiParallel ? true : null
   );
   const tools = requiresResponses ? false : (client.tools ?? modelTools);
   const parallelTools = tools === false ? false : (client.parallelTools ?? modelParallel);
@@ -137,11 +156,7 @@ export function resolveModelCapabilities(
     preferResponses: gpt6 && wire === "chat" && parallelTools === null,
     // Advertise and request parallel calls only with positive support.
     allowParallel: parallelTools === true,
-    // These vendors list low / high / max, not medium or xhigh, in their Codex guides.
-    codexEfforts:
-      partner && wire === "responses" && (platform === "deepseek" || id === "glm-5.4")
-        ? ["low", "high", "max"]
-        : undefined,
+    codexEfforts,
     canTryToolSearch,
     toolSearch: canTryToolSearch && client.toolSearch === true,
     gateway: gpt6 && connection.gateway,

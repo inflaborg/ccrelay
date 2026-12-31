@@ -796,6 +796,7 @@
       "glm": "智譜 GLM",
       "xiaomi": "シャオミ MiMo",
       "azure": "Azure OpenAI",
+      "xai": "xAI Grok",
       "minimax": "MiniMax",
       "longcat": "美団 LongCat",
       "geminiOpenai": "Gemini（AI Studio）",
