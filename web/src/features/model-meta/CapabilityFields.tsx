@@ -1,5 +1,12 @@
-import { useId } from "react";
-import { Checkbox } from "@/components/ui/checkbox";
+import { useId, useState } from "react";
+import { Tooltip } from "radix-ui";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useTranslation } from "react-i18next";
 import { Info, TriangleAlert } from "lucide-react";
 import {
@@ -12,6 +19,7 @@ import {
 } from "@ccrelay/model-meta";
 
 export const featureKeys = ["image", "reasoning", "tools", "parallelTools"] as const;
+const codexFeatureKeys = [...featureKeys, "toolSearch"] as const;
 type Resolved = ReturnType<typeof resolveModelCapabilities>;
 export const wireNames = {
   responses: "Responses API",
@@ -55,6 +63,40 @@ export function CapabilityNotice({ caps, target }: { caps: Resolved; target?: Mo
   );
 }
 
+function ToolSearchHint({ available }: { available: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip.Provider delayDuration={200}>
+      <Tooltip.Root disableHoverableContent open={open} onOpenChange={setOpen}>
+        <Tooltip.Trigger
+          type="button"
+          aria-label={`${t("modelMeta.toolSearch")} · supports_search_tool`}
+          className="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={event => {
+            event.preventDefault();
+            setOpen(true);
+          }}
+        >
+          <Info className="size-3.5" />
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content
+            sideOffset={5}
+            collisionPadding={12}
+            className="z-[110] max-w-64 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+          >
+            <code className="block mb-1 font-medium">supports_search_tool</code>
+            <span className="text-muted-foreground">
+              {t("modelMeta.toolSearchHint")} {!available && t("modelMeta.toolSearchPaused")}
+            </span>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Tooltip.Provider>
+  );
+}
+
 export function CapabilityFields({
   modelId,
   connection,
@@ -62,18 +104,16 @@ export function CapabilityFields({
   codex,
   bulkImage,
   change,
-  onToolSearchChange,
 }: {
   modelId: string;
   connection: ModelConnection;
   global: ModelCapabilities;
   codex?: CodexOverrides;
   bulkImage?: boolean;
-  onToolSearchChange?: (enabled: boolean) => void;
-  change: (key: (typeof featureKeys)[number], value: ToolScope) => void;
+  change: (key: (typeof codexFeatureKeys)[number], value: ToolScope) => void;
 }) {
   const { t } = useTranslation();
-  const hintId = useId();
+  const id = useId();
   const caps = resolveModelCapabilities(modelId, connection, global, codex, bulkImage);
   const state = (enabled: boolean | null) =>
     t(`modelMeta.${enabled === null ? "unknown" : enabled ? "available" : "unavailable"}`);
@@ -87,69 +127,71 @@ export function CapabilityFields({
         <span className="text-muted-foreground">{wireNames[connection.wire]}</span>
       </div>
       <div className="divide-y rounded-md border px-3">
-        {featureKeys.map(key => {
+        {(codex ? codexFeatureKeys : featureKeys).map(key => {
+          const search = key === "toolSearch";
           const tool = key === "tools" || key === "parallelTools";
-          const blocked =
-            tool && (caps.requiresResponses || (key === "parallelTools" && caps.tools === false));
-          const value = codex ? (codex[key] ?? "auto") : global[key];
+          const blocked = search
+            ? !caps.canTryToolSearch
+            : tool && (caps.requiresResponses || (key === "parallelTools" && caps.tools === false));
+          const value = search
+            ? codex?.toolSearch === true
+            : codex
+              ? (codex[key] ?? "auto")
+              : global[key];
+          const status = search ? (caps.canTryToolSearch ? null : false) : caps[key];
           const restricted = key === "reasoning" && caps.reasoning && caps.noReasoningWithTools;
           return (
-            <label
+            <div
               key={key}
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
             >
-              <span>{t(`modelMeta.${key}`)}</span>
-              <span
-                className={`row-start-2 sm:row-start-auto ${restricted || caps[key] === null ? "text-muted-foreground" : caps[key] ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}
-              >
-                {restricted ? t("modelMeta.limited") : state(caps[key])}
+              <span className="flex items-center gap-0.5">
+                <label htmlFor={`${id}-${key}`}>{t(`modelMeta.${key}`)}</label>
+                {search && <ToolSearchHint available={caps.canTryToolSearch} />}
               </span>
-              <select
-                aria-label={t(`modelMeta.${key}`)}
-                className="col-start-2 row-span-2 row-start-1 h-7 w-28 max-w-full rounded-md border border-input bg-background px-1.5 text-xs sm:col-start-3 sm:row-span-1 sm:w-36"
-                value={String(value)}
-                onChange={e => {
-                  const v = e.target.value;
-                  change(key, v === "true" || v === "false" ? v === "true" : (v as ToolScope));
-                }}
+              <span
+                className={`row-start-2 sm:row-start-auto ${restricted || status === null ? "text-muted-foreground" : status ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}
               >
-                {(codex || tool) && <option value="auto">{t("modelMeta.auto")}</option>}
-                <option value="true" disabled={!!codex && blocked}>
-                  {t(codex ? "modelMeta.on" : "modelMeta.supported")}
-                </option>
-                {!codex && tool && connection.wire !== "anthropic" && (
-                  <>
-                    <option value="responses">{t("modelMeta.responsesOnly")}</option>
-                    <option value="chat">{t("modelMeta.chatOnly")}</option>
-                  </>
-                )}
-                <option value="false">
-                  {t(codex ? "modelMeta.off" : "modelMeta.unsupported")}
-                </option>
-                {!codex && tool && <option value="unknown">{t("modelMeta.unknown")}</option>}
-              </select>
-            </label>
+                {restricted ? t("modelMeta.limited") : state(status)}
+              </span>
+              <Select
+                value={String(value)}
+                disabled={search && blocked && !value}
+                onValueChange={v =>
+                  change(key, v === "true" || v === "false" ? v === "true" : (v as ToolScope))
+                }
+              >
+                <SelectTrigger
+                  id={`${id}-${key}`}
+                  size="sm"
+                  className="col-start-2 row-span-2 row-start-1 w-28 max-w-full sm:col-start-3 sm:row-span-1 sm:w-36"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="z-[100]">
+                  {!search && (codex || tool) && (
+                    <SelectItem value="auto">{t("modelMeta.auto")}</SelectItem>
+                  )}
+                  <SelectItem value="true" disabled={!!codex && blocked}>
+                    {t(codex ? "modelMeta.on" : "modelMeta.supported")}
+                  </SelectItem>
+                  {!codex && tool && connection.wire !== "anthropic" && (
+                    <>
+                      <SelectItem value="responses">{t("modelMeta.responsesOnly")}</SelectItem>
+                      <SelectItem value="chat">{t("modelMeta.chatOnly")}</SelectItem>
+                    </>
+                  )}
+                  <SelectItem value="false">
+                    {t(codex ? "modelMeta.off" : "modelMeta.unsupported")}
+                  </SelectItem>
+                  {!codex && tool && (
+                    <SelectItem value="unknown">{t("modelMeta.unknown")}</SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
           );
         })}
-        {codex && onToolSearchChange && (
-          <div className="space-y-1 py-2.5">
-            <label className="flex items-center gap-2 font-medium">
-              <Checkbox
-                aria-describedby={hintId}
-                checked={codex.toolSearch === true}
-                disabled={!caps.canTryToolSearch && !codex.toolSearch}
-                onCheckedChange={value => onToolSearchChange(value === true)}
-              />
-              {t("modelMeta.toolSearch")}
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
-                {t("modelMeta.experimental")}
-              </span>
-            </label>
-            <p id={hintId} className="pl-6 text-[11px] leading-relaxed text-muted-foreground">
-              {t(caps.canTryToolSearch ? "modelMeta.toolSearchHint" : "modelMeta.toolSearchPaused")}
-            </p>
-          </div>
-        )}
       </div>
       <CapabilityNotice caps={caps} />
       {!codex && connection.wire !== "anthropic" && (

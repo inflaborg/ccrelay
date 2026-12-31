@@ -313,11 +313,11 @@ function ProfileEditor({
         global={global}
         codex={codex ? draft : undefined}
         bulkImage={bulkImage}
-        onToolSearchChange={enabled =>
-          enabled ? setDraft({ ...draft, toolSearch: true }) : inherit("toolSearch")
-        }
         change={(key, value) => {
-          if (!codex) setGlobal({ ...global, [key]: value });
+          if (key === "toolSearch") {
+            if (value === true) setDraft({ ...draft, toolSearch: true });
+            else inherit(key);
+          } else if (!codex) setGlobal({ ...global, [key]: value });
           else if (typeof value === "boolean") setDraft({ ...draft, [key]: value });
           else inherit(key);
         }}

@@ -46,11 +46,11 @@ The model picker shows the **expected upstream API for Codex**, not a live test 
 
 The catalog still supplies `supports_parallel_tool_calls` for compatible clients. [Codex v0.180.0](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/client.rs#L1525) sets `parallel_tool_calls` independently. CCRelay identifies Codex Responses traffic by its `originator` or `User-Agent` header, and applies per-client tool preferences before forwarding. If another proxy removes both identifiers, only the shared settings apply. This flag allows multiple tool calls in a response; it does not guarantee concurrent execution.
 
-### Load tools on demand (experimental)
+### Load tools on demand
 
 In **Client configuration → Codex → View & edit**, enable **Load tools on demand** for one provider and model, then save and restart Codex. This is off by default, including for existing profiles. It lets Codex defer some tool definitions to save context. It does not change `web_search` or `web_search_tool_type`.
 
-The saved `codex.toolSearch: true` sets `supports_search_tool` in the generated catalog only when using Responses with tool calls enabled. Switching to Chat or Messages suspends the setting without forgetting it. Provider compatibility is unverified; no probe is sent. If the provider rejects `tool_search` or tools disappear, uncheck this option and restart Codex. **Use model defaults** also clears this choice along with other Codex customizations.
+The saved `codex.toolSearch: true` sets `supports_search_tool` in the generated catalog only when using Responses with tool calls enabled. Switching to Chat or Messages suspends the setting without forgetting it. Provider compatibility is unverified; no probe is sent. If the provider rejects `tool_search` or tools disappear, turn this option off and restart Codex. **Use model defaults** also clears this choice along with other Codex customizations.
 
 ## How Codex calculates the budget
 
