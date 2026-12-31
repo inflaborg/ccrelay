@@ -213,7 +213,11 @@ export function WizardEndpointTest({
               >
                 <StatusGlyph line={line} />
                 <span className="truncate font-medium">
-                  {t(PROTOCOL_LABEL_KEY[line.providerType])}
+                  {t(
+                    line.nativeGemini
+                      ? "wizard.brand.geminiVertex"
+                      : PROTOCOL_LABEL_KEY[line.providerType]
+                  )}
                 </span>
               </span>
             ))}
@@ -225,7 +229,8 @@ export function WizardEndpointTest({
               .filter(line => line.status === "fail")
               .map(line => (
                 <p key={line.key}>
-                  {state.variants.length > 1 && `${t(PROTOCOL_LABEL_KEY[line.providerType])} · `}
+                  {state.variants.length > 1 &&
+                    `${t(line.nativeGemini ? "wizard.brand.geminiVertex" : PROTOCOL_LABEL_KEY[line.providerType])} · `}
                   {t(probeErrorKey(line.detail) ?? "wizard.test.fail", {
                     status: String(line.httpStatus ?? ""),
                   })}

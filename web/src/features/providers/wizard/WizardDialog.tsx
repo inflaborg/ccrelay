@@ -120,6 +120,7 @@ export function WizardDialog({
   const upstreamProbeEnabled =
     phase === "brand" &&
     preset !== null &&
+    preset.id !== "gemini-vertex" &&
     Boolean(resolvedBaseForProbe.trim()) &&
     Boolean(apiKey.trim());
 
@@ -427,7 +428,9 @@ export function WizardDialog({
                 customFirstModelId={customFirstModelId}
                 probeModels={useCustomModels ? null : upstreamModels.models}
                 disabled={busy}
-                onPickRules={() => setRuleTestOpen(true)}
+                onPickRules={
+                  preset?.id === "gemini-vertex" ? undefined : () => setRuleTestOpen(true)
+                }
                 onTestStarted={() => setProtocolDetectNonce(n => n + 1)}
               />
               <div className="ml-auto flex w-full shrink-0 flex-wrap justify-end gap-2 sm:w-auto">

@@ -2,6 +2,7 @@
  * Resolve a platform transform rule from a manual provider setting, hostname, and/or openaiCompat.
  */
 
+import { isGoogleAIPlatform } from "../../shared/googleAIPlatform";
 import type { OpenAICompat } from "../../types";
 import { isPlatformRuleId, isPlatformRuleSetting } from "../../shared/platformRules";
 import { normalizedHostnameFromBaseUrl } from "./hostname";
@@ -54,6 +55,9 @@ export function matchHostedToolRuleForBaseUrl(
     return ruleById(setting);
   }
 
+  if (isGoogleAIPlatform(baseUrl)) {
+    return ruleById("gemini");
+  }
   const hostname = normalizedHostnameFromBaseUrl(baseUrl);
   if (hostname) {
     for (const rule of PLATFORM_TRANSFORM_RULES) {

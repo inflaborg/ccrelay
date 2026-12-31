@@ -2,6 +2,7 @@
  * Request routing logic for CCRelay
  */
 
+import { isGoogleAIPlatform } from "../shared/googleAIPlatform";
 import type { Provider } from "../types";
 import { ConfigManager } from "../config";
 import { minimatch } from "../utils/helpers";
@@ -245,11 +246,20 @@ export function prepareProviderHeaders(
   }
 
   if (provider.mode === "inject") {
-    delete headers["authorization"];
-    delete headers["x-api-key"];
+    const vertex = isGoogleAIPlatform(provider.baseUrl);
+    for (const name of Object.keys(headers)) {
+      const lower = name.toLowerCase();
+      if (
+        lower === "authorization" ||
+        lower === "x-api-key" ||
+        (vertex && lower === "x-goog-api-key")
+      ) {
+        delete headers[name];
+      }
+    }
 
     if (provider.apiKey) {
-      const authHeader = provider.authHeader || "authorization";
+      const authHeader = vertex ? "x-goog-api-key" : provider.authHeader || "authorization";
       if (authHeader.toLowerCase() === "authorization") {
         headers["authorization"] = `Bearer ${provider.apiKey}`;
       } else if (authHeader.toLowerCase() === "x-api-key") {

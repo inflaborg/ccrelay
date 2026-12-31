@@ -2,6 +2,7 @@
  * Layer 3: hostname → outbound tools, messages; inbound Chat → Anthropic content shaping.
  */
 
+import { isGoogleAIPlatform } from "../../shared/googleAIPlatform";
 import type { AnthropicSseEventRow } from "./glm/anthropic-sse-emitter";
 
 import type { OpenAIMessage } from "../adapters/anthropic-to-openai-chat-request";
@@ -297,6 +298,10 @@ export function platformRequiresBufferedChatResponse(
   baseUrl: string,
   options: PlatformMatchOptions
 ): boolean {
+  // Native Gemini already emits structured thought and tool parts, not Chat thought tags.
+  if (isGoogleAIPlatform(baseUrl)) {
+    return false;
+  }
   if (platformBuffersChatContentForToolParse(baseUrl, options)) {
     return true;
   }

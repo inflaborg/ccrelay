@@ -88,6 +88,10 @@ export function WizardCredentials({
 
   const selectedIds = new Set(modelIdsText.split("\n").map(line => line.split(";")[0].trim()));
 
+  const optional = (preset.optionalModels ?? []).filter(
+    ({ id, hideWhen }) => !selectedIds.has(id) && !(hideWhen && selections[hideWhen])
+  );
+
   /** Custom list ON: show left reference only when fetch succeeded with ≥1 model */
   const showUpstreamReferenceColumn =
     useCustomModels &&
@@ -157,33 +161,37 @@ export function WizardCredentials({
         </div>
       ) : null}
 
-      <div className="space-y-2">
-        <div className="text-xs font-medium">{t("wizard.field.customModels")}</div>
-        <div
-          className="grid grid-cols-2 gap-2 sm:max-w-md"
-          role="radiogroup"
-          aria-label={t("wizard.field.customModels")}
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!useCustomModels}
-            className={cardButtonClass(!useCustomModels)}
-            onClick={() => onUseCustomModelsChange(false)}
+      {preset.id === "gemini-vertex" ? (
+        <p className="text-xs text-muted-foreground">{t("wizard.help.vertex")}</p>
+      ) : (
+        <div className="space-y-2">
+          <div className="text-xs font-medium">{t("wizard.field.customModels")}</div>
+          <div
+            className="grid grid-cols-2 gap-2 sm:max-w-md"
+            role="radiogroup"
+            aria-label={t("wizard.field.customModels")}
           >
-            {t("wizard.toggle.off")}
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={useCustomModels}
-            className={cardButtonClass(useCustomModels)}
-            onClick={() => onUseCustomModelsChange(true)}
-          >
-            {t("wizard.toggle.on")}
-          </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!useCustomModels}
+              className={cardButtonClass(!useCustomModels)}
+              onClick={() => onUseCustomModelsChange(false)}
+            >
+              {t("wizard.toggle.off")}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={useCustomModels}
+              className={cardButtonClass(useCustomModels)}
+              onClick={() => onUseCustomModelsChange(true)}
+            >
+              {t("wizard.toggle.on")}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {!useCustomModels ? (
         <div className="space-y-2 rounded-md border bg-muted/20 p-3">
@@ -282,10 +290,12 @@ export function WizardCredentials({
               onChange={e => onModelIdsTextChange(e.target.value)}
               placeholder={modelsPlaceholder || t("wizard.placeholder.models")}
             />
-            {preset.optionalModels?.map(({ id, noteKey, hideWhen }) =>
-              selectedIds.has(id) || (hideWhen && selections[hideWhen]) ? null : (
-                <div key={id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {optional.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] text-muted-foreground">{t(optional[0].noteKey)}</span>
+                {optional.map(({ id }) => (
                   <Button
+                    key={id}
                     type="button"
                     size="sm"
                     variant="outline"
@@ -301,9 +311,8 @@ export function WizardCredentials({
                     <Plus className="size-3" />
                     {id}
                   </Button>
-                  <span className="text-[11px] text-muted-foreground">{t(noteKey)}</span>
-                </div>
-              )
+                ))}
+              </div>
             )}
             <p className="text-[10px] text-muted-foreground">
               {t(preset.id === "azure-openai" ? "wizard.help.azureModels" : "wizard.help.models")}

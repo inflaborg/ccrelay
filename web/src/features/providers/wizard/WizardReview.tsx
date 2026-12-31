@@ -1,3 +1,4 @@
+import { isGoogleAIPlatform } from "@ccrelay/shared/googleAIPlatform";
 import { useTranslation } from "react-i18next";
 import { PROTOCOL_LABEL_KEY } from "./WizardEndpointTest";
 import type { AddProviderRequest } from "@/types/api";
@@ -35,7 +36,11 @@ export function WizardReview({ previewResult }: WizardReviewProps) {
             <div className="font-medium">{p.name}</div>
             <div className="text-muted-foreground font-mono mt-1">{p.id}</div>
             <div className="text-muted-foreground mt-0.5">
-              {t(PROTOCOL_LABEL_KEY[p.providerType])}
+              {t(
+                isGoogleAIPlatform(p.baseUrl)
+                  ? "wizard.brand.geminiVertex"
+                  : PROTOCOL_LABEL_KEY[p.providerType]
+              )}
             </div>
             <div className="text-muted-foreground truncate mt-0.5" title={p.baseUrl}>
               {p.baseUrl}

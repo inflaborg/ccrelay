@@ -3,6 +3,7 @@
  * Order is match order. `xiaomimimo` must stay before `xiaomimimo-token-plan`.
  */
 
+import { isGoogleAIPlatform } from "./googleAIPlatform";
 import {
   hostnameMatchesDomain,
   hostnameMatchesDomainOrSubdomain,
@@ -133,6 +134,9 @@ function catalogEntryMatches(hostname: string, entry: PlatformRuleCatalogEntry):
 
 /** First catalog entry whose hostname matches `baseUrl`. */
 export function detectPlatformRuleId(baseUrl: string): PlatformRuleId | undefined {
+  if (isGoogleAIPlatform(baseUrl)) {
+    return "gemini";
+  }
   const hostname = normalizedHostnameFromBaseUrl(baseUrl);
   if (!hostname) {
     return undefined;

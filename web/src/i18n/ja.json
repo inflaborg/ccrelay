@@ -798,7 +798,8 @@
       "azure": "Azure OpenAI",
       "minimax": "MiniMax",
       "longcat": "美団 LongCat",
-      "geminiOpenai": "Gemini（OpenAI 互換）",
+      "geminiOpenai": "Gemini（AI Studio）",
+      "geminiVertex": "Gemini（Vertex AI）",
       "deepseek": "DeepSeek",
       "astraflow": "Astraflow（UCloud）",
       "genericOpenaiCompat": "OpenAI 互換インターフェース"
@@ -828,6 +829,7 @@
       "claudeSupport": "Claude Cowork / Claude Code / Codex に対応"
     },
     "models": {
+      "checkAccess": "プロジェクトの権限を確認",
       "specialAccess": "別途申請が必要",
       "payAsYouGo": "従量課金のみ",
       "preview": "プレビュー版",
@@ -857,6 +859,7 @@
       "networkError": "ネットワークエラー",
       "authError": "認証失敗（{{status}}）",
       "serverError": "サーバーエラー（{{status}}）",
+      "vertexModel": "モデルが存在しないか、プロジェクトにアクセス権がありません（{{status}}）。モデル ID と権限を確認してください。",
       "creditsDepleted": "前払い残高がありません（{{status}}）。Google AI Studio でこのキーのプロジェクトの残高を確認してください。",
       "billing": "プロバイダーの残高と請求設定を確認してください（{{status}}）。",
       "methodBlocked": "生成リクエストがブロックされました（{{status}}）。API キーの制限とプロジェクトの権限を確認してください。",
@@ -871,6 +874,7 @@
       "models": "glm-5.4;GLM 5.4\nglm-5.3-flash;GLM 5.3 Flash"
     },
     "help": {
+      "vertex": "Google Cloud の AI Platform API キーを使用します。プロジェクト ID やリージョンは不要です。利用可能なモデルだけを残してください。",
       "azureModels": "デプロイ済みのモデルだけを残し、各行に「Azure のデプロイ名;表示名」を入力します。デプロイ名はモデル ID と異なる場合があります。",
       "azureEndpoint": "Azure OpenAI のベース URL。例: https://…cognitiveservices.azure.com/openai/v1",
       "customEndpoint": "上流のベース URL を貼り付けます（選んだプロトコルと一致させてください: OpenAI Chat または Anthropic Messages）。",

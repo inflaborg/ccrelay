@@ -1,3 +1,4 @@
+import { isGoogleAIPlatform } from "../../shared/googleAIPlatform";
 import { resolveAutomaticPlatformRule, type PlatformRuleWire } from "../../shared/platformRules";
 import type { AliasHashProtocol } from "../../shared/aliasHash";
 import type { CodexOverrides, ModelCapabilities } from "./profiles";
@@ -8,6 +9,7 @@ export type ModelConnection = {
   azure: boolean;
   gateway: boolean;
   platform?: string;
+  nativeGemini?: boolean;
 };
 
 /** Only expose protocol facts to the settings UI, never credentials or the provider URL. */
@@ -31,6 +33,7 @@ export function modelConnection(provider: {
           ? "chat"
           : "responses",
     ...(platform ? { platform } : {}),
+    ...(isGoogleAIPlatform(url) ? { nativeGemini: true } : {}),
     azure,
     gateway: !azure && !/^https:\/\/api\.openai\.com(?:\/|$)/i.test(url),
   };
@@ -73,7 +76,14 @@ const partnerTools: Record<string, readonly string[]> = {
   deepseek: ["deepseek-flash", "deepseek-v4-pro"],
   minimax: ["minimax-m4", "minimax-m4-highspeed", "minimax-m3.1-flash"],
   longcat: ["longcat-2.5", "longcat-2.6-flash-preview"],
-  gemini: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
+  gemini: [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-helium",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-3.5-flash-lite",
+  ],
 };
 
 /** Catalog and UI use the expected Codex wire. The proxy passes the actual final wire.

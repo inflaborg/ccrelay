@@ -13,6 +13,7 @@ import {
   type ProviderType,
 } from "../types";
 import { parseProvider } from "../config/provider-utils";
+import { isGoogleAIPlatform } from "../shared/googleAIPlatform";
 import { isOpenAIType } from "../converter";
 import type { ProxyServer } from "../server/handler";
 import type { RoutingContext } from "../server/request/context";
@@ -151,6 +152,9 @@ export async function executeWizardProbeModels(
     return { ok: false, errorCode: "format" };
   }
 
+  if (isGoogleAIPlatform(baseUrl)) {
+    return { ok: false, errorCode: "format" };
+  }
   const url = upstreamModelsRequestUrl(baseUrl, providerType);
   const headers: Record<string, string> = {
     accept: "application/json",
@@ -409,6 +413,9 @@ async function runSingleVariantTest(
   const provider = snapshotToTempProvider(v, apiKey);
   const routing = buildTempRouting(provider, apiKey);
   const processed = bodyProcessor.process(wizardProbeBody(modelId), routing, false);
+  if (processed.toolError) {
+    return { pass: false, detail: "format" };
+  }
   const outboundBody = ensureAnthropicOutboundMaxTokens(processed.body, routing.targetPath);
   const url = routing.targetUrl;
   const headers = headersForFetch(routing.headers);
@@ -418,7 +425,13 @@ async function runSingleVariantTest(
 
   let res: Response;
   try {
-    res = await fetch(url, { method: "POST", headers, body: outboundBody, signal });
+    res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: outboundBody,
+      signal,
+      ...(isGoogleAIPlatform(provider.baseUrl) ? { redirect: "error" as const } : {}),
+    });
   } catch (e) {
     const elapsed = Date.now() - start;
     if (e instanceof Error && e.name === "AbortError") {
@@ -438,13 +451,25 @@ async function runSingleVariantTest(
   if (status >= 400) {
     // Upstream bodies can contain keys and project IDs. Keep only a safe reason code.
     const text = await res.text().catch(() => "");
-    const detail = probeAccessIssue(status, text) ?? (status >= 500 ? "server" : "client");
+    const vertex = isGoogleAIPlatform(provider.baseUrl);
+    let detail = probeAccessIssue(status, text) ?? (status >= 500 ? "server" : "client");
+    if (vertex && status === 404) {
+      detail = "vertex_model";
+    } else if (vertex && status === 400 && /API_KEY_INVALID|API key not valid/i.test(text)) {
+      detail = "auth";
+    }
     log.warn(`[wizard/test] ${v.id}: ${detail} HTTP ${status} (${elapsed}ms)`);
     return { pass: false, httpStatus: status, detail };
   }
 
   if (status >= 200 && status < 300) {
     if (isJsonContentType(ct)) {
+      if (isGoogleAIPlatform(provider.baseUrl)) {
+        const reply = (await res.json().catch(() => null)) as { candidates?: unknown[] } | null;
+        if (!Array.isArray(reply?.candidates) || !reply.candidates.length) {
+          return { pass: false, httpStatus: status, detail: "format" };
+        }
+      }
       log.info(`[wizard/test] ${v.id}: pass HTTP ${status} (${elapsed}ms)`);
       return { pass: true, httpStatus: status };
     }

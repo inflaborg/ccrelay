@@ -150,6 +150,8 @@ Claude Code は次のリクエストから新しいプロバイダーを使い�
 
 プロバイダーウィザードには、Z.ai GLM、Xiaomi MiMo、DeepSeek、MiniMax、Google Gemini、Azure OpenAI、Meituan LongCat、Astraflow（UCloud）のプリセットがあります。その他の OpenAI / Anthropic 互換 API（たとえば Kimi、Qwen、OpenRouter、またはセルフホストのゲートウェイ）も、カスタムのベース URL で動作します。
 
+**Google Gemini：** AI Studio のキーには **Gemini（AI Studio）**、Google Cloud AI Platform の API キーには **Gemini（Vertex AI）** を選びます。Vertex プリセットはネイティブ Gemini API を使い、プロジェクト ID やリージョンの入力は不要です。まず Gemini 3.8 Flash で接続を確認し、権限に合わせて他のモデルを追加してください。
+
 ### プロバイダーの API（ホスト別）
 
 モデル ID と接続先は[プロバイダーのプリセット](docs/provider-presets.md)をご覧ください。 CCRelay は `baseUrl` のホスト名でプロバイダーを判別します。

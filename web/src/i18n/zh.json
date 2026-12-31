@@ -798,7 +798,8 @@
       "azure": "Azure OpenAI",
       "minimax": "MiniMax",
       "longcat": "美团 LongCat",
-      "geminiOpenai": "Gemini（OpenAI 兼容）",
+      "geminiOpenai": "Gemini（AI Studio）",
+      "geminiVertex": "Gemini（Vertex AI）",
       "deepseek": "DeepSeek（深度求索）",
       "astraflow": "Astraflow（优刻得）",
       "genericOpenaiCompat": "OpenAI 兼容接口"
@@ -828,6 +829,7 @@
       "claudeSupport": "支持 Claude Cowork / Claude Code / Codex"
     },
     "models": {
+      "checkAccess": "按项目权限添加",
       "specialAccess": "需单独申请",
       "payAsYouGo": "仅限按量付费",
       "preview": "预览版",
@@ -857,6 +859,7 @@
       "networkError": "网络错误",
       "authError": "鉴权失败（{{status}}）",
       "serverError": "服务端错误（{{status}}）",
+      "vertexModel": "模型不存在或当前项目无权使用（{{status}}）。请检查模型 ID 和访问权限。",
       "creditsDepleted": "预付余额已用完（{{status}}）。请在 Google AI Studio 检查此密钥所属项目的余额。",
       "billing": "请检查供应商账户的余额和账单设置（{{status}}）。",
       "methodBlocked": "生成请求被拦截（{{status}}）。请检查 API 密钥的接口限制和项目权限。",
@@ -871,6 +874,7 @@
       "models": "glm-5.4;GLM 5.4\nglm-5.3-flash;GLM 5.3 Flash"
     },
     "help": {
+      "vertex": "使用 Google Cloud 的 AI Platform API 密钥，无需填写项目 ID 或地区。请保留账户可用的模型。",
       "azureModels": "请只保留已部署的模型。每行填写「Azure 部署名称;显示名称」，部署名称可能与模型 ID 不同。",
       "azureEndpoint": "Azure OpenAI 基础 URL，例如 https://…cognitiveservices.azure.com/openai/v1",
       "customEndpoint": "填写上游基础 URL（需与所选协议一致：OpenAI Chat 或 Anthropic Messages）。",

@@ -5,6 +5,8 @@ export function probeErrorKey(detail?: string): string | undefined {
       return "wizard.test.timeout";
     case "network":
       return "wizard.test.networkError";
+    case "vertex_model":
+      return "wizard.test.vertexModel";
     case "auth":
       return "wizard.test.authError";
     case "credits_depleted":

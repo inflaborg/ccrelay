@@ -798,7 +798,8 @@
       "azure": "Azure OpenAI",
       "minimax": "MiniMax",
       "longcat": "메이투안 LongCat",
-      "geminiOpenai": "Gemini (OpenAI 호환)",
+      "geminiOpenai": "Gemini (AI Studio)",
+      "geminiVertex": "Gemini (Vertex AI)",
       "deepseek": "DeepSeek",
       "astraflow": "Astraflow (UCloud)",
       "genericOpenaiCompat": "OpenAI 호환 인터페이스"
@@ -828,6 +829,7 @@
       "claudeSupport": "Claude Cowork / Claude Code / Codex 지원"
     },
     "models": {
+      "checkAccess": "프로젝트 권한 확인",
       "specialAccess": "별도 신청 필요",
       "payAsYouGo": "종량제 전용",
       "preview": "미리 보기",
@@ -857,6 +859,7 @@
       "networkError": "네트워크 오류",
       "authError": "인증 실패 ({{status}})",
       "serverError": "서버 오류 ({{status}})",
+      "vertexModel": "모델이 없거나 프로젝트에 권한이 없습니다({{status}}). 모델 ID와 권한을 확인하세요.",
       "creditsDepleted": "선불 크레딧이 소진되었습니다({{status}}). Google AI Studio에서 키가 속한 프로젝트의 잔액을 확인하세요.",
       "billing": "제공자 계정의 잔액과 결제 설정을 확인하세요({{status}}).",
       "methodBlocked": "생성 요청이 차단되었습니다({{status}}). API 키 제한과 프로젝트 권한을 확인하세요.",
@@ -871,6 +874,7 @@
       "models": "glm-5.4;GLM 5.4\nglm-5.3-flash;GLM 5.3 Flash"
     },
     "help": {
+      "vertex": "Google Cloud AI Platform API 키를 사용하세요. 프로젝트 ID와 리전은 필요하지 않습니다. 계정에서 사용 가능한 모델만 남겨 두세요.",
       "azureModels": "배포한 모델만 남기고 한 줄에 하나씩 “Azure 배포 이름;표시 이름”을 입력하세요. 배포 이름은 모델 ID와 다를 수 있습니다.",
       "azureEndpoint": "Azure OpenAI 기본 URL. 예: https://…cognitiveservices.azure.com/openai/v1",
       "customEndpoint": "업스트림 기본 URL을 붙여 넣으세요 (선택한 프로토콜과 맞아야 합니다: OpenAI Chat 또는 Anthropic Messages).",

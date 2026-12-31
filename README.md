@@ -150,6 +150,8 @@ Yes. CCRelay is open source under the MIT License.
 
 The provider wizard includes presets for Z.ai GLM, Xiaomi MiMo, DeepSeek, MiniMax, Google Gemini, Azure OpenAI, Meituan LongCat, and Astraflow (UCloud). Any other OpenAI- or Anthropic-compatible API (for example Kimi, Qwen, OpenRouter, or a self-hosted gateway) works with a custom base URL.
 
+**Google Gemini:** Choose **Gemini (AI Studio)** for an AI Studio key or **Gemini (Vertex AI)** for a Google Cloud AI Platform API key. The Vertex preset uses the native Gemini API without a project ID or region. Start with Gemini 3.8 Flash and test the connection before adding optional models.
+
 ### Provider APIs by host
 
 See [provider presets](docs/provider-presets.md) for model IDs and endpoint details. CCRelay recognizes a provider by the hostname in its `baseUrl`.

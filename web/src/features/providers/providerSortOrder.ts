@@ -11,6 +11,7 @@ export const PARTNER_PRESET_DISPLAY_ORDER = [
   "longcat",
   "azure-openai",
   "gemini-openai",
+  "gemini-vertex",
   "astraflow",
 ] as const;
 

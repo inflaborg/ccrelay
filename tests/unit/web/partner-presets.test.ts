@@ -35,6 +35,7 @@ describe("partner model presets", () => {
     ["azure-openai", "gpt-6.3-astra", 1050000],
     ["minimax", "MiniMax-M4", 1000000],
     ["gemini-openai", "gemini-helium", 1048576],
+    ["gemini-vertex", "gemini-3.8-flash", 1048576],
     ["deepseek", "deepseek-flash", 1048576],
     ["longcat", "LongCat-2.5", 1048576],
   ] as const)(

@@ -279,6 +279,9 @@ async function probeOne(
   const probeProvider = providerForWire(provider, wire);
   const routing = buildDetectRouting(probeProvider, apiKey);
   const processed = bodyProcessor.process(detectProbeBody(modelId), routing, false);
+  if (processed.toolError) {
+    return { status: "unsupported", reason: "unsupported" };
+  }
   const url = routing.targetUrl;
   const headers = headersForFetch(routing.headers);
   try {

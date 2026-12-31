@@ -798,7 +798,8 @@
       "azure": "Azure OpenAI",
       "minimax": "MiniMax",
       "longcat": "Meituan LongCat",
-      "geminiOpenai": "Gemini (OpenAI-compatible)",
+      "geminiOpenai": "Gemini (AI Studio)",
+      "geminiVertex": "Gemini (Vertex AI)",
       "deepseek": "DeepSeek",
       "astraflow": "Astraflow (UCloud)",
       "genericOpenaiCompat": "OpenAI-compatible"
@@ -828,6 +829,7 @@
       "claudeSupport": "Support Claude Cowork / Claude Code / Codex"
     },
     "models": {
+      "checkAccess": "Check project access",
       "specialAccess": "Requires special access",
       "payAsYouGo": "Pay-as-you-go only",
       "preview": "Preview",
@@ -857,6 +859,7 @@
       "networkError": "Network error",
       "authError": "Auth failed ({{status}})",
       "serverError": "Server error ({{status}})",
+      "vertexModel": "Model not found or unavailable to this project ({{status}}). Check the model ID and access.",
       "creditsDepleted": "Prepaid credits depleted ({{status}}). Check the key’s project balance in Google AI Studio.",
       "billing": "Check the provider account balance and billing settings ({{status}}).",
       "methodBlocked": "Generation blocked ({{status}}). Check API key restrictions and project permissions.",
@@ -871,6 +874,7 @@
       "models": "glm-5.4;GLM 5.4\nglm-5.3-flash;GLM 5.3 Flash"
     },
     "help": {
+      "vertex": "Use a Google Cloud AI Platform API key. No project ID or region is required. Keep only models your account can access.",
       "azureModels": "Keep only deployed models. Enter one Azure deployment name;display name per line. Deployment names may differ from model IDs.",
       "azureEndpoint": "Your Azure OpenAI base URL, e.g. https://…cognitiveservices.azure.com/openai/v1",
       "customEndpoint": "Paste your upstream base URL (must match the protocol you chose: OpenAI Chat or Anthropic Messages).",

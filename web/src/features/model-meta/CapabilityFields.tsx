@@ -124,7 +124,9 @@ export function CapabilityFields({
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h4 className="font-medium">{t("modelMeta.features")}</h4>
-        <span className="text-muted-foreground">{wireNames[connection.wire]}</span>
+        <span className="text-muted-foreground">
+          {connection.nativeGemini ? "Gemini · Vertex AI" : wireNames[connection.wire]}
+        </span>
       </div>
       <div className="divide-y rounded-md border px-3">
         {(codex ? codexFeatureKeys : featureKeys).map(key => {
@@ -194,7 +196,7 @@ export function CapabilityFields({
         })}
       </div>
       <CapabilityNotice caps={caps} />
-      {!codex && connection.wire !== "anthropic" && (
+      {!codex && !connection.nativeGemini && connection.wire !== "anthropic" && (
         <details className="text-muted-foreground">
           <summary className="cursor-pointer py-1">{t("modelMeta.compare")}</summary>
           <table className="mt-1 w-full text-left text-[11px]">

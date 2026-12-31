@@ -1,3 +1,4 @@
+import { GOOGLE_AI_PLATFORM_BASE } from "@ccrelay/shared/googleAIPlatform";
 import type { PartnerPreset } from "./types";
 import { partnerPresetSortIndex } from "../providerSortOrder";
 
@@ -397,6 +398,35 @@ const PARTNER_PRESETS_LIST: PartnerPreset[] = [
         urlTemplate: "{fixedBaseUrl}",
         idSuffix: "openai",
         nameSuffix: "",
+      },
+    ],
+  },
+  {
+    id: "gemini-vertex",
+    nameKey: "wizard.brand.geminiVertex",
+    mode: "inject",
+    idPrefix: "gemini",
+    namePrefix: "Gemini-Vertex",
+    authHeader: "x-goog-api-key",
+    defaultModelIds: ["gemini-3.8-flash", "gemini-3.5-flash-lite;Gemini 3.5 Flash-Lite"],
+    optionalModels: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen"].map(
+      id => ({
+        id,
+        noteKey: "wizard.models.checkAccess",
+      })
+    ),
+    defaultCustomModels: true,
+    fixedBaseUrl: GOOGLE_AI_PLATFORM_BASE,
+    options: [],
+    segmentRules: [],
+    // Native generateContent is bridged at the Chat boundary for all clients.
+    variants: [
+      {
+        providerType: "openai_chat",
+        urlTemplate: "{fixedBaseUrl}",
+        idSuffix: "vertex",
+        nameSuffix: "",
+        overrides: { platformRule: "gemini" },
       },
     ],
   },
