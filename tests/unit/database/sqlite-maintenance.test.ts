@@ -53,7 +53,8 @@ describe.skipIf(!nodeSqlite)("runSqliteLogMaintenance", () => {
     db.exec(`PRAGMA auto_vacuum = ${autoVacuum}`);
     db.exec("PRAGMA journal_mode = WAL");
     db.exec(
-      `CREATE TABLE IF NOT EXISTS ${TABLE} (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, request_body BLOB)`
+      `CREATE TABLE IF NOT EXISTS ${TABLE} (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, request_body BLOB,
+        response_body BLOB, original_request_body BLOB, original_response_body BLOB)`
     );
     db.exec(`CREATE INDEX IF NOT EXISTS idx_ts ON ${TABLE}(timestamp)`);
     db.exec(
@@ -142,6 +143,50 @@ describe.skipIf(!nodeSqlite)("runSqliteLogMaintenance", () => {
     expect(pragma("freelist_count")).toBe(0);
     const newest = Number(db.prepare(`SELECT MAX(timestamp) AS t FROM ${TABLE}`).all()[0].t);
     expect(newest).toBe(now - 100_000 + 1199 * 10);
+  });
+
+  it("drops just one old request when a small database is one page over budget", async () => {
+    open("INCREMENTAL");
+    insertRows(12, { start: Date.now(), step: 0, bodyBytes: 128 * 1024 });
+    const maxSizeMB =
+      ((pragma("page_count") - pragma("freelist_count") - 1) * pragma("page_size")) / 1024 ** 2;
+    const report = await runSqliteLogMaintenance(
+      connFor(db),
+      { maxAgeDays: 0, maxRows: 0, maxSizeMB },
+      { allowFullVacuum: false }
+    );
+    expect(report.deletedBySize).toBe(1);
+    expect(db.prepare(`SELECT MIN(id) AS oldest FROM ${TABLE}`).all()[0].oldest).toBe(2);
+    expect(count(METRICS_TABLE)).toBe(12);
+  });
+
+  it("counts all four bodies and stops once a large old request frees enough space", async () => {
+    open("INCREMENTAL");
+    insertRows(8, { start: 100, step: 1, bodyBytes: 16 * 1024 });
+    insertRows(1, { start: 1, step: 1, bodyBytes: 256 * 1024 });
+    db.exec(`UPDATE ${TABLE} SET response_body = request_body, original_request_body = request_body,
+      original_response_body = request_body WHERE timestamp = 1`);
+    const report = await runSqliteLogMaintenance(
+      connFor(db),
+      { maxAgeDays: 0, maxRows: 0, maxSizeMB: 0.25 },
+      { allowFullVacuum: true }
+    );
+    expect(report.deletedBySize).toBe(1);
+    expect(db.prepare(`SELECT MIN(timestamp) AS oldest FROM ${TABLE}`).all()[0].oldest).toBe(100);
+  });
+
+  it("keeps the newest request even if it alone exceeds the size cap", async () => {
+    open("INCREMENTAL");
+    insertRows(3, { start: 1, step: 1, bodyBytes: 128 * 1024 });
+    const trim = () =>
+      runSqliteLogMaintenance(
+        connFor(db),
+        { maxAgeDays: 0, maxRows: 0, maxSizeMB: 0.1 },
+        { allowFullVacuum: true }
+      );
+    expect((await trim()).deletedBySize).toBe(2);
+    expect((await trim()).deletedBySize).toBe(0);
+    expect(db.prepare(`SELECT id FROM ${TABLE}`).all()).toEqual([{ id: 3 }]);
   });
 
   it("runs a one-off full VACUUM on legacy files with many free pages and enables incremental mode", async () => {

@@ -682,7 +682,7 @@ curl http://127.0.0.1:7575/openai/models \
 | `logging.maxBodyBytes` | `1048576` | ボディごとの最大保存バイト数。超えた分はマーカー付きで切り詰めます（0 = 無制限） |
 | `logging.retention.maxAgeDays` | `30` | この日数より古いログを削除します（0 = 保持） |
 | `logging.retention.maxRows` | `10000` | 保持するログの最大件数（0 = 無制限） |
-| `logging.retention.maxSizeMB` | `256` | SQLite のみ：データベースがこのサイズを超える間、最も古いログを削除します（0 = 無制限） |
+| `logging.retention.maxSizeMB` | `256` | SQLite のみ：上限を超えた分だけ古いログから削除し、最新の 1 件は残します（0 = 無制限） |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` または `"postgres"`                                                                   |
 
 `logging.enabled` は非推奨です。`storeBodies` が未設定の場合、フォールバックとして `enabled` が使われます。

@@ -49,6 +49,10 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 ### Fixed
 
+**Logs**
+
+- SQLite now trims old requests based on the space needed. Exceeding the size limit no longer wipes a short history of large requests, and the newest request is always kept during size cleanup.
+
 **UI**
 
 - Connection tests now distinguish depleted credits, blocked requests and rate limits from invalid API keys. Fetching a model list no longer implies that every listed model can generate replies.

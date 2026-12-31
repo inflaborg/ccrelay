@@ -682,7 +682,7 @@ curl http://127.0.0.1:7575/openai/models \
 | `logging.maxBodyBytes` | `1048576` | 본문당 최대 저장 바이트. 넘는 부분은 표시와 함께 잘립니다(0 = 제한 없음) |
 | `logging.retention.maxAgeDays` | `30` | 이 일수보다 오래된 로그를 삭제합니다(0 = 유지) |
 | `logging.retention.maxRows` | `10000` | 보관할 최대 로그 수(0 = 제한 없음) |
-| `logging.retention.maxSizeMB` | `256` | SQLite 전용: 데이터베이스가 이 크기를 넘는 동안 가장 오래된 로그를 삭제합니다(0 = 제한 없음) |
+| `logging.retention.maxSizeMB` | `256` | SQLite 전용: 용량 초과 시 필요한 만큼 오래된 로그부터 삭제하고 최신 로그 1건은 유지합니다(0 = 제한 없음) |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` 또는 `"postgres"`                                                                 |
 
 `logging.enabled`는 더 이상 쓰이지 않습니다. `storeBodies`가 설정되지 않으면 `enabled`가 폴백으로 사용됩니다.

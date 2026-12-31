@@ -682,7 +682,7 @@ curl http://127.0.0.1:7575/openai/models \
 | `logging.maxBodyBytes` | `1048576` | 每个正文的最大保存字节数，超出部分截断并加标记（0 = 无限制） |
 | `logging.retention.maxAgeDays` | `30` | 删除早于该天数的日志（0 = 不按时间删除） |
 | `logging.retention.maxRows` | `10000` | 最多保留的日志条数（0 = 无限制） |
-| `logging.retention.maxSizeMB` | `256` | 仅 SQLite：数据库超过该大小时删除最旧的日志（0 = 无限制） |
+| `logging.retention.maxSizeMB` | `256` | 仅 SQLite：超限时按需删除最旧的日志，保留最新一条（0 = 无限制） |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` 或 `"postgres"`                                           |
 
 `logging.enabled` 已弃用。未设置 `storeBodies` 时回退到 `enabled`。
