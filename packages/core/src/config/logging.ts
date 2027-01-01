@@ -44,6 +44,11 @@ export function resolveLogRetention(
   const r = logging?.retention;
   return {
     maxAgeDays: nonNegativeOr(r?.maxAgeDays, DEFAULT_LOG_RETENTION.maxAgeDays),
+    ...(typeof r?.metricsMaxAgeDays === "number" &&
+    r.metricsMaxAgeDays >= 0 &&
+    Number.isFinite(r.metricsMaxAgeDays)
+      ? { metricsMaxAgeDays: r.metricsMaxAgeDays }
+      : {}),
     maxRows: Math.floor(nonNegativeOr(r?.maxRows, DEFAULT_LOG_RETENTION.maxRows)),
     maxSizeMB: nonNegativeOr(r?.maxSizeMB, DEFAULT_LOG_RETENTION.maxSizeMB),
   };

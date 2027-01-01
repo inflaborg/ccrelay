@@ -1,3 +1,4 @@
+import type { StorageStatus } from "../shared/logStorage";
 /**
  * Database module for storing request/response logs
  * Exports business-level interface, delegates to driver implementations
@@ -64,6 +65,7 @@ export class LogDatabase {
   private maxBodyBytes = DEFAULT_LOG_MAX_BODY_BYTES;
   private maintenanceTimer: NodeJS.Timeout | null = null;
   private maintenanceRunning = false;
+  private readonly maintenanceHistory: StorageStatus["history"] = [];
 
   constructor(customDbPath?: string, driverConfig?: DatabaseDriverConfig) {
     // Determine default path
@@ -194,14 +196,37 @@ export class LogDatabase {
   }
 
   /** Run retention + space reclamation now (also runs on a timer while the leader holds the DB). */
-  async runMaintenance(): Promise<void> {
+  async storageStatus(): Promise<StorageStatus> {
+    if (!this.driver?.enabled) {
+      throw new Error("Database unavailable");
+    }
+    return {
+      ...(await this.driver.storageSummary()),
+      history: this.maintenanceHistory,
+      running: this.maintenanceRunning,
+    };
+  }
+
+  async runMaintenance(manual = false): Promise<void> {
     if (!this.driver?.enabled || this.maintenanceRunning) {
+      if (manual) {
+        throw new Error("Maintenance unavailable or already running");
+      }
       return;
     }
     this.maintenanceRunning = true;
     try {
-      await this.driver.cleanOldLogs(this.retention);
+      const result = await this.driver.cleanOldLogs(this.retention);
+      if (result) {
+        const entry = { time: Date.now(), manual, ...result };
+        this.maintenanceHistory.unshift(entry);
+        this.maintenanceHistory.splice(20);
+        this.log.info(`[LogDatabase] Maintenance ${JSON.stringify(entry)}`);
+      }
     } catch (err) {
+      if (manual) {
+        throw err;
+      }
       this.log.warn(
         `[LogDatabase] Maintenance failed: ${err instanceof Error ? err.message : String(err)}`
       );

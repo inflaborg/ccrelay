@@ -1,3 +1,4 @@
+import { ModelMatrix } from "@/features/model-meta/ModelMatrix";
 import { isGoogleAIPlatform } from "@ccrelay/shared/googleAIPlatform";
 import { GlobalModelDialog } from "@/features/model-meta/ModelMeta";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -104,6 +105,7 @@ export default function Providers() {
   const [coworkHelperOpen, setCoworkHelperOpen] = useState(false);
   const [coworkHelperKey, setCoworkHelperKey] = useState(0);
   const [formData, setFormData] = useState<AddProviderRequest>(DEFAULT_FORM);
+  const [matrix, setMatrix] = useState(false);
   const [metaProvider, setMetaProvider] = useState<string>();
   const [editingProvider, setEditingProvider] = useState<Provider | null>(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
@@ -303,6 +305,11 @@ export default function Providers() {
     refetchInterval: 30_000,
   });
 
+  const { data: usage } = useQuery({
+    queryKey: ["stats", "1d"],
+    queryFn: () => api.getStats("1d"),
+    staleTime: 30000,
+  });
   const catalogStats = catalog?.stats;
   const srActiveClass =
     "border-primary shadow-[inset_0_0_0_1px_var(--color-primary),0_0_0_2px_var(--color-primary)] dark:shadow-[inset_0_0_0_1px_var(--color-primary),0_0_0_2px_var(--color-primary)]";
@@ -578,29 +585,16 @@ export default function Providers() {
       ...(vertex ? { authHeader: "x-goog-api-key" } : {}),
       useCustomModelsList: formData.useCustomModelsList === true,
       customModelsList: formData.useCustomModelsList === true ? customLines : undefined,
-      openaiCompat: undefined,
-      platformRule: persistPlatformRule(
-        (formData.platformRule as PlatformRuleSetting | undefined) ?? "auto"
-      ),
+      modelMap: formData.modelMap ?? [],
+      platformRule: (formData.platformRule as PlatformRuleSetting | undefined) ?? "auto",
       singleLeadingSystem:
-        formData.providerType === "openai" || formData.providerType === "openai_chat"
-          ? formData.singleLeadingSystem === true
-            ? true
-            : undefined
-          : undefined,
+        (formData.providerType === "openai" || formData.providerType === "openai_chat") &&
+        formData.singleLeadingSystem === true,
     };
   };
 
   const saveProviderMutation = useMutation({
-    mutationFn: async (args: {
-      data: AddProviderRequest;
-      rename?: { oldId: string; newId: string };
-    }) => {
-      if (args.rename) {
-        await api.renameProvider(args.rename);
-      }
-      return api.addProvider(args.data);
-    },
+    mutationFn: (data: AddProviderRequest) => api.addProvider(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["providers"] });
       queryClient.invalidateQueries({ queryKey: ["status"] });
@@ -615,11 +609,8 @@ export default function Providers() {
       return;
     }
     saveProviderMutation.mutate({
-      data: dataToSubmit,
-      rename:
-        editingProvider && idChanged
-          ? { oldId: editingProvider.id, newId: dataToSubmit.id }
-          : undefined,
+      ...dataToSubmit,
+      previousId: editingProvider && idChanged ? editingProvider.id : undefined,
     });
   };
 
@@ -867,7 +858,7 @@ export default function Providers() {
   return (
     <div className="space-y-3">
       {/* Header with actions */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <div>
           <h2 className="text-base font-semibold tracking-tight">
             {selectMode
@@ -878,7 +869,7 @@ export default function Providers() {
             {selectMode ? t("providers.selectModeHint") : t("providers.subtitle")}
           </p>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1">
           {selectMode ? (
             <>
               <Button
@@ -937,6 +928,14 @@ export default function Providers() {
                 <RotateCw
                   className={`h-3.5 w-3.5 ${reloadMutation.isPending ? "animate-spin" : ""}`}
                 />
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => setMatrix(true)}
+              >
+                {t("diagnostics.matrix")}
               </Button>
               <input
                 ref={fileInputRef}
@@ -1124,6 +1123,7 @@ export default function Providers() {
           ) : (
             providers.map(provider => {
               const isActive = !srEnabled && provider.active;
+              const health = usage?.health?.[provider.id];
               const isSelected = selectedIds.has(provider.id);
               const isPending = !selectMode && pendingProviderId === provider.id;
               const canPick = !selectMode && provider.enabled;
@@ -1243,6 +1243,21 @@ export default function Providers() {
                             {provider.baseUrl || t("common.na")}
                           </span>
                         </div>
+                        <div
+                          className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground"
+                          title={
+                            health?.lastUsed
+                              ? new Date(health.lastUsed).toLocaleString()
+                              : undefined
+                          }
+                        >
+                          <span>{t("diagnostics.success")}</span>
+                          <span className="tabular-nums">
+                            {health?.completed
+                              ? `${Math.round((health.succeeded * 1000) / health.completed) / 10}% · ${health.completed} · TTFB ${health.avgTtfb ? health.avgTtfb + "ms" : "—"}`
+                              : "—"}
+                          </span>
+                        </div>
                       </CardContent>
                       <div className="mt-auto flex min-h-7 items-center justify-between gap-1 border-t border-border/50 px-3 py-1.5">
                         {isActive ? (
@@ -1339,6 +1354,13 @@ export default function Providers() {
         </Card>
       )}
 
+      {matrix && (
+        <ModelMatrix
+          providers={providers}
+          entries={catalog?.entries ?? []}
+          onClose={() => setMatrix(false)}
+        />
+      )}
       {metaProvider && (
         <GlobalModelDialog providerId={metaProvider} onClose={() => setMetaProvider(undefined)} />
       )}

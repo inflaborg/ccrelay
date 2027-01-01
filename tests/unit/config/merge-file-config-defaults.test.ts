@@ -136,12 +136,12 @@ describe("mergeFileConfigWithDefaults", () => {
     expect(merged.concurrency?.requestTimeout).toBe(0);
   });
 
-  it("keeps bundled storeBodies when user only has deprecated logging.enabled", () => {
+  it("honors the legacy opt-out before applying the bundled logging default", () => {
     const defaults = getDefaultConfig();
     const merged = mergeFileConfigWithDefaults(defaults, {
       logging: { enabled: false },
     });
-    expect(merged.logging?.storeBodies).toBe(true);
+    expect(merged.logging?.storeBodies).toBe(false);
     expect(merged.logging?.enabled).toBe(false);
   });
 

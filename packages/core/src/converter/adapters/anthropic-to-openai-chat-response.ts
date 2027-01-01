@@ -1,3 +1,4 @@
+import { chatUsage } from "../../shared/tokenUsage";
 /**
  * Anthropic Messages non-streaming JSON response -> OpenAI chat.completion JSON
  * Inverse of openai-to-anthropic convertResponseToAnthropic
@@ -39,20 +40,7 @@ export function convertAnthropicResponseToOpenAI(
     created: Math.floor(Date.now() / 1000),
     model,
     choices: [choice],
-    usage: anthropic.usage
-      ? {
-          prompt_tokens:
-            (anthropic.usage.input_tokens || 0) + (anthropic.usage.cache_read_input_tokens || 0),
-          completion_tokens: anthropic.usage.output_tokens || 0,
-          total_tokens:
-            (anthropic.usage.input_tokens || 0) +
-            (anthropic.usage.output_tokens || 0) +
-            (anthropic.usage.cache_read_input_tokens || 0),
-          prompt_tokens_details: {
-            cached_tokens: anthropic.usage.cache_read_input_tokens || 0,
-          },
-        }
-      : undefined,
+    usage: anthropic.usage ? chatUsage(anthropic.usage) : undefined,
   };
 }
 

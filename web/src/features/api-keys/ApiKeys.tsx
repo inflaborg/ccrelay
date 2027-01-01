@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import { formatTokenCount } from "@/lib/tokenCount";
+import { formatTokenCount, totalTokens } from "@/lib/tokenCount";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -324,9 +324,7 @@ export default function ApiKeys() {
                           className="underline-offset-2 hover:underline"
                           onClick={() => setUsageTarget(item)}
                         >
-                          {formatTokenCount(
-                            item.totalInputTokens + item.totalOutputTokens + item.totalCacheTokens
-                          )}
+                          {formatTokenCount(totalTokens(item))}
                         </button>
                       </td>
                       <td className="p-2">{formatLastUsed(item.lastUsed, t("apiKeys.never"))}</td>

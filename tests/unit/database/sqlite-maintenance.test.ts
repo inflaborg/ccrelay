@@ -123,6 +123,18 @@ describe.skipIf(!nodeSqlite)("runSqliteLogMaintenance", () => {
     expect(oldest).toBe(now - 1000 + 30 * 10);
   });
 
+  it("honors maxRows even when all timestamps tie", async () => {
+    open("INCREMENTAL");
+    insertRows(5, { start: Date.now(), step: 0 });
+    const report = await runSqliteLogMaintenance(
+      connFor(db),
+      { maxRows: 2, maxSizeMB: 0, maxAgeDays: 0 },
+      { allowFullVacuum: false }
+    );
+    expect(report.deletedByRows).toBe(3);
+    expect(db.prepare(`SELECT id FROM ${TABLE} ORDER BY id`).all()).toEqual([{ id: 4 }, { id: 5 }]);
+  });
+
   it("drops the oldest rows until live data fits maxSizeMB, then reclaims pages", async () => {
     open("INCREMENTAL");
     const now = Date.now();

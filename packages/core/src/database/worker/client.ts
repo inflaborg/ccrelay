@@ -1,3 +1,4 @@
+import type { RetentionReport, StorageSummary } from "../../shared/logStorage";
 /**
  * Database Worker Client - Main thread client for communicating with database worker
  *
@@ -51,6 +52,7 @@ type WorkerMessageType =
   | "getProviderStats"
   | "getApiKeyUsage"
   | "getApiKeyStats"
+  | "storageSummary"
   | "cleanOldLogs"
   | "forceFlush";
 
@@ -187,6 +189,7 @@ export class DatabaseWorkerClient implements DatabaseDriver {
       await this.send("init", {
         config: this.config,
         migrationChoice: "migrate" as LogDbMigrationChoice,
+        logsEnabled: this._logsEnabled,
       });
       this._enabled = true;
       this.workerRestartCount = 0;
@@ -510,8 +513,11 @@ export class DatabaseWorkerClient implements DatabaseDriver {
    * Retention + space reclamation in the worker thread. A one-off VACUUM on a large file
    * can take minutes, so this waits longer than ordinary operations.
    */
-  async cleanOldLogs(policy?: LogRetentionPolicy): Promise<void> {
-    await this.send("cleanOldLogs", { policy }, MAINTENANCE_TIMEOUT_MS);
+  async storageSummary(): Promise<StorageSummary> {
+    return this.send("storageSummary");
+  }
+  async cleanOldLogs(policy?: LogRetentionPolicy): Promise<RetentionReport | void> {
+    return this.send("cleanOldLogs", { policy }, MAINTENANCE_TIMEOUT_MS);
   }
 
   /**

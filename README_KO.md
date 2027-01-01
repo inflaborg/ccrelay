@@ -115,6 +115,13 @@ CCRelay에 제공자를 추가한 다음 **클라이언트 구성 → Claude Des
 **`settings.json`이나 `config.toml`을 손으로 고치지 않아도 되는 데스크톱 도구가 있나요?**
 있습니다. **적용**을 클릭하면 CCRelay 데스크톱 앱이 Claude Code, Claude Desktop, Codex의 설정을 쓰고, **복원**이 되돌립니다.
 
+**다른 설정을 유지하면서 CCRelay 연결을 해제하려면 어떻게 하나요?**
+**클라이언트 설정 → 복원**에서 **연결 전 설정으로 복원**을 선택하면 현재 값이 CCRelay가 마지막으로 쓴 값과 같은 설정만 되돌립니다. 나중에 추가, 수정 또는 삭제한 내용은 유지되며 백업으로 파일 전체를 덮어쓰지 않습니다.
+
+백업이 없어도 **공식 모델로 전환**을 선택할 수 있습니다. 관련 설정을 확인한 후 클라이언트를 다시 시작하세요. 백업할 때 이미 CCRelay를 사용 중이었다면 이후 변경만 취소할 수 있고 연결 전 상태로 돌아갈 수는 없습니다.
+
+`~/.ccrelay/backups/clients/`의 로컬 백업에는 API 키가 포함될 수 있습니다. 공유하지 마세요.
+
 **제공자에 OpenAI 호환 API만 있습니다. Claude Code가 쓸 수 있나요?**
 쓸 수 있습니다. CCRelay는 Claude Code의 Anthropic 요청을 OpenAI Chat Completions 또는 Responses로 바꾸고, 도구 호출을 포함해 응답을 다시 변환합니다.
 
@@ -311,7 +318,7 @@ claude
 
 ### Claude Desktop(서드파티 추론과 Cowork)
 
-**클라이언트 구성 → Claude Desktop → 적용**(macOS와 Windows)은 Claude Desktop을 CCRelay를 거친 서드파티 추론으로 바꿉니다. 게이트웨이 URL은 `http://127.0.0.1:7575/anthropic`, 자리 표시자 API 키, `x-ccrelay-model-alias` 헤더입니다. 그 뒤 Claude Desktop을 다시 시작합니다. **복원**은 Claude Desktop을 자사 모드로 되돌립니다.
+**클라이언트 구성 → Claude Desktop → 적용**(macOS와 Windows)은 Claude Desktop을 CCRelay를 거친 서드파티 추론으로 바꿉니다. 게이트웨이 URL은 `http://127.0.0.1:7575/anthropic`, 자리 표시자 API 키, `x-ccrelay-model-alias` 헤더입니다. 그 뒤 Claude Desktop을 다시 시작합니다. **공식 모델로 전환**은 프로필 목록을 삭제하지 않고 Claude Desktop을 공식 모드로 되돌립니다.
 
 직접 설정하려면 Claude Desktop에서 **서드파티 추론 구성**을 열고, 위의 게이트웨이 URL을 설정하고, 아무 API 키나 입력한 다음 `x-ccrelay-model-alias` 헤더를 추가합니다. 서드파티 모델 이름에는 Claude 형식 별칭이 필요합니다. [Claude Desktop / Cowork 모델 ID 제한](#claude-desktop--cowork-모델-id-제한)을 보십시오.
 
@@ -504,8 +511,8 @@ gemini:
 | **제공자** | 제공자를 추가하고 편집합니다. 카드를 클릭한 다음 **적용**을 누르면 바뀝니다. **선택**으로 내보내거나 삭제합니다. |
 | **기능** | Tavily 또는 Parallel로 로컬 웹 검색을 설정합니다. [외부 웹 검색](#외부-웹-검색)을 보십시오. |
 | **API 키** | 키를 만들고, 쓸 수 있는 제공자를 제한하고, 키별 사용량을 봅니다. 기본값은 꺼짐입니다. [API 키](#api-키)를 보십시오. |
-| **로그** | 각 요청과 응답을 살펴보고, 고른 행을 zip으로 내보냅니다. 로깅이 꺼져 있으면 숨겨집니다. |
-| **설정** | `config.yaml` 설정을 편집합니다. 라우팅과 동시성은 저장하면 적용됩니다. 서버와 로깅 변경은 다시 시작해야 합니다. |
+| **로그** | 요청과 응답을 페이지별로 확인하고 여러 페이지에서 선택한 최대 100개 행을 zip으로 내보냅니다. 로깅이 꺼져 있으면 숨겨집니다. |
+| **설정** | `config.yaml`을 편집합니다. 라우팅, 동시성, 로그 본문 및 보관 설정은 저장 시 적용됩니다. 서버 주소나 데이터베이스를 변경한 후에는 다시 시작하세요. |
 
 > **참고**: 브라우저에서 `http://127.0.0.1:7575/ccrelay/`를 직접 열어서는 대시보드에 들어갈 수 없습니다. 접근은 내부 헤더를 포함하는 VS Code 확장 또는 데스크톱 앱에서 온 요청으로 제한됩니다. 확장 명령이나 데스크톱 트레이 메뉴로 대시보드를 여십시오.
 
@@ -681,13 +688,14 @@ curl http://127.0.0.1:7575/openai/models \
 | `logging.storeBodies`    | `true`     | 로그 탭에 요청/응답 본문을 저장합니다. 토큰과 성능 지표는 따로 기록됩니다                    |
 | `logging.maxBodyBytes` | `1048576` | 본문당 저장 한도(바이트, 0 = 제한 없음). 설정 → 로그에서 MiB 단위로 조정합니다. 한도를 넘는 요청은 최근 메시지를 우선 저장합니다. |
 | `logging.retention.maxAgeDays` | `30` | 이 일수보다 오래된 로그를 삭제합니다(0 = 유지) |
+| `logging.retention.metricsMaxAgeDays` | `maxAgeDays` | 사용량 및 성능 지표 보관 일수(0 = 무기한 보관) |
 | `logging.retention.maxRows` | `10000` | 보관할 최대 로그 수(0 = 제한 없음) |
 | `logging.retention.maxSizeMB` | `256` | SQLite 전용: 용량 초과 시 필요한 만큼 오래된 로그부터 삭제하고 최신 로그 1건은 유지합니다(0 = 제한 없음) |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` 또는 `"postgres"`                                                                 |
 
 `logging.enabled`는 더 이상 쓰이지 않습니다. `storeBodies`가 설정되지 않으면 `enabled`가 폴백으로 사용됩니다.
 
-보관 규칙은 시작 약 1분 뒤 적용되고 이후 1시간마다 실행됩니다. SQLite 파일은 정리 후 백그라운드에서 줄어듭니다.
+보관 규칙은 시작 약 1분 뒤 적용되고 이후 1시간마다 실행됩니다. SQLite 파일은 정리 후 백그라운드에서 줄어듭니다. **설정 → 로그**에서 저장 공간 사용량을 확인하고 저장된 제한에 따라 수동으로 정리할 수도 있습니다.
 
 **SQLite:**
 

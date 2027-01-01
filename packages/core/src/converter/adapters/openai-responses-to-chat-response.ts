@@ -1,3 +1,4 @@
+import { chatUsage } from "../../shared/tokenUsage";
 /**
  * OpenAI Responses API JSON → Chat Completions JSON.
  * Used when the client spoke Chat (or Claude, via Chat) and the upstream replied in Responses.
@@ -137,10 +138,7 @@ function mapUsage(usage: unknown): OpenAIChatCompletionResponse["usage"] | undef
   if (!u) {
     return undefined;
   }
-  const prompt = finiteNumber(u.input_tokens) ?? finiteNumber(u.prompt_tokens) ?? 0;
-  const completion = finiteNumber(u.output_tokens) ?? finiteNumber(u.completion_tokens) ?? 0;
-  const total = finiteNumber(u.total_tokens) ?? prompt + completion;
-  return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: total };
+  return chatUsage(u);
 }
 
 /** Convert a completed Responses API object into a Chat Completions `chat.completion`. */

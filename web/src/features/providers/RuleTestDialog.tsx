@@ -25,7 +25,7 @@ export interface RuleTestDialogProps {
   providerId?: string;
   modelIds: string[];
   fingerprint: string;
-  onAdopt: (rule: PlatformRuleSetting) => void;
+  onAdopt?: (rule: PlatformRuleSetting) => void;
 }
 
 export function RuleTestDialog({
@@ -203,7 +203,7 @@ export function RuleTestDialog({
                   {t("providers.ruleTest.stale")}
                 </p>
               ) : null}
-              <details className="rounded-md border border-border/60 px-3 py-2">
+              <details open={!onAdopt} className="rounded-md border border-border/60 px-3 py-2">
                 <summary className="cursor-pointer text-xs font-medium">
                   {t("providers.ruleTest.details")}
                 </summary>
@@ -254,7 +254,7 @@ export function RuleTestDialog({
             >
               {t("providers.ruleTest.start")}
             </Button>
-          ) : (
+          ) : onAdopt ? (
             <Button
               type="button"
               size="sm"
@@ -270,7 +270,7 @@ export function RuleTestDialog({
             >
               {t("providers.ruleTest.useRule")}
             </Button>
-          )}
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -16,7 +16,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { formatTokenCount } from "@/lib/tokenCount";
+import { formatTokenCount, totalTokens } from "@/lib/tokenCount";
 import { api } from "@/api/client";
 import type { ApiKeyListItem, StatsRange } from "@/types/api";
 
@@ -62,7 +62,7 @@ export function ApiKeyUsageDialog({
     ? data.modelBreakdown.slice(0, 12).map(row => ({
         model: row.model === UNKNOWN_MODEL ? t("dashboard.providerDetail.unknownModel") : row.model,
         count: row.count,
-        tokens: row.totalInputTokens + row.totalOutputTokens + row.totalCacheTokens,
+        tokens: totalTokens(row),
       }))
     : [];
 
@@ -190,9 +190,7 @@ export function ApiKeyUsageDialog({
                 />
                 <SummaryStat
                   label={t("apiKeys.col.tokens")}
-                  value={formatTokenCount(
-                    data.totalInputTokens + data.totalOutputTokens + data.totalCacheTokens
-                  )}
+                  value={formatTokenCount(totalTokens(data))}
                 />
               </div>
 

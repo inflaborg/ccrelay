@@ -205,6 +205,11 @@ export default function Dashboard() {
                   ) : null}
                 </div>
 
+                {status?.configError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t("dashboard.configError")} {status.configError}
+                  </p>
+                )}
                 <div className="border-t border-border pt-3 grid grid-cols-2 gap-4">
                   <div className="min-w-0">
                     <p className="text-[10px] text-muted-foreground mb-1">
@@ -244,6 +249,20 @@ export default function Dashboard() {
                                 </>
                               ) : null}
                             </p>
+                            {errorCount > 0 && stats?.health && (
+                              <p className="text-[10px] text-muted-foreground">
+                                HTTP 429:{" "}
+                                {Object.values(stats.health).reduce(
+                                  (sum, h) => sum + h.rateLimited,
+                                  0
+                                )}{" "}
+                                · 5xx:{" "}
+                                {Object.values(stats.health).reduce(
+                                  (sum, h) => sum + h.serverErrors,
+                                  0
+                                )}
+                              </p>
+                            )}
                             <div
                               className="mt-1.5 h-1 rounded-full bg-muted overflow-hidden"
                               role="presentation"
@@ -309,6 +328,21 @@ export default function Dashboard() {
                       </span>
                       <span className="text-xs font-medium">
                         {formatDuration(stats?.p90Duration || 0)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 text-xs">
+                      <span className="text-muted-foreground">P95 / P99</span>
+                      <span>
+                        {stats?.p95Duration ? formatDuration(stats.p95Duration) : "—"} /{" "}
+                        {stats?.p99Duration ? formatDuration(stats.p99Duration) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                      <span className="text-muted-foreground">TTFB · P50 / P95 / P99</span>
+                      <span>
+                        {[stats?.p50Ttfb, stats?.p95Ttfb, stats?.p99Ttfb]
+                          .map(n => (n ? formatDuration(n) : "—"))
+                          .join(" / ")}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">

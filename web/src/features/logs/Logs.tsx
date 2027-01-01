@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { memo, useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { memo, useRef, useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -30,10 +30,11 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { InfiniteTable, type InfiniteTableColumn } from "@/components/ui/infinite-table";
+import { LogTable, type LogColumn } from "./LogTable";
+import { LogPagination } from "./LogPagination";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { formatTokenCount } from "@/lib/tokenCount";
-import { api, type LogEntry } from "@/api/client";
+import { api } from "@/api/client";
 import {
   effectiveGenMs,
   effectiveTtfb,
@@ -45,10 +46,11 @@ import { formatServiceMetaForDetail, formatServiceMetaSummary } from "./service-
 import { isRequestPreview } from "@ccrelay/shared/logRequest";
 import { analyzeLogRequest } from "./requestAnalysis";
 import { formatJson, reconstructResponseStructuredJson } from "./log-analysis";
-import { logExportFilename, logExportZipEntries, MAX_LOG_EXPORT_IDS } from "./log-export";
-import { zipFiles } from "@/lib/zip";
+import { logExportFilename, MAX_LOG_EXPORT_IDS } from "./log-export";
+import { exportBatches } from "./batchExport";
+import { RequestTimeline, RequestDiff } from "./RequestViews";
+import { requestDiff } from "./requestViewData";
 
-const PAGE_SIZE = 50;
 // Large tool transcripts should not be highlighted again on every stats refresh.
 const LogMarkdown = memo(MarkdownViewer);
 
@@ -108,25 +110,21 @@ export default function Logs() {
   const [responseBodyCollapsed, setResponseBodyCollapsed] = useState(false);
   const [copiedSection, setCopiedSection] = useState<"request" | "response" | null>(null);
   const [requestTab, setRequestTab] = useState<
-    "analysis" | "tools" | "converted" | "original" | "headers"
+    "analysis" | "timeline" | "diff" | "tools" | "converted" | "original" | "headers"
   >("analysis");
   const [responseTab, setResponseTab] = useState<"analysis" | "converted" | "original" | "headers">(
     "analysis"
   );
-  const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [endTime, setEndTime] = useState<number>();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const exportRef = useRef<AbortController | null>(null);
+  useEffect(() => () => exportRef.current?.abort(), []);
+  const [exportProgress, setExportProgress] = useState(0);
+  const [exportTotal, setExportTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
-
-  // Use ref for stable data access in callbacks
-  const stateRef = useRef({
-    allLogs: [] as LogEntry[],
-    totalCount: 0,
-    isLoadingMore: false,
-    lastLogId: null as number | null,
-  });
-
-  const [, forceUpdate] = useState({});
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -138,185 +136,59 @@ export default function Logs() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [selectedLogId]);
 
-  // Expose state for render
-  const allLogs = stateRef.current.allLogs;
-  const totalCount = stateRef.current.totalCount;
-  const isLoadingMore = stateRef.current.isLoadingMore;
+  const offset = (page - 1) * pageSize;
+  const { data, isFetching, isPlaceholderData, isError } = useQuery({
+    queryKey: ["logs", filter, pageSize, offset, endTime],
+    queryFn: () => api.getLogs({ ...filter, limit: pageSize, offset, endTime }),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+  const total = data?.total ?? 0;
+  const pages = data ? Math.max(1, Math.ceil(total / pageSize)) : page;
+  const logs = !isPlaceholderData && data ? data.logs : [];
 
-  const setState = (updater: (state: typeof stateRef.current) => typeof stateRef.current) => {
-    stateRef.current = updater(stateRef.current);
-    forceUpdate({});
+  // A retention pass or another client may have removed the last page.
+  if (data && !isFetching && !isPlaceholderData && page > pages) {
+    setPage(pages);
+    if (pages === 1) setEndTime(undefined);
+  }
+
+  const changePage = (next: number) => {
+    // Freeze the upper bound while paging back so new traffic doesn't shift offsets.
+    if (next === 1) setEndTime(undefined);
+    else if (page === 1) setEndTime(logs[0]?.timestamp);
+    setPage(next);
   };
 
-  // Reset accumulated logs when filter changes
-  const handleFilterChange = (key: string, value: unknown) => {
-    console.log("[Logs] Filter changed, resetting data", key, value);
-    setState(state => ({
-      ...state,
-      allLogs: [],
-      totalCount: 0,
-      lastLogId: null,
-    }));
+  const resetList = () => {
+    changePage(1);
     setSelectedIds(new Set());
     setExportError(null);
+  };
+
+  const handleFilterChange = (key: string, value: unknown) => {
+    resetList();
     setFilter({ ...filter, [key]: value || undefined });
   };
 
-  const currentOffset = allLogs.length;
-
-  const { data: logsData, isLoading } = useQuery({
-    queryKey: ["logs", filter, currentOffset],
-    queryFn: () => {
-      console.log("[Logs] Fetching logs with offset:", currentOffset);
-      return api.getLogs({
-        ...filter,
-        limit: PAGE_SIZE,
-        offset: currentOffset,
-      });
-    },
-    enabled: currentOffset === 0,
-    staleTime: 0,
-  });
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    setSelectedIds(new Set());
-    setExportError(null);
-    setState(state => ({
-      ...state,
-      allLogs: [],
-      totalCount: 0,
-      lastLogId: null,
-      isLoadingMore: false,
-    }));
-    try {
-      await queryClient.invalidateQueries({ queryKey: ["logs"] });
-      const result = await queryClient.fetchQuery({
-        queryKey: ["logs", filter, 0],
-        queryFn: () =>
-          api.getLogs({
-            ...filter,
-            limit: PAGE_SIZE,
-            offset: 0,
-          }),
-        staleTime: 0,
-      });
-      setState(state => ({
-        ...state,
-        allLogs: result.logs,
-        totalCount: result.total,
-        lastLogId: result.logs[result.logs.length - 1]?.id ?? null,
-        isLoadingMore: false,
-      }));
-      await queryClient.invalidateQueries({ queryKey: ["stats"] });
-    } catch (error) {
-      console.error("[Logs] Refresh failed:", error);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [filter, queryClient]);
-
-  // Append new logs when data changes
-  useEffect(() => {
-    if (logsData?.logs) {
-      const lastLogId = stateRef.current.lastLogId;
-      const isNewData = lastLogId !== logsData.logs[logsData.logs.length - 1]?.id;
-
-      if (currentOffset === 0 || isNewData) {
-        console.log("[Logs] Logs data received:", {
-          receivedCount: logsData.logs.length,
-          total: logsData.total,
-          currentAllLogsCount: allLogs.length,
-          isNewData,
-        });
-
-        if (currentOffset === 0) {
-          setState(state => ({
-            ...state,
-            allLogs: logsData.logs,
-            totalCount: logsData.total,
-            lastLogId: logsData.logs[logsData.logs.length - 1]?.id ?? null,
-            isLoadingMore: false,
-          }));
-        } else {
-          setState(state => ({
-            ...state,
-            allLogs: [...state.allLogs, ...logsData.logs],
-            totalCount: logsData.total,
-            lastLogId: logsData.logs[logsData.logs.length - 1]?.id ?? state.lastLogId,
-            isLoadingMore: false,
-          }));
-        }
-      }
-    }
-  }, [logsData, currentOffset]);
-
-  const hasMore = allLogs.length < totalCount;
-
-  // Stable loadMore function using ref
-  const loadMore = useCallback(async () => {
-    const state = stateRef.current;
-    const currentLength = state.allLogs.length;
-    const currentTotal = state.totalCount;
-
-    console.log("[Logs] loadMore called", {
-      currentLength,
-      currentTotal,
-      hasMore: currentLength < currentTotal,
-      isLoadingMore: state.isLoadingMore,
-    });
-
-    if (currentLength < currentTotal && !state.isLoadingMore) {
-      setState(s => ({ ...s, isLoadingMore: true }));
-
-      try {
-        const result = await queryClient.fetchQuery({
-          queryKey: ["logs", filter, currentLength],
-          queryFn: () =>
-            api.getLogs({
-              ...filter,
-              limit: PAGE_SIZE,
-              offset: currentLength,
-            }),
-        });
-
-        console.log("[Logs] Next page received:", result.logs.length, "logs");
-
-        setState(s => ({
-          ...s,
-          allLogs: [...s.allLogs, ...result.logs],
-          totalCount: result.total,
-          lastLogId: result.logs[result.logs.length - 1]?.id ?? s.lastLogId,
-          isLoadingMore: false,
-        }));
-      } catch (error) {
-        console.error("[Logs] Error loading more:", error);
-        setState(s => ({ ...s, isLoadingMore: false }));
-      }
-    }
-  }, [filter, queryClient]);
+  const handleRefresh = async () => {
+    resetList();
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["logs"],
+        refetchType: page === 1 ? "active" : "none",
+      }),
+      queryClient.invalidateQueries({ queryKey: ["stats"] }),
+    ]);
+  };
 
   const clearLogsMutation = useMutation({
     mutationFn: () => api.clearAllLogs(),
     onSuccess: async () => {
       setShowClearDialog(false);
-
-      // Clear local state first
-      setState(state => ({
-        ...state,
-        allLogs: [],
-        totalCount: 0,
-        lastLogId: null,
-      }));
-      setSelectedIds(new Set());
-      setExportError(null);
-
-      // Remove all cached queries to force fresh fetch
-      queryClient.removeQueries({ queryKey: ["logs"] });
-
-      // Invalidate and refetch
-      await queryClient.invalidateQueries({ queryKey: ["logs"] });
-      await queryClient.refetchQueries({ queryKey: ["stats"] });
+      queryClient.removeQueries({ queryKey: ["logDetail"] });
+      queryClient.removeQueries({ queryKey: ["logs"], type: "inactive" });
+      await handleRefresh();
     },
   });
 
@@ -341,46 +213,47 @@ export default function Logs() {
     setExportError(null);
   };
 
-  const loadedIds = allLogs.map(log => log.id);
-  const allLoadedSelected = loadedIds.length > 0 && loadedIds.every(id => selectedIds.has(id));
-  const someLoadedSelected = loadedIds.some(id => selectedIds.has(id));
+  const pageIds = logs.map(log => log.id);
+  const pageSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.has(id));
+  const somePageSelected = pageIds.some(id => selectedIds.has(id));
 
-  const toggleSelectAllLoaded = () => {
+  const toggleSelectPage = () => {
     setSelectedIds(prev => {
-      if (loadedIds.length === 0) {
-        return prev;
-      }
-      if (loadedIds.every(id => prev.has(id))) {
-        const next = new Set(prev);
-        for (const id of loadedIds) {
-          next.delete(id);
-        }
-        return next;
-      }
       const next = new Set(prev);
-      for (const id of loadedIds) {
-        next.add(id);
+      for (const id of pageIds) {
+        if (pageSelected) next.delete(id);
+        else next.add(id);
       }
       return next;
     });
     setExportError(null);
   };
 
+  const tooManySelected = selectedIds.size > MAX_LOG_EXPORT_IDS;
+
   const handleExport = async () => {
-    if (selectedIds.size === 0 || exporting) {
+    if (selectedIds.size === 0 || tooManySelected || exporting) {
       return;
     }
+    const controller = new AbortController();
+    exportRef.current = controller;
+    setExportProgress(0);
+    setExportTotal(selectedIds.size);
     setExporting(true);
     setExportError(null);
     try {
-      const ids = [...selectedIds].slice(0, MAX_LOG_EXPORT_IDS);
-      const result = await api.getLogsByIds(ids);
-      if (result.logs.length === 0) {
+      const ids = [...selectedIds];
+      const { blob, missing } = await exportBatches(
+        ids,
+        batch => api.getLogsByIds(batch, controller.signal),
+        controller.signal,
+        setExportProgress
+      );
+      if (missing.length === ids.length) {
         setExportError(t("logs.exportEmpty"));
         return;
       }
-      const zipBytes = await zipFiles(logExportZipEntries(result.logs));
-      const blob = new Blob([Uint8Array.from(zipBytes)], { type: "application/zip" });
+      if (missing.length) setExportError(t("diagnostics.missing", { ids: missing.join(", ") }));
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -388,9 +261,11 @@ export default function Logs() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error("[Logs] Export failed:", err);
       setExportError(t("logs.exportFailed"));
     } finally {
+      exportRef.current = null;
       setExporting(false);
     }
   };
@@ -474,7 +349,7 @@ export default function Logs() {
   ];
 
   // Define table columns
-  const columns: InfiniteTableColumn<LogEntry>[] = [
+  const columns: LogColumn[] = [
     {
       id: "select",
       header: (
@@ -484,9 +359,10 @@ export default function Logs() {
           onPointerDown={e => e.stopPropagation()}
         >
           <Checkbox
-            checked={allLoadedSelected ? true : someLoadedSelected ? "indeterminate" : false}
-            onCheckedChange={() => toggleSelectAllLoaded()}
-            aria-label={t("logs.selectAllLoaded")}
+            disabled={pageIds.length === 0}
+            checked={pageSelected ? true : somePageSelected ? "indeterminate" : false}
+            onCheckedChange={() => toggleSelectPage()}
+            aria-label={t("logs.selectPage")}
             className="size-3.5"
           />
         </div>
@@ -587,7 +463,7 @@ export default function Logs() {
       },
       className: "hidden sm:table-cell",
       headerClassName: "hidden sm:table-cell",
-      width: 260,
+      width: "clamp(170px, 20vw, 260px)",
     },
     {
       id: "path",
@@ -599,12 +475,16 @@ export default function Logs() {
       ),
       className: "hidden sm:table-cell",
       headerClassName: "hidden sm:table-cell",
-      width: 154,
+      width: "clamp(105px, 11vw, 154px)",
     },
     {
       id: "provider",
       header: t("logs.table.header.provider"),
-      cell: log => <span className="text-[11px]">{log.providerName}</span>,
+      cell: log => (
+        <span className="block truncate text-[11px]" title={log.providerName}>
+          {log.providerName}
+        </span>
+      ),
       width: 100,
     },
     {
@@ -671,7 +551,7 @@ export default function Logs() {
         );
       },
       className: "hidden md:table-cell",
-      headerClassName: "hidden md:table-cell px-2",
+      headerClassName: "hidden md:table-cell",
       width: 156,
     },
     {
@@ -730,58 +610,84 @@ export default function Logs() {
     <div className="flex flex-col h-full gap-2 overflow-hidden">
       {/* Header Section - Fixed */}
       <div className="flex-shrink-0 space-y-2">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold tracking-tight">
               {selectedIds.size > 0
                 ? t("logs.selectedCount", { count: selectedIds.size })
                 : t("logs.title")}
             </h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="hidden text-xs text-muted-foreground sm:block">
               {selectedIds.size > 0 ? t("logs.exportHint") : t("logs.subtitle")}
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {selectedIds.size > 0 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("logs.clearSelection")}
+                title={t("logs.clearSelection")}
+                onClick={() => {
+                  setSelectedIds(new Set());
+                  setExportError(null);
+                }}
+              >
+                <X />
+              </Button>
+            )}
             <Button
               variant="outline"
+              title={t(exporting ? "common.cancel" : "logs.export")}
               size="sm"
-              className="h-7 text-xs"
-              onClick={() => void handleExport()}
-              disabled={selectedIds.size === 0 || exporting}
+              className="h-7 px-2 sm:px-2.5 text-xs"
+              onClick={() => (exporting ? exportRef.current?.abort() : void handleExport())}
+              disabled={!exporting && (selectedIds.size === 0 || tooManySelected)}
             >
               {exporting ? (
-                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                <Loader2 className="h-3 w-3 sm:mr-1 animate-spin" />
               ) : (
-                <Download className="h-3 w-3 mr-1" />
+                <Download className="h-3 w-3 sm:mr-1" />
               )}
-              {exporting ? t("logs.exporting") : `${t("logs.export")} (${selectedIds.size})`}
+              <span className="sr-only sm:not-sr-only">
+                {exporting
+                  ? `${t("common.cancel")} · ${exportProgress}/${exportTotal}`
+                  : `${t("logs.export")} (${selectedIds.size})`}
+              </span>
             </Button>
             <Button
               variant="outline"
+              title={t("logs.clearAll")}
               size="sm"
-              className="h-7 text-xs text-destructive hover:text-destructive"
+              className="h-7 px-2 sm:px-2.5 text-xs text-destructive hover:text-destructive"
               onClick={handleClearLogs}
               disabled={clearLogsMutation.isPending}
             >
-              <Trash2 className="h-3 w-3 mr-1" />
-              {t("logs.clearAll")}
+              <Trash2 className="h-3 w-3 sm:mr-1" />
+              <span className="sr-only sm:not-sr-only">{t("logs.clearAll")}</span>
             </Button>
             <Button
               variant="outline"
+              title={t("common.refresh")}
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 px-2 sm:px-2.5 text-xs"
               onClick={() => void handleRefresh()}
-              disabled={refreshing}
+              disabled={isFetching}
             >
-              {refreshing ? (
-                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+              {isFetching ? (
+                <Loader2 className="h-3 w-3 sm:mr-1 animate-spin" />
               ) : (
-                <RefreshCw className="h-3 w-3 mr-1" />
+                <RefreshCw className="h-3 w-3 sm:mr-1" />
               )}
-              {t("common.refresh")}
+              <span className="sr-only sm:not-sr-only">{t("common.refresh")}</span>
             </Button>
           </div>
         </div>
+        {tooManySelected && (
+          <p role="alert" className="text-xs text-destructive">
+            {t("logs.exportLimit", { max: MAX_LOG_EXPORT_IDS })}
+          </p>
+        )}
         {exportError && <p className="text-xs text-destructive">{exportError}</p>}
 
         {/* Filters */}
@@ -826,26 +732,30 @@ export default function Logs() {
               {t("logs.filter.errorsOnly")}
             </Label>
           </div>
-          <span className="ml-auto text-muted-foreground">{`${totalCount} ${t("logs.filter.logCount")}`}</span>
         </div>
       </div>
 
-      {/* Infinite Scroll Table - Takes remaining space */}
-      <div className="flex-1 min-h-0">
-        <InfiniteTable
-          data={allLogs}
-          columns={columns}
-          isLoading={isLoading && allLogs.length === 0}
-          isLoadingMore={isLoadingMore}
-          hasMore={hasMore}
-          onLoadMore={loadMore}
-          keyExtractor={log => log.id}
-          onRowClick={log => setSelectedLogId(log.id)}
-          rowClassName={log => (selectedIds.has(log.id) ? "bg-muted/40" : "")}
-          emptyMessage={t("logs.emptyMessage")}
-          height="100%"
-        />
-      </div>
+      <LogTable
+        key={JSON.stringify([page, pageSize, filter])}
+        logs={logs}
+        columns={columns}
+        selected={selectedIds}
+        onOpen={setSelectedLogId}
+        loading={isFetching}
+        emptyMessage={isError ? t("logs.loadFailed") : t("logs.emptyMessage")}
+      />
+      <LogPagination
+        page={page}
+        pages={pages}
+        pageSize={pageSize}
+        total={total}
+        loading={isFetching}
+        onPage={changePage}
+        onSize={size => {
+          changePage(1);
+          setPageSize(size);
+        }}
+      />
 
       {/* Log Detail Panel - Compact modal */}
       {selectedLogId && (
@@ -1079,7 +989,7 @@ export default function Logs() {
 
                   {requestBody && (
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
                         <div className="flex items-center gap-2">
                           <h4
                             className="text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:text-foreground transition-colors"
@@ -1093,13 +1003,27 @@ export default function Logs() {
                             {t("logs.detail.requestBody")}
                           </h4>
                           {!requestBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={requestTab === "analysis"}
                                 onClick={() => setRequestTab("analysis")}
                               >
                                 {t("logs.detail.tab.analysis")}
                               </TabButton>
+                              <TabButton
+                                active={requestTab === "timeline"}
+                                onClick={() => setRequestTab("timeline")}
+                              >
+                                {t("diagnostics.timeline")}
+                              </TabButton>
+                              {selectedLog.originalRequestBody && selectedLog.requestBody && (
+                                <TabButton
+                                  active={requestTab === "diff"}
+                                  onClick={() => setRequestTab("diff")}
+                                >
+                                  {t("diagnostics.diff")}
+                                </TabButton>
+                              )}
                               {parsedToolsMarkdown && (
                                 <TabButton
                                   active={requestTab === "tools"}
@@ -1159,7 +1083,20 @@ export default function Logs() {
                                   ),
                                   "request"
                                 );
-                              } else if (requestTab === "analysis") {
+                              } else if (requestTab === "diff" && selectedLog.originalRequestBody) {
+                                try {
+                                  handleCopy(
+                                    JSON.stringify(
+                                      requestDiff(selectedLog.originalRequestBody, requestBody),
+                                      null,
+                                      2
+                                    ),
+                                    "request"
+                                  );
+                                } catch {
+                                  handleCopy(rawRequest, "request");
+                                }
+                              } else if (requestTab === "analysis" || requestTab === "timeline") {
                                 handleCopy(parsedRequestAnalysis, "request");
                               } else if (requestTab === "tools" && parsedToolsMarkdown) {
                                 handleCopy(parsedToolsMarkdown, "request");
@@ -1187,13 +1124,23 @@ export default function Logs() {
                           {requestTab !== "headers" &&
                             (requestTab === "analysis" || requestTab === "tools"
                               ? requestPartial
-                              : isRequestPreview(rawRequest)) && (
+                              : requestTab === "diff"
+                                ? isRequestPreview(requestBody) ||
+                                  isRequestPreview(selectedLog.originalRequestBody ?? "")
+                                : isRequestPreview(rawRequest)) && (
                               <p className="mb-2 text-xs text-muted-foreground">
                                 {t("logs.detail.requestPreview")}
                               </p>
                             )}
                           {requestTab === "headers" ? (
                             <HeaderList entries={parsedRequestHeaders ?? []} />
+                          ) : requestTab === "timeline" ? (
+                            <RequestTimeline body={requestBody} />
+                          ) : requestTab === "diff" && selectedLog.originalRequestBody ? (
+                            <RequestDiff
+                              before={selectedLog.originalRequestBody}
+                              after={requestBody}
+                            />
                           ) : requestTab === "analysis" ? (
                             <LogMarkdown content={parsedRequestAnalysis} />
                           ) : requestTab === "tools" && parsedToolsMarkdown ? (
@@ -1210,7 +1157,7 @@ export default function Logs() {
 
                   {selectedLog.responseBody && (
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
                         <div className="flex items-center gap-2">
                           <h4
                             className="text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:text-foreground transition-colors"
@@ -1224,7 +1171,7 @@ export default function Logs() {
                             {t("logs.detail.responseBody")}
                           </h4>
                           {selectedLog.originalResponseBody && !responseBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={responseTab === "analysis"}
                                 onClick={() => setResponseTab("analysis")}
@@ -1254,7 +1201,7 @@ export default function Logs() {
                             </div>
                           )}
                           {!selectedLog.originalResponseBody && !responseBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={responseTab === "analysis"}
                                 onClick={() => setResponseTab("analysis")}

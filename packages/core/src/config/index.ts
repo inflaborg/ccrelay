@@ -9,12 +9,15 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as yaml from "js-yaml";
+import { atomicWrite } from "./atomicFile";
+import { moveProviderProfiles } from "./modelProfiles";
 import {
   ProviderConfigSchema,
   FileConfigSchema,
   type FileConfigInput,
   type ProviderConfigInput,
   type RouterConfig,
+  type RoutingConfigInput,
   type Provider,
   type ForwardRule,
   type BlockRule,
@@ -33,7 +36,7 @@ import {
   getDefaultConfig,
 } from "./defaults";
 import { expandEnvVarsInObject } from "./env";
-import { deepMerge, mergeFileConfigWithDefaults, omitNullDeep } from "./merge";
+import { deepMerge, mergeFileConfigWithDefaults, mergeRoutingInputs, omitNullDeep } from "./merge";
 import { parseProvider, sortProviderMapKeys, resolveProviderKeyInMap } from "./provider-utils";
 import { ConfigState, STATE_FILENAME } from "./state";
 import {
@@ -156,6 +159,39 @@ function dumpConfigYaml(raw: Record<string, unknown>): string {
   });
 }
 
+function validationIssue(raw: unknown): string | undefined {
+  const parsed = FileConfigSchema.safeParse(expandEnvVarsInObject(raw));
+  if (parsed.success) {
+    return undefined;
+  }
+  const issue = parsed.error.issues[0];
+  return `${issue.path.join(".")}: ${issue.message}`;
+}
+
+function mergeProviderEdit(
+  existing: ProviderConfigInput | undefined,
+  edit: ProviderConfigInput
+): ProviderConfigInput {
+  const next: Record<string, unknown> = { ...existing };
+  for (const [key, value] of Object.entries(edit)) {
+    if (value === undefined) {
+      continue;
+    }
+    const snake = key.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
+    if (snake !== key) {
+      delete next[snake];
+    }
+    if (key === "platformRule" && value === "auto") {
+      delete next.platformRule;
+      delete next.openaiCompat;
+      delete next.openai_compat;
+    } else {
+      next[key] = value;
+    }
+  }
+  return next as ProviderConfigInput;
+}
+
 export class ConfigManager {
   private config: RouterConfig;
   private configPath: string;
@@ -165,14 +201,27 @@ export class ConfigManager {
   private fileWatcher: fs.FSWatcher | null = null;
   private fileWatchDebounce: NodeJS.Timeout | null = null;
   private saving = false;
+  private lastConfigError?: string;
+  get configError(): string | undefined {
+    return this.lastConfigError;
+  }
 
   constructor() {
     this.configPath = expandPath(path.join(os.homedir(), ".ccrelay", "config.yaml"));
     this.configState = new ConfigState(path.join(os.homedir(), ".ccrelay", STATE_FILENAME));
 
-    this.ensureConfigFile();
-
-    this.config = this.loadConfig();
+    // Do not backfill, migrate or write a generated token into a broken file on startup.
+    if (fs.existsSync(this.configPath)) {
+      try {
+        this.lastConfigError = validationIssue(yaml.load(fs.readFileSync(this.configPath, "utf8")));
+      } catch {
+        this.lastConfigError = "Invalid YAML";
+      }
+    }
+    if (!this.lastConfigError) {
+      this.ensureConfigFile();
+    }
+    this.config = this.loadConfig(!this.lastConfigError);
 
     this.startFileWatcher();
   }
@@ -185,7 +234,10 @@ export class ConfigManager {
     }
 
     try {
-      this.fileWatcher = fs.watch(this.configPath, () => {
+      this.fileWatcher = fs.watch(path.dirname(this.configPath), (_event, filename) => {
+        if (filename && filename !== path.basename(this.configPath)) {
+          return;
+        }
         if (this.saving) {
           return;
         }
@@ -217,7 +269,7 @@ export class ConfigManager {
   private writeConfigYamlToDisk(raw: Record<string, unknown>): void {
     this.saving = true;
     try {
-      fs.writeFileSync(this.configPath, dumpConfigYaml(raw), "utf-8");
+      atomicWrite(this.configPath, dumpConfigYaml(raw));
     } finally {
       this.saving = false;
     }
@@ -243,7 +295,7 @@ export class ConfigManager {
         forceQuotes: false,
       });
       this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+      atomicWrite(this.configPath, yamlContent);
       this.saving = false;
       console.warn("[ConfigManager] Wrote server.apiBearerToken after missing merge result");
     } catch (err) {
@@ -289,7 +341,7 @@ export class ConfigManager {
         forceQuotes: false,
       });
       this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+      atomicWrite(this.configPath, yamlContent);
       this.saving = false;
       console.log("[ConfigManager] Generated server.apiBearerToken and persisted to config.yaml");
     } catch (err) {
@@ -307,7 +359,7 @@ export class ConfigManager {
 
     if (!fs.existsSync(this.configPath)) {
       console.log(`[ConfigManager] Creating default config at ${this.configPath}`);
-      fs.writeFileSync(this.configPath, DEFAULT_CONFIG_YAML, "utf-8");
+      atomicWrite(this.configPath, DEFAULT_CONFIG_YAML, null);
       return;
     }
 
@@ -336,6 +388,11 @@ export class ConfigManager {
         ) {
           const defObj = defaults[key] as Record<string, unknown>;
           const existObj = existingConfig[key] as Record<string, unknown>;
+          if (key === "logging" && !("storeBodies" in existObj)) {
+            // Resolve legacy flags BEFORE backfilling the bundled true default.
+            existObj.storeBodies = resolveLoggingStoreBodies(existObj);
+            changed = true;
+          }
           for (const subKey of Object.keys(defObj)) {
             if (!(subKey in existObj)) {
               existObj[subKey] = defObj[subKey];
@@ -355,7 +412,7 @@ export class ConfigManager {
           forceQuotes: false,
         });
         this.saving = true;
-        fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+        atomicWrite(this.configPath, yamlContent);
         this.saving = false;
       }
     } catch (err) {
@@ -363,10 +420,12 @@ export class ConfigManager {
     }
   }
 
-  private loadConfig(): RouterConfig {
+  private loadConfig(allowWrites = true): RouterConfig {
     console.log(`[ConfigManager] Loading config from ${this.configPath}`);
 
-    this.ensureBearerTokenPersisted();
+    if (allowWrites) {
+      this.ensureBearerTokenPersisted();
+    }
 
     let fileConfig: FileConfigInput = {};
     let rawApiKeysFromDisk: unknown;
@@ -426,7 +485,7 @@ export class ConfigManager {
     let forwardRules: ForwardRule[];
     let blockRules: BlockRule[];
 
-    if (!needsLegacyRoutingMigration) {
+    if (!allowWrites || !fileParseSucceeded || !needsLegacyRoutingMigration) {
       const r = buildRoutingFromMerged(rawRouting);
       forwardRules = r.forward;
       blockRules = r.block;
@@ -465,7 +524,12 @@ export class ConfigManager {
       }
     }
 
-    if (!needsLegacyRoutingMigration && needsConfigUpgrade(fileConfigVersion)) {
+    if (
+      allowWrites &&
+      fileParseSucceeded &&
+      !needsLegacyRoutingMigration &&
+      needsConfigUpgrade(fileConfigVersion)
+    ) {
       try {
         const upgrade = prepareConfigUpgrade025(
           rawFileObj,
@@ -510,7 +574,9 @@ export class ConfigManager {
       typeof merged.server?.apiBearerToken === "string" ? merged.server.apiBearerToken.trim() : "";
     if (apiBearerTok.length === 0) {
       apiBearerTok = generateApiBearerToken();
-      this.writeServerBearerToDisk(apiBearerTok);
+      if (allowWrites && fileParseSucceeded) {
+        this.writeServerBearerToDisk(apiBearerTok);
+      }
     }
 
     const rawWebSearch = merged.webSearch ?? merged.web_search;
@@ -568,8 +634,23 @@ export class ConfigManager {
 
   reload(): void {
     console.log("[ConfigManager] Reloading configuration...");
-    this.ensureConfigFile();
-    this.config = this.loadConfig();
+    try {
+      const raw: unknown = yaml.load(fs.readFileSync(this.configPath, "utf8"));
+      const problem = validationIssue(raw);
+      if (problem) {
+        throw new Error(problem);
+      }
+      this.ensureConfigFile();
+      this.config = this.loadConfig();
+      this.lastConfigError = undefined;
+    } catch (error) {
+      this.lastConfigError =
+        error instanceof Error && !(error instanceof yaml.YAMLException)
+          ? error.message
+          : "Invalid YAML";
+      console.warn("[ConfigManager] Keeping last valid configuration:", this.lastConfigError);
+      return;
+    }
     this.notifyConfigChanged();
   }
 
@@ -590,14 +671,10 @@ export class ConfigManager {
   }
 
   get defaultProvider(): string {
-    if (this.config.providers[this.config.defaultProvider]) {
+    if (this.config.providers[this.config.defaultProvider]?.enabled === true) {
       return this.config.defaultProvider;
     }
-    const available = Object.keys(this.config.providers);
-    if (available.length > 0) {
-      return available[0];
-    }
-    return "";
+    return this.enabledProviders[0]?.id ?? "";
   }
 
   getApiBearerToken(): string {
@@ -676,7 +753,7 @@ export class ConfigManager {
 
   getCurrentProviderId(): string {
     const persisted = this.configState.readCurrentProviderId();
-    if (persisted && this.config.providers[persisted]) {
+    if (persisted && this.config.providers[persisted]?.enabled === true) {
       return persisted;
     }
     return this.defaultProvider;
@@ -722,61 +799,10 @@ export class ConfigManager {
       }
 
       const providers = rawConfig.providers as Record<string, ProviderConfigInput>;
-      providers[id] = {
-        name: config.name,
-        baseUrl: config.baseUrl,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        base_url: config.base_url,
-        mode: config.mode,
-        providerType: config.providerType,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        provider_type: config.provider_type,
-        apiKey: config.apiKey,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        api_key: config.api_key,
-        authHeader: config.authHeader,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        auth_header: config.auth_header,
-        modelMap: config.modelMap,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        model_map: config.model_map,
-        vlModelMap: config.vlModelMap,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        vl_model_map: config.vl_model_map,
-        headers: config.headers,
-        enabled: config.enabled ?? true,
-        useCustomModelsList: config.useCustomModelsList,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
-        use_custom_models_list: config.use_custom_models_list,
-        customModelsList: config.customModelsList,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
-        custom_models_list: config.custom_models_list,
-        ...(config.modelMappingEnabled !== undefined || config.model_mapping_enabled !== undefined
-          ? {
-              modelMappingEnabled: config.modelMappingEnabled,
-              // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
-              model_mapping_enabled: config.model_mapping_enabled,
-            }
-          : {}),
-        ...(config.openaiCompat !== undefined
-          ? {
-              openaiCompat: config.openaiCompat,
-              // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
-              openai_compat: config.openai_compat,
-            }
-          : {}),
-        ...(config.singleLeadingSystem === true || config.single_leading_system === true
-          ? { singleLeadingSystem: true }
-          : {}),
-        ...((config.platformRule ?? config.platform_rule) !== undefined &&
-        (config.platformRule ?? config.platform_rule) !== "auto"
-          ? {
-              platformRule: config.platformRule ?? config.platform_rule,
-              // eslint-disable-next-line @typescript-eslint/naming-convention -- YAML snake_case parity
-              platform_rule: config.platform_rule ?? config.platformRule,
-            }
-          : {}),
-      };
+      providers[id] = mergeProviderEdit(providers[id], config);
+      if (validationIssue(rawConfig)) {
+        return false;
+      }
 
       rawConfig.providers = sortProviderMapKeys(providers);
 
@@ -788,7 +814,7 @@ export class ConfigManager {
         forceQuotes: false,
       });
       this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+      atomicWrite(this.configPath, yamlContent);
       this.saving = false;
 
       this.reload();
@@ -843,7 +869,7 @@ export class ConfigManager {
         noRefs: true,
       });
       this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+      atomicWrite(this.configPath, yamlContent);
       this.saving = false;
 
       this.reload();
@@ -860,7 +886,7 @@ export class ConfigManager {
    * Rename a provider key in config.yaml, preserving all fields (including apiKey).
    * Updates defaultProvider, webSearch provider lists, routing forward rules, and persisted current provider id.
    */
-  renameProvider(oldId: string, newId: string): boolean {
+  renameProvider(oldId: string, newId: string, edit?: ProviderConfigInput): boolean {
     try {
       const content = fs.readFileSync(this.configPath, "utf-8");
       const rawConfig = yaml.load(content) as Record<string, unknown>;
@@ -885,7 +911,9 @@ export class ConfigManager {
 
       const providerEntry = providers[resolvedOld];
       delete providers[resolvedOld];
-      providers[newId] = providerEntry;
+      providers[newId] = edit
+        ? mergeProviderEdit(providerEntry as ProviderConfigInput, edit)
+        : providerEntry;
 
       const dfp = rawConfig.defaultProvider;
       if (dfp !== undefined && dfp !== null) {
@@ -932,6 +960,34 @@ export class ConfigManager {
         }
       }
 
+      const block = (routing as RoutingConfigInput | undefined)?.block ?? [];
+      for (const rule of block) {
+        if (!rule.condition) {
+          continue;
+        }
+        for (const field of ["providers", "providerNot"] as const) {
+          const list = rule.condition[field];
+          if (list) {
+            rule.condition[field] = list.map(id => (id === resolvedOld ? newId : id));
+          }
+        }
+      }
+      const smart = (rawConfig.smartRouting ??
+        rawConfig.smart_routing) as FileConfigInput["smartRouting"];
+      if (smart) {
+        for (const rule of smart.modelRules ?? []) {
+          if (rule.provider === resolvedOld) {
+            rule.provider = newId;
+          }
+        }
+        for (const key of ["include", "exclude"] as const) {
+          if (smart[key]) {
+            smart[key] = smart[key].map(id =>
+              id.startsWith(`${resolvedOld}:`) ? newId + id.slice(resolvedOld.length) : id
+            );
+          }
+        }
+      }
       rawConfig.providers = sortProviderMapKeys(providers);
       rewriteApiKeyProviderIds(rawConfig, id => (id === resolvedOld ? newId : id));
 
@@ -940,9 +996,16 @@ export class ConfigManager {
         lineWidth: -1,
         noRefs: true,
       });
-      this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
-      this.saving = false;
+      if (validationIssue(rawConfig)) {
+        return false;
+      }
+      const undoProfiles = moveProviderProfiles(resolvedOld, newId);
+      try {
+        atomicWrite(this.configPath, yamlContent, content);
+      } catch (err) {
+        undoProfiles?.();
+        throw err;
+      }
 
       const persistedCurrent = this.configState.readCurrentProviderId();
       const shouldUpdatePersisted =
@@ -982,6 +1045,8 @@ export class ConfigManager {
     delete rest.apiKeys;
     return {
       ...rest,
+      // Show effective lists, but never round-trip expanded environment values through the UI.
+      routing: mergeRoutingInputs(getDefaultConfig().routing, raw.routing as RoutingConfigInput),
       server: serverClone,
     };
   }
@@ -1054,7 +1119,7 @@ export class ConfigManager {
         forceQuotes: false,
       });
       this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+      atomicWrite(this.configPath, yamlContent);
       this.saving = false;
       this.reload();
       return true;
@@ -1082,21 +1147,24 @@ export class ConfigManager {
       const rawConfig = yaml.load(content) as Record<string, unknown>;
 
       const merge = options?.merge !== false;
-      const existing = (rawConfig[section] as Record<string, unknown>) ?? {};
+      let existing = (rawConfig[section] as Record<string, unknown>) ?? {};
+      if (section === "routing" && merge) {
+        existing = { ...existing, ...mergeRoutingInputs(getDefaultConfig().routing, existing) };
+      }
       rawConfig[section] = omitNullDeep(merge ? deepMerge(existing, data) : data);
 
-      const yamlContent = yaml.dump(rawConfig, {
-        indent: 2,
-        lineWidth: -1,
-        noRefs: true,
-        quotingType: '"',
-        forceQuotes: false,
-      });
-      this.saving = true;
-      fs.writeFileSync(this.configPath, yamlContent, "utf-8");
-      this.saving = false;
-
+      if (section === "routing" && ("forward" in data || "block" in data)) {
+        (rawConfig.routing as RoutingConfigInput).useExactRules = true;
+      }
+      const error = validationIssue(rawConfig);
+      if (error) {
+        return { ok: false, error };
+      }
+      atomicWrite(this.configPath, dumpConfigYaml(rawConfig), content);
       this.reload();
+      if (this.lastConfigError) {
+        return { ok: false, error: this.lastConfigError };
+      }
       return { ok: true };
     } catch (err) {
       this.saving = false;
@@ -1115,7 +1183,7 @@ export class ConfigManager {
       forceQuotes: false,
     });
     this.saving = true;
-    fs.writeFileSync(this.configPath, yamlContent, "utf-8");
+    atomicWrite(this.configPath, yamlContent);
     this.saving = false;
     this.reload();
   }

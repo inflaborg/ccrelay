@@ -152,3 +152,32 @@ export function writeJsonAtomically(file: string, data: unknown): void {
     fs.rmSync(tmp, { force: true });
   }
 }
+
+/** Move both global and client overrides. Refuse to silently overwrite a previous identity. */
+export function moveProviderProfiles(from: string, to: string): (() => void) | undefined {
+  const file = modelProfilesPath();
+  if (!fs.existsSync(file)) {
+    return;
+  }
+  const previous = loadModelProfiles([]);
+  const rows = [...previous.values()];
+  if (!rows.some(row => row.providerId === from)) {
+    return;
+  }
+  const moved = rows.map(row => {
+    if (row.providerId !== from) {
+      return row;
+    }
+    const next = { ...row, providerId: to };
+    if (previous.has(modelKey(next))) {
+      throw new Error("Destination already has model settings");
+    }
+    return next;
+  });
+  writeJsonAtomically(file, { version: 2, profiles: moved });
+  currentProfiles = new Map(moved.map(row => [modelKey(row), row]));
+  return () => {
+    writeJsonAtomically(file, { version: 2, profiles: rows });
+    currentProfiles = previous;
+  };
+}

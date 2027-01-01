@@ -97,7 +97,7 @@ export class ProxyServer {
   constructor(config: ConfigManager, leaderElection: LeaderElection | null = null) {
     this.config = config;
     this.router = new Router(config);
-    this.modelCatalog = new ModelCatalog(config);
+    this.modelCatalog = new ModelCatalog(config, () => this.scheduleModelSync());
     if (!hasLogDatabaseDriverConfigResolver()) {
       setLogDatabaseDriverConfigResolver(() =>
         loggingDatabaseConfigToDriver(this.config.configValue.logging.database)
@@ -428,11 +428,30 @@ export class ProxyServer {
     }
   }
 
+  private modelSyncTimer?: ReturnType<typeof setTimeout>;
+  /** Covers tray, VS Code, WebSocket and file-watch changes as well as the Web UI. */
+  private scheduleModelSync(): void {
+    if (!this.isRunning || this.role !== "leader") {
+      return;
+    }
+    clearTimeout(this.modelSyncTimer);
+    this.modelSyncTimer = setTimeout(() => {
+      if (!this.isRunning || this.role !== "leader") {
+        return;
+      }
+      void refreshModelProfiles(this, "sync").catch(err =>
+        this.log.warn(`Could not sync model profiles: ${String(err)}`)
+      );
+    }, 100);
+    this.modelSyncTimer.unref?.();
+  }
+
   /**
    * Handle config change from ConfigManager
    * - Leader: Broadcast to Followers so they reload local config
    */
   private handleConfigChanged(): void {
+    this.scheduleModelSync();
     this.database.setLogsEnabled(this.config.enableLogStorage);
     this.database.setRetentionPolicy(this.config.logRetention, this.config.logMaxBodyBytes);
     this.queueManager.reloadFromConfig();
@@ -447,6 +466,7 @@ export class ProxyServer {
    * - Follower: No action (this shouldn't happen for followers)
    */
   private handleProviderChangeFromRouter(providerId: string): void {
+    this.scheduleModelSync();
     const provider = this.config.getProvider(providerId);
 
     // Broadcast to all connected clients (including Leader's local client)

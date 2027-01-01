@@ -5,6 +5,7 @@
  */
 
 import { Pool, PoolClient } from "pg";
+import type { RetentionReport, StorageSummary } from "../../../shared/logStorage";
 import { Logger } from "../../../utils/logger";
 import {
   TABLE,
@@ -14,6 +15,9 @@ import {
 } from "../../schema";
 import { runPostgresMigrations } from "../../migration";
 import {
+  healthColumns,
+  providerHealth,
+  latencyFields,
   shouldTrackMetrics,
   POSTGRES_UPDATE_METRICS_COMPLETED,
   POSTGRES_UPDATE_METRICS_STATUS,
@@ -164,7 +168,7 @@ export class PostgresDriver implements DatabaseDriver {
           utf8StringToBlob(log.originalResponseBody),
           log.statusCode ?? null,
           log.duration,
-          log.success,
+          log.success ? 1 : 0,
           utf8StringToBlob(log.errorMessage),
           log.clientId ?? null,
           "completed",
@@ -205,21 +209,29 @@ export class PostgresDriver implements DatabaseDriver {
     );
   }
 
-  private async insertMetricsCompleted(log: RequestLog): Promise<void> {
-    if (!this.pool) {
+  private async insertMetricsCompleted(
+    log: RequestLog,
+    connection: Pool | PoolClient | null = this.pool
+  ): Promise<void> {
+    if (!connection) {
       return;
     }
-    await this.pool.query(
+    await connection.query(
       `INSERT INTO ${METRICS_TABLE} (
         timestamp, provider_id, provider_name, model, client_id,
-        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code, api_key_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        input_tokens, output_tokens, cache_tokens, ttfb, duration, success, status_code, api_key_id,
+        queue_wait_ms, upstream_ttfb_ms, gen_ms, total_ms
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       ON CONFLICT (client_id) DO UPDATE SET
         input_tokens = EXCLUDED.input_tokens,
         output_tokens = EXCLUDED.output_tokens,
         cache_tokens = EXCLUDED.cache_tokens,
         ttfb = EXCLUDED.ttfb,
         duration = EXCLUDED.duration,
+        queue_wait_ms = EXCLUDED.queue_wait_ms,
+        upstream_ttfb_ms = EXCLUDED.upstream_ttfb_ms,
+        gen_ms = EXCLUDED.gen_ms,
+        total_ms = EXCLUDED.total_ms,
         success = EXCLUDED.success,
         status_code = EXCLUDED.status_code,
         api_key_id = COALESCE(EXCLUDED.api_key_id, ${METRICS_TABLE}.api_key_id)`,
@@ -234,9 +246,13 @@ export class PostgresDriver implements DatabaseDriver {
         log.cacheTokens ?? null,
         log.ttfb ?? null,
         log.duration,
-        log.success,
+        log.success ? 1 : 0,
         log.statusCode ?? null,
         log.apiKeyId ?? null,
+        log.queueWaitMs ?? null,
+        log.upstreamTtfbMs ?? null,
+        log.genMs ?? null,
+        log.totalMs ?? null,
       ]
     );
   }
@@ -281,7 +297,7 @@ export class PostgresDriver implements DatabaseDriver {
           utf8StringToBlob(log.originalResponseBody),
           log.statusCode ?? null,
           log.duration,
-          log.success,
+          log.success ? 1 : 0,
           utf8StringToBlob(log.errorMessage),
           log.clientId ?? null,
           "pending",
@@ -328,7 +344,7 @@ export class PostgresDriver implements DatabaseDriver {
               utf8StringToBlob(responseBody),
               utf8StringToBlob(originalResponseBody),
               duration,
-              success,
+              success ? 1 : 0,
               utf8StringToBlob(errorMessage),
               responseHeadersMasked ?? null,
               inputTokens ?? null,
@@ -353,7 +369,7 @@ export class PostgresDriver implements DatabaseDriver {
         timing?.upstreamTtfbMs ?? null,
         timing?.genMs ?? null,
         timing?.totalMs ?? null,
-        success,
+        success ? 1 : 0,
         statusCode,
         clientId,
       ]),
@@ -387,11 +403,11 @@ export class PostgresDriver implements DatabaseDriver {
              error_message = $4,
              status = $5
          WHERE client_id = $6`,
-              [statusCode, duration, false, utf8StringToBlob(errorMessage), status, clientId]
+              [statusCode, duration, 0, utf8StringToBlob(errorMessage), status, clientId]
             ),
           ]
         : []),
-      this.pool.query(POSTGRES_UPDATE_METRICS_STATUS, [duration, false, statusCode, clientId]),
+      this.pool.query(POSTGRES_UPDATE_METRICS_STATUS, [duration, 0, statusCode, clientId]),
     ]).catch(err => {
       this.log.error("[PostgresDriver] Failed to update log status:", err);
     });
@@ -433,7 +449,7 @@ export class PostgresDriver implements DatabaseDriver {
               utf8StringToBlob(log.originalResponseBody),
               log.statusCode ?? null,
               log.duration,
-              log.success,
+              log.success ? 1 : 0,
               utf8StringToBlob(log.errorMessage),
               log.clientId ?? null,
               "completed",
@@ -450,7 +466,7 @@ export class PostgresDriver implements DatabaseDriver {
           );
         }
         if (shouldTrackMetrics(log)) {
-          await this.insertMetricsCompleted(log);
+          await this.insertMetricsCompleted(log, client);
         }
       }
 
@@ -502,7 +518,7 @@ export class PostgresDriver implements DatabaseDriver {
 
     if (filter.hasError !== undefined) {
       conditions.push(`v.success = $${paramIndex++}`);
-      params.push(!filter.hasError);
+      params.push(filter.hasError ? 0 : 1);
     }
 
     if (filter.startTime !== undefined) {
@@ -535,7 +551,7 @@ export class PostgresDriver implements DatabaseDriver {
               m.model as metrics_model
        FROM ${TABLE} v
        LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-       ${whereClause} ORDER BY v.timestamp DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
+       ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT $${paramIndex++} OFFSET $${paramIndex}`,
       [...params, limit, offset]
     );
 
@@ -635,24 +651,57 @@ export class PostgresDriver implements DatabaseDriver {
   /**
    * Apply age and row-count retention; `maxSizeMB` is SQLite-only and autovacuum reclaims space.
    */
-  async cleanOldLogs(policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION): Promise<void> {
+  async storageSummary(): Promise<StorageSummary> {
+    if (!this.pool) {
+      throw new Error("Database unavailable");
+    }
+    const { rows } = await this.pool.query(
+      `SELECT COUNT(*) AS count, MIN(timestamp) AS oldest FROM ${TABLE}`
+    );
+    const row = rows[0] as { count: string; oldest: string | null };
+    return { count: Number(row.count), oldest: row.oldest === null ? null : Number(row.oldest) };
+  }
+
+  async cleanOldLogs(
+    policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION
+  ): Promise<RetentionReport | void> {
     if (!this.pool) {
       return;
     }
 
+    const report: RetentionReport = {
+      deletedByAge: 0,
+      deletedByRows: 0,
+      deletedBySize: 0,
+      deletedMetrics: 0,
+    };
     const cutoff = retentionCutoffMs(policy.maxAgeDays);
     if (cutoff !== undefined) {
-      await this.pool.query(`DELETE FROM ${TABLE} WHERE timestamp < $1`, [cutoff]);
-      await this.pool.query(`DELETE FROM ${METRICS_TABLE} WHERE timestamp < $1`, [cutoff]);
+      report.deletedByAge =
+        (await this.pool.query(`DELETE FROM ${TABLE} WHERE timestamp < $1`, [cutoff])).rowCount ??
+        0;
+    }
+    const metricsCutoff = retentionCutoffMs(policy.metricsMaxAgeDays ?? policy.maxAgeDays);
+    if (metricsCutoff !== undefined) {
+      report.deletedMetrics =
+        (
+          await this.pool.query(`DELETE FROM ${METRICS_TABLE} WHERE timestamp < $1`, [
+            metricsCutoff,
+          ])
+        ).rowCount ?? 0;
     }
     if (policy.maxRows > 0) {
-      await this.pool.query(
-        `DELETE FROM ${TABLE} WHERE timestamp < (
-           SELECT timestamp FROM ${TABLE} ORDER BY timestamp DESC LIMIT 1 OFFSET $1
+      report.deletedByRows =
+        (
+          await this.pool.query(
+            `DELETE FROM ${TABLE} WHERE (timestamp, id) < (
+           SELECT timestamp, id FROM ${TABLE} ORDER BY timestamp DESC, id DESC LIMIT 1 OFFSET $1
          )`,
-        [policy.maxRows - 1]
-      );
+            [policy.maxRows - 1]
+          )
+        ).rowCount ?? 0;
     }
+    return report;
   }
 
   /**
@@ -689,8 +738,8 @@ export class PostgresDriver implements DatabaseDriver {
     // 1. Base stats + tokens + percentiles (single scan with percentile_cont)
     const baseResult = await this.pool.query(
       `SELECT COUNT(*) as "totalLogs",
-              SUM(CASE WHEN success = true THEN 1 ELSE 0 END) as "successCount",
-              SUM(CASE WHEN success = false THEN 1 ELSE 0 END) as "errorCount",
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as "successCount",
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as "errorCount",
               AVG(duration) as "avgDuration",
               COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
               COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
@@ -700,7 +749,12 @@ export class PostgresDriver implements DatabaseDriver {
               percentile_cont(0.5) WITHIN GROUP (ORDER BY total_ms)
                 FILTER (WHERE ${TOTAL_MS_SQL_COND}) as "p50Duration",
               percentile_cont(0.9) WITHIN GROUP (ORDER BY total_ms)
-                FILTER (WHERE ${TOTAL_MS_SQL_COND}) as "p90Duration"
+                FILTER (WHERE ${TOTAL_MS_SQL_COND}) as "p90Duration",
+              percentile_cont(0.95) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE total_ms>0) as "p95Duration",
+              percentile_cont(0.99) WITHIN GROUP (ORDER BY total_ms) FILTER (WHERE total_ms>0) as "p99Duration",
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY upstream_ttfb_ms) FILTER (WHERE upstream_ttfb_ms>0) as "p50Ttfb",
+              percentile_cont(0.95) WITHIN GROUP (ORDER BY upstream_ttfb_ms) FILTER (WHERE upstream_ttfb_ms>0) as "p95Ttfb",
+              percentile_cont(0.99) WITHIN GROUP (ORDER BY upstream_ttfb_ms) FILTER (WHERE upstream_ttfb_ms>0) as "p99Ttfb"
        FROM ${METRICS_TABLE}
        WHERE ${timeFilter}`,
       timeParams
@@ -735,7 +789,7 @@ export class PostgresDriver implements DatabaseDriver {
 
     // 3. Provider breakdown
     const providerResult = await this.pool.query(
-      `SELECT provider_id, MAX(provider_name) as provider_name, COUNT(*) as count,
+      `SELECT provider_id, MAX(provider_name) as provider_name, COUNT(*) as count, ${healthColumns},
               COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
               COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",
               COALESCE(SUM(cache_tokens), 0) as "totalCacheTokens"
@@ -779,8 +833,8 @@ export class PostgresDriver implements DatabaseDriver {
       outputTps: Math.round(outputTps * 10) / 10,
       outputTpsSampleCount: filteredCount,
       avgQueueWaitMs: Math.round(fnum(base.avgQueueWaitMs)),
-      p50Duration: Math.round(fnum(base.p50Duration)),
-      p90Duration: Math.round(fnum(base.p90Duration)),
+      ...latencyFields(base),
+      health: providerHealth(providerResult.rows as Record<string, unknown>[]),
       providerBreakdown: filterProviderBreakdownByTokenUsage(providerBreakdown),
     };
   }
@@ -801,8 +855,8 @@ export class PostgresDriver implements DatabaseDriver {
     const baseResult = await this.pool.query(
       `SELECT COUNT(*) as count,
               COALESCE(MAX(provider_name), $1) as "providerName",
-              SUM(CASE WHEN success = true THEN 1 ELSE 0 END) as "successCount",
-              SUM(CASE WHEN success = false THEN 1 ELSE 0 END) as "errorCount",
+              SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) as "successCount",
+              SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) as "errorCount",
               AVG(duration) as "avgDuration",
               COALESCE(SUM(input_tokens), 0) as "totalInputTokens",
               COALESCE(SUM(output_tokens), 0) as "totalOutputTokens",

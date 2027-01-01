@@ -1,3 +1,5 @@
+import { useLogLimits } from "./useLogLimits";
+import { LogStorage } from "./LogStorage";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1254,6 +1256,7 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(data);
 
+  const limits = useLogLimits(data);
   const limitId = useId();
   const [unlimited, setUnlimited] = useState(data.maxBodyBytes === 0);
   const [limitMiB, setLimitMiB] = useState(() =>
@@ -1263,7 +1266,10 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
 
   const mutation = useMutation({
     mutationFn: (d: LoggingSettings) => api.patchConfig({ section: "logging", data: { ...d } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["config"] }),
+    onSuccess: async () => {
+      limits.saved();
+      await queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
   });
 
   const db = form.database ?? { type: "sqlite" as const };
@@ -1326,6 +1332,11 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
               : t("settings.logging.bodyLimitHint")}
         </p>
       </div>
+      <LogStorage
+        limits={limits}
+        sqlite={db.type === "sqlite"}
+        busy={mutation.isPending || databaseChanged}
+      />
       <Field label={t("settings.logging.databaseType")}>
         <SelectField
           value={db.type}
@@ -1415,11 +1426,12 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
       )}
       <SaveBar
         mutation={mutation}
-        disabled={invalidLimit}
+        disabled={invalidLimit || !limits.valid}
         onSave={() =>
           mutation.mutate({
             storeBodies,
             ...(storeBodies && { maxBodyBytes }),
+            ...(limits.dirty && { retention: limits.retention }),
             ...(databaseChanged && { database: form.database }),
           })
         }

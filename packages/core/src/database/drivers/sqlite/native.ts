@@ -8,6 +8,7 @@
 import * as path from "path";
 import * as fsSync from "fs";
 import type Database from "better-sqlite3";
+import type { RetentionReport, StorageSummary } from "../../../shared/logStorage";
 import { Logger } from "../../../utils/logger";
 import {
   TABLE,
@@ -17,6 +18,10 @@ import {
 } from "../../schema";
 import { runSqliteStartupMigration, SQLITE_INSERT_V2 } from "../../migration";
 import {
+  healthColumns,
+  providerHealth,
+  latencyFields,
+  sqliteLatencySql,
   shouldTrackMetrics,
   buildMetricsPendingInsertSql,
   buildMetricsCompletedInsertSql,
@@ -24,7 +29,6 @@ import {
   SQLITE_UPDATE_METRICS_STATUS,
   STREAM_GEN_SQL_COND,
   UPSTREAM_TTFB_SQL_COND,
-  TOTAL_MS_SQL_COND,
 } from "../../metrics-sql";
 import { SQLITE_UPDATE_LOG_COMPLETED } from "../../logs-sql";
 import { SQLITE_MIN_VERSION, isSqliteVersionAtLeast } from "../../sqlite-version";
@@ -65,6 +69,7 @@ import {
 import { mapAliasRegistryRow } from "../../model-alias-registry";
 import { buildInsertSql } from "./utils";
 import {
+  sqliteStorageSummary,
   runSqliteLogMaintenance,
   logMaintenanceReport,
   SQLITE_WAL_AUTOCHECKPOINT_PAGES,
@@ -390,7 +395,18 @@ export class SqliteNativeDriver implements DatabaseDriver {
     return rows.map(mapAliasRegistryRow);
   }
 
-  async cleanOldLogs(policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION): Promise<void> {
+  async storageSummary(): Promise<StorageSummary> {
+    return sqliteStorageSummary({
+      query: async sql => this.d.prepare(sql).all() as Record<string, unknown>[],
+      exec: async sql => {
+        this.d.exec(sql);
+      },
+    });
+  }
+
+  async cleanOldLogs(
+    policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION
+  ): Promise<RetentionReport | void> {
     if (!this.isEnabled) {
       return;
     }
@@ -406,6 +422,7 @@ export class SqliteNativeDriver implements DatabaseDriver {
       { allowFullVacuum: true }
     );
     logMaintenanceReport(this.log, "SqliteNative", report);
+    return report;
   }
 
   // ---- Read operations -----------------------------------------------------
@@ -472,7 +489,7 @@ export class SqliteNativeDriver implements DatabaseDriver {
                 ${sqliteListBodyPreviewColumns("v")}
          FROM ${TABLE} v
          LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-         ${whereClause} ORDER BY v.timestamp DESC LIMIT ? OFFSET ?`
+         ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT ? OFFSET ?`
       )
       .all(...params, limit, offset) as Record<string, unknown>[];
 
@@ -561,40 +578,18 @@ export class SqliteNativeDriver implements DatabaseDriver {
     const filteredCount = (tps.filteredCount as number) ?? 0;
     const outputTps = filteredGenTime > 0 ? (filteredTokens / filteredGenTime) * 1000 : 0;
 
-    let p50Duration = 0;
-    let p90Duration = 0;
-    const totalMsCount = this.d
-      .prepare(
-        `SELECT COUNT(*) as c FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND}`
-      )
-      .get(...timeParams) as Record<string, unknown>;
-    const totalMsRows = (totalMsCount?.c as number) ?? 0;
-    if (totalMsRows > 0) {
-      const p50Offset = Math.floor(0.5 * (totalMsRows - 1));
-      const p90Offset = Math.floor(0.9 * (totalMsRows - 1));
-      const p50Row = this.d
-        .prepare(
-          `SELECT total_ms FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND} ORDER BY total_ms ASC LIMIT 1 OFFSET ?`
-        )
-        .get(...timeParams, p50Offset) as Record<string, unknown> | undefined;
-      const p90Row = this.d
-        .prepare(
-          `SELECT total_ms FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND} ORDER BY total_ms ASC LIMIT 1 OFFSET ?`
-        )
-        .get(...timeParams, p90Offset) as Record<string, unknown> | undefined;
-      p50Duration = Math.round((p50Row?.total_ms as number) ?? 0);
-      p90Duration = Math.round((p90Row?.total_ms as number) ?? 0);
-    }
-
+    const latency = this.d
+      .prepare(`SELECT * FROM ${sqliteLatencySql(timeFilter)}`)
+      .get(...timeParams, ...timeParams) as Record<string, unknown>;
     const providerRows = this.d
       .prepare(
-        `SELECT provider_id, provider_name, COUNT(*) as count,
+        `SELECT provider_id, MAX(provider_name) as provider_name, COUNT(*) as count, ${healthColumns},
                 COALESCE(SUM(input_tokens), 0) as totalInputTokens,
                 COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
                 COALESCE(SUM(cache_tokens), 0) as totalCacheTokens
          FROM ${METRICS_TABLE}
          WHERE ${timeFilter}
-         GROUP BY provider_id, provider_name`
+         GROUP BY provider_id`
       )
       .all(...timeParams) as Record<string, unknown>[];
 
@@ -629,8 +624,8 @@ export class SqliteNativeDriver implements DatabaseDriver {
       outputTps: Math.round(outputTps * 10) / 10,
       outputTpsSampleCount: filteredCount,
       avgQueueWaitMs: Math.round((base.avgQueueWaitMs as number) ?? 0),
-      p50Duration,
-      p90Duration,
+      ...latencyFields(latency ?? {}),
+      health: providerHealth(providerRows),
       providerBreakdown: filterProviderBreakdownByTokenUsage(providerBreakdown),
     };
   }

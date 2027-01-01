@@ -22,6 +22,7 @@ import {
 } from "./providers";
 import { handleSwitchProvider, setServer as setSwitchServer } from "./switch";
 import {
+  handleStorage,
   handleLogs,
   handleLogDetail,
   handleLogsBatch,
@@ -150,6 +151,11 @@ export function handleApiRequest(req: http.IncomingMessage, res: http.ServerResp
 
   // Set CORS headers for all responses
   setCorsHeaders(res);
+
+  if (reqPath === "/ccrelay/api/logs/storage" && (method === "GET" || method === "POST")) {
+    void handleStorage(req, res);
+    return true;
+  }
 
   // Check for POST /ccrelay/api/logs/batch (full bodies for selected IDs)
   if (reqPath === "/ccrelay/api/logs/batch" && method === "POST") {

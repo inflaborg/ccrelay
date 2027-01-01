@@ -1,4 +1,37 @@
 {
+  "storage": {
+    "title": "日志保留与清理",
+    "count": "{{count}} 条日志",
+    "oldest": "最早",
+    "maxAgeDays": "日志保留天数",
+    "metricsMaxAgeDays": "统计保留天数",
+    "maxRows": "最大日志条数",
+    "maxSizeMB": "容量上限 (MiB)",
+    "hint": "0 表示不限制。保存后，下次自动清理会应用新上限。",
+    "invalid": "请输入非负数，日志条数必须是整数。",
+    "history": "本次运行的清理记录",
+    "manual": "手动",
+    "auto": "自动",
+    "report": "删除日志：过期 {{age}}、超出条数 {{rows}}、超出容量 {{size}}；删除统计 {{metrics}} 条",
+    "clean": "立即清理",
+    "confirm": "按已保存的上限清理旧日志和统计。此操作不可撤销。",
+    "unavailable": "日志存储不可用或正在清理。"
+  },
+  "diagnostics": {
+    "success": "近 24 小时成功率",
+    "timeline": "对话",
+    "diff": "转换对比",
+    "search": "搜索",
+    "all": "全部对话",
+    "latest": "最新一轮",
+    "collapse": "收起全部",
+    "expand": "展开全部",
+    "identical": "未发现字段变化",
+    "missing": "以下日志已不存在，未导出：{{ids}}",
+    "matrix": "模型能力",
+    "matrixHint": "按模型默认设置和当前接口展示，不代表实测结果。? 表示尚未确认。测试需手动开始，可能产生费用。",
+    "verify": "验证"
+  },
   "modelMeta": {
     "title": "模型默认设置",
     "description": "为当前供应商的每个模型设置上下文窗口和支持的功能。Codex 默认使用这些设置，已单独修改的选项不受影响。",
@@ -171,6 +204,7 @@
     "ko": "한국어"
   },
   "dashboard": {
+    "configError": "配置未能加载，仍在使用上次有效的配置。",
     "title": "仪表盘",
     "subtitle": "监控 CCRelay 服务器状态与性能",
     "serverStatus": {
@@ -369,6 +403,7 @@
         "description": "（写入 config.toml 中的 model 字段）",
         "notSet": "未设置。",
         "default": "默认：",
+        "clientDefault": "由 Codex 选择默认模型。",
         "bannerTitle": "Codex 模型需要更新",
         "needsUpdate": "当前模型不在激活供应商的列表中。切换供应商后请更新模型。",
         "vision": "图片输入",
@@ -410,22 +445,35 @@
     },
     "dialog": {
       "overwrite": {
-        "title": "覆盖 Claude Code 设置？",
-        "invalidJson": "无效的 JSON 将被替换为包含合并后 env 块的新对象。",
-        "action": "覆盖"
+        "title": "更新 Claude Code 的设置？",
+        "summary": "将备份当前配置，只修改连接 CCRelay 所需的设置。还原时会保留你后来的更改。",
+        "invalidJson": "配置文件无法解析，请先修复文件。CCRelay 不会覆盖它。",
+        "action": "应用"
       },
       "replaceCodex": {
-        "title": "替换 Codex 配置？"
+        "title": "更新 Codex 的设置？"
       },
       "replaceClaudeDesktop": {
-        "title": "覆盖 Claude Desktop 配置？"
+        "title": "更新 Claude Desktop 的设置？"
       },
       "restore": {
         "title": "还原 {{name}} 配置？",
-        "claudeDescription": "将从 settings.json 中移除 CCRelay 注入的键（ANTHROPIC_BASE_URL、ANTHROPIC_AUTH_TOKEN 等）。其他设置不受影响。",
-        "codexDescription": "将从 config.toml 中移除 CCRelay 的 model_provider 配置段与模型目录指针，并将 model 重置为默认值。",
-        "claudeDesktopDescription": "将从 Claude-3p 目录中移除 CCRelay 配置文件，将 deploymentMode 还原为 1p，并删除 developer_settings.json。",
-        "action": "还原"
+        "description": "只撤销 CCRelay 改过且仍保持原样的设置。你后来新增、修改或删除的内容会保留，不会用备份覆盖整个文件。",
+        "result": "还原完成。已跳过 {{skipped}} 项后续改动。",
+        "action": "还原",
+        "hint": "选择还原方式。只修改相关设置，不会用备份覆盖整个文件。",
+        "backup": "还原到接入前的配置",
+        "missing": "没有找到接入 CCRelay 前的备份。",
+        "invalid": "无法读取备份，不能还原之前的配置。",
+        "undo": "仅撤销后续修改",
+        "relay": "备份时已在使用 CCRelay。撤销后仍会使用 CCRelay。",
+        "official": "切回官方模型",
+        "inactive": "未检测到正在使用的 CCRelay 连接。",
+        "codex": "取消 CCRelay 提供商和模型目录的选择，使用 Codex 默认模型。保留其他配置和 Profile。",
+        "claudeCode": "移除 CCRelay 地址、连接令牌和默认模型覆盖，让 Claude Code 使用官方模型。",
+        "claudeDesktop": "切回 Claude 官方模式，保留第三方配置列表。",
+        "fields": "查看涉及的设置（{{count}}）",
+        "switched": "已切回官方模型。请重启客户端，如有需要请重新登录。"
       }
     },
     "codexModelModal": {
@@ -904,7 +952,18 @@
     "exporting": "导出中…",
     "selectedCount": "已选 {{count}} 条",
     "exportHint": "导出压缩包：每个 ID 一个目录，含转换前后 JSON、请求/响应头，以及分析 Markdown。",
-    "selectAllLoaded": "全选已加载的日志",
+    "selectPage": "全选本页日志",
+    "clearSelection": "取消选择",
+    "exportLimit": "一次最多可导出 {{max}} 条日志。",
+    "loadFailed": "加载日志失败，请刷新重试。",
+    "pagination": {
+      "label": "日志分页",
+      "range": "{{start}}–{{end}} 条，共 {{total}} 条",
+      "perPage": "每页条数",
+      "previous": "上一页",
+      "next": "下一页",
+      "page": "第 {{number}} 页"
+    },
     "selectRow": "选择日志 {{id}}",
     "exportFailed": "导出日志失败。",
     "exportEmpty": "没有可导出的日志。",
@@ -912,8 +971,7 @@
       "allProviders": "所有提供商",
       "allMethods": "所有方法",
       "pathPlaceholder": "筛选路径...",
-      "errorsOnly": "仅错误",
-      "logCount": "条日志"
+      "errorsOnly": "仅错误"
     },
     "table": {
       "header": {

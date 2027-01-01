@@ -115,6 +115,13 @@ Click **Client configuration → Codex → Apply**. CCRelay writes `~/.codex/con
 **Is there a desktop tool so I don't have to edit `settings.json` or `config.toml` by hand?**
 Yes. The CCRelay desktop app writes the settings for Claude Code, Claude Desktop, and Codex when you click **Apply**, and **Restore** puts them back.
 
+**How do I disconnect CCRelay without losing other settings?**
+In **Client configuration → Restore**, choose **Restore previous settings** to undo only fields that still match CCRelay’s last changes. Your later additions, edits and deletions are preserved. A backup never replaces the entire file.
+
+**Use official models** works even without a backup. Review the affected fields, confirm and restart the client. If a backup already used CCRelay, it can only undo later changes, not restore the settings from before you connected.
+
+Local backups in `~/.ccrelay/backups/clients/` can contain API keys. Keep them private.
+
 **My provider only has an OpenAI-compatible API. Can Claude Code use it?**
 Yes. CCRelay converts Claude Code's Anthropic requests to OpenAI Chat Completions or Responses and converts the replies back, including tool calls.
 
@@ -311,7 +318,7 @@ claude
 
 ### Claude Desktop (third-party inference and Cowork)
 
-**Client configuration → Claude Desktop → Apply** (macOS and Windows) switches Claude Desktop to third-party inference through CCRelay: gateway URL `http://127.0.0.1:7575/anthropic`, a placeholder API key, and the `x-ccrelay-model-alias` header. Restart Claude Desktop afterwards. **Restore** switches Claude Desktop back to first-party mode.
+**Client configuration → Claude Desktop → Apply** (macOS and Windows) switches Claude Desktop to third-party inference through CCRelay: gateway URL `http://127.0.0.1:7575/anthropic`, a placeholder API key, and the `x-ccrelay-model-alias` header. Restart Claude Desktop afterwards. **Use official models** switches Claude Desktop to first-party mode without deleting the profile list.
 
 To set it up by hand, open **Configure third-party inference** in Claude Desktop, set the gateway URL above, enter any API key, and add the `x-ccrelay-model-alias` header. Third-party model names need Claude-style aliases; see [Claude Desktop / Cowork Model ID Restrictions](#claude-desktop--cowork-model-id-restrictions).
 
@@ -504,8 +511,8 @@ Built-in web dashboard accessible via Command Palette → `CCRelay: Open Dashboa
 | **Providers** | Add and edit providers. Click a card, then **Apply**, to switch. **Select** exports or deletes. |
 | **Capabilities** | Set up local web search with Tavily or Parallel. See [External web search](#external-web-search). |
 | **API Keys** | Create keys, limit them to certain providers, and see usage per key. Off by default. See [API keys](#api-keys). |
-| **Logs** | Inspect each request and reply, and export selected rows as a zip. Hidden when logging is off. |
-| **Settings** | Edit `config.yaml` settings. Routing and concurrency apply on save; server and logging changes need a restart. |
+| **Logs** | Browse logs by page, inspect requests and replies, and export up to 100 selected rows across pages as a zip. Hidden when logging is off. |
+| **Settings** | Edit `config.yaml`. Routing, concurrency, body logging and retention take effect on save. Restart after changing the server address or database. |
 
 > **Note**: The dashboard is not accessible by directly opening `http://127.0.0.1:7575/ccrelay/` in a browser. Access is restricted to requests originating from within the VS Code extension or the desktop app, which include an internal header. Open the dashboard via the extension command or the desktop tray menu instead.
 
@@ -681,13 +688,14 @@ The **API Keys** tab shows requests, errors, and tokens for each key, by provide
 | `logging.storeBodies`            | `true`     | Store request/response bodies in the Logs tab. Token and performance metrics are recorded separately |
 | `logging.maxBodyBytes`           | `1048576`  | Bytes per body (0 = unlimited). Set in MiB under Settings → Logging. Oversized requests favor recent messages. |
 | `logging.retention.maxAgeDays`   | `30`       | Delete logs older than this many days (0 = keep)                                                     |
+| `logging.retention.metricsMaxAgeDays` | `maxAgeDays` | Days to keep usage and performance metrics (0 = keep indefinitely) |
 | `logging.retention.maxRows`      | `10000`    | Keep at most this many logs (0 = unlimited)                                                          |
 | `logging.retention.maxSizeMB`    | `256`      | SQLite only: trim oldest logs to fit, keeping the newest request (0 = unlimited)                     |
 | `logging.database.type`          | `"sqlite"` | `"sqlite"` or `"postgres"`                                                                           |
 
 `logging.enabled` is deprecated. If `storeBodies` is unset, `enabled` is used as a fallback.
 
-Retention runs about a minute after startup and then every hour. SQLite files shrink in the background after cleanup.
+Retention runs about a minute after startup and then every hour. SQLite files shrink in the background after cleanup. You can also review storage use and run cleanup with the saved limits in **Settings → Logging**.
 
 **SQLite:**
 

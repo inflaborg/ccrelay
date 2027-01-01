@@ -8,6 +8,7 @@
 import { spawn, execSync, ChildProcess } from "child_process";
 import * as path from "path";
 import * as fsSync from "fs";
+import type { RetentionReport, StorageSummary } from "../../../shared/logStorage";
 import { Logger } from "../../../utils/logger";
 import {
   TABLE,
@@ -17,6 +18,10 @@ import {
 } from "../../schema";
 import { runSqliteMigrationsAsync, SQLITE_INSERT_V2 } from "../../migration";
 import {
+  healthColumns,
+  providerHealth,
+  latencyFields,
+  sqliteLatencySql,
   shouldTrackMetrics,
   buildMetricsPendingInsertSql,
   buildMetricsCompletedInsertSql,
@@ -24,7 +29,6 @@ import {
   SQLITE_UPDATE_METRICS_STATUS,
   STREAM_GEN_SQL_COND,
   UPSTREAM_TTFB_SQL_COND,
-  TOTAL_MS_SQL_COND,
 } from "../../metrics-sql";
 import { SQLITE_UPDATE_LOG_COMPLETED } from "../../logs-sql";
 import { SQLITE_MIN_VERSION, isSqliteVersionAtLeast } from "../../sqlite-version";
@@ -70,6 +74,7 @@ import {
 } from "./utils";
 import { sqlLiteralForBlob } from "./cli-wire";
 import {
+  sqliteStorageSummary,
   runSqliteLogMaintenance,
   logMaintenanceReport,
   SQLITE_WAL_AUTOCHECKPOINT_PAGES,
@@ -1292,7 +1297,16 @@ export class SqliteCliDriver implements DatabaseDriver {
     return rows.map(mapAliasRegistryRow);
   }
 
-  async cleanOldLogs(policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION): Promise<void> {
+  async storageSummary(): Promise<StorageSummary> {
+    if (!this.readConn?.started) {
+      throw new Error("Database unavailable");
+    }
+    return sqliteStorageSummary(this.readConn);
+  }
+
+  async cleanOldLogs(
+    policy: LogRetentionPolicy = DEFAULT_LOG_RETENTION
+  ): Promise<RetentionReport | void> {
     const conn = this.writeConn;
     if (!this.isEnabled || !conn?.started) {
       return;
@@ -1303,6 +1317,7 @@ export class SqliteCliDriver implements DatabaseDriver {
       { allowFullVacuum: false, maxIncrementalVacuumPages: CLI_INCREMENTAL_VACUUM_PAGES }
     );
     logMaintenanceReport(this.log, "SqliteCli", report);
+    return report;
   }
 
   // ---- Read operations (readConn) ----------------------------------------
@@ -1376,7 +1391,7 @@ export class SqliteCliDriver implements DatabaseDriver {
               ${CLI_BODY_PREVIEW_HEX}
        FROM ${TABLE} v
        LEFT JOIN ${METRICS_TABLE} m ON m.client_id = v.client_id
-       ${whereClause} ORDER BY v.timestamp DESC LIMIT ? OFFSET ?`,
+       ${whereClause} ORDER BY v.timestamp DESC, v.id DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
 
@@ -1483,39 +1498,18 @@ export class SqliteCliDriver implements DatabaseDriver {
     const outputTps = filteredGenTime > 0 ? (filteredTokens / filteredGenTime) * 1000 : 0;
 
     // 3. Percentiles via LIMIT/OFFSET on total_ms
-    let p50Duration = 0;
-    let p90Duration = 0;
-    const totalMsCountRows = await this.readConn.query(
-      `SELECT COUNT(*) as c FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND}`,
-      timeParams
-    );
-    const totalMsRows = (totalMsCountRows[0]?.c as number) ?? 0;
-    if (totalMsRows > 0) {
-      const p50Offset = Math.floor(0.5 * (totalMsRows - 1));
-      const p90Offset = Math.floor(0.9 * (totalMsRows - 1));
-      const [p50Rows, p90Rows] = await Promise.all([
-        this.readConn.query(
-          `SELECT total_ms FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND} ORDER BY total_ms ASC LIMIT 1 OFFSET ?`,
-          [...timeParams, p50Offset]
-        ),
-        this.readConn.query(
-          `SELECT total_ms FROM ${METRICS_TABLE} WHERE ${timeFilter} AND ${TOTAL_MS_SQL_COND} ORDER BY total_ms ASC LIMIT 1 OFFSET ?`,
-          [...timeParams, p90Offset]
-        ),
-      ]);
-      p50Duration = Math.round((p50Rows[0]?.total_ms as number) ?? 0);
-      p90Duration = Math.round((p90Rows[0]?.total_ms as number) ?? 0);
-    }
-
-    // 4. Provider breakdown
+    const [latency] = await this.readConn.query(`SELECT * FROM ${sqliteLatencySql(timeFilter)}`, [
+      ...timeParams,
+      ...timeParams,
+    ]);
     const providerRows = await this.readConn.query(
-      `SELECT provider_id, provider_name, COUNT(*) as count,
+      `SELECT provider_id, MAX(provider_name) as provider_name, COUNT(*) as count, ${healthColumns},
               COALESCE(SUM(input_tokens), 0) as totalInputTokens,
               COALESCE(SUM(output_tokens), 0) as totalOutputTokens,
               COALESCE(SUM(cache_tokens), 0) as totalCacheTokens
        FROM ${METRICS_TABLE}
        WHERE ${timeFilter}
-       GROUP BY provider_id, provider_name`,
+       GROUP BY provider_id`,
       timeParams
     );
 
@@ -1550,8 +1544,8 @@ export class SqliteCliDriver implements DatabaseDriver {
       outputTps: Math.round(outputTps * 10) / 10,
       outputTpsSampleCount: filteredCount,
       avgQueueWaitMs: Math.round((base.avgQueueWaitMs as number) ?? 0),
-      p50Duration,
-      p90Duration,
+      ...latencyFields(latency ?? {}),
+      health: providerHealth(providerRows),
       providerBreakdown: filterProviderBreakdownByTokenUsage(providerBreakdown),
     };
   }

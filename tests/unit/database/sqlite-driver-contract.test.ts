@@ -158,10 +158,13 @@ for (const { kind, available } of cases) {
       );
       const { logs } = await waitForQuery(driver, result => result.logs[0]?.status === "completed");
       expect(logs[0]).toMatchObject({ inputTokens: 100, outputTokens: 12, cacheTokens: 70 });
-      expect(await driver.getStats()).toMatchObject({
-        totalInputTokens: 100,
-        totalOutputTokens: 12,
-        totalCacheTokens: 70,
+      // CLI writes the request and metric via separate queued statements.
+      await vi.waitFor(async () => {
+        expect(await driver.getStats()).toMatchObject({
+          totalInputTokens: 100,
+          totalOutputTokens: 12,
+          totalCacheTokens: 70,
+        });
       });
     });
 
@@ -244,6 +247,53 @@ for (const { kind, available } of cases) {
       expect(page.total).toBe(3);
       expect(page.logs).toHaveLength(1);
       expect(page.logs[0]?.clientId).toBe("b");
+    });
+
+    it("breaks timestamp ties by newest ID and keeps later arrivals off older pages", async () => {
+      await open(true);
+      for (const clientId of ["first", "second", "third"]) {
+        driver.insertLog(sampleLog({ timestamp: 1000, clientId }));
+      }
+      await waitForQuery(driver, result => result.total === 3);
+      const first = await driver.queryLogs({ limit: 2, offset: 0 });
+      expect(first.logs.map(row => row.clientId)).toEqual(["third", "second"]);
+      driver.insertLog(sampleLog({ timestamp: 1001, clientId: "new" }));
+      await waitForQuery(driver, result => result.total === 4);
+      const last = await driver.queryLogs({
+        limit: 2,
+        offset: 2,
+        endTime: first.logs[0].timestamp,
+      });
+      expect(last.total).toBe(3);
+      expect(last.logs.map(row => row.clientId)).toEqual(["first"]);
+    });
+
+    it("reports storage usage, per-provider outcomes and separate metrics retention", async () => {
+      await open(true);
+      const old = Date.now() - 10 * 86400000;
+      driver.insertLog(
+        sampleLog({ timestamp: old, clientId: "old", success: false, statusCode: 429 })
+      );
+      driver.insertLog(sampleLog({ clientId: "new", success: true, statusCode: 200 }));
+      await waitForQuery(driver, r => r.total === 2);
+      const summary = await driver.storageSummary();
+      expect(summary.count).toBe(2);
+      expect(summary.oldest).toBe(old);
+      expect(summary.liveBytes).toBeGreaterThan(0);
+      expect((await driver.getStats()).health?.p1).toMatchObject({
+        completed: 2,
+        succeeded: 1,
+        rateLimited: 1,
+      });
+      expect(
+        await driver.cleanOldLogs({ maxAgeDays: 1, metricsMaxAgeDays: 0, maxRows: 0, maxSizeMB: 0 })
+      ).toMatchObject({ deletedByAge: 1 });
+      expect((await driver.storageSummary()).count).toBe(1);
+      expect((await driver.getStats()).totalLogs).toBe(2);
+      expect(
+        await driver.cleanOldLogs({ maxAgeDays: 0, metricsMaxAgeDays: 1, maxRows: 0, maxSizeMB: 0 })
+      ).toMatchObject({ deletedMetrics: 1 });
+      expect((await driver.getStats()).totalLogs).toBe(1);
     });
 
     it("returns stats that match inserted rows", async () => {

@@ -1,3 +1,4 @@
+import type { StorageStatus } from "@ccrelay/shared/logStorage";
 import type {
   ModelProfilesResponse,
   ModelIdentity,
@@ -198,6 +199,11 @@ export const api = {
     }),
 
   // Logs
+  logStorage: (clean = false) =>
+    fetchAPI<StorageStatus>(
+      "/logs/storage",
+      clean ? { method: "POST", body: JSON.stringify({ confirm: true }) } : undefined
+    ),
   getLogs: (query: LogsQuery = {}): Promise<LogsResponse> => {
     const params = new URLSearchParams();
     if (query.limit) params.append("limit", query.limit.toString());
@@ -217,8 +223,9 @@ export const api = {
   getLogById: (id: number): Promise<{ log: LogEntry | null }> =>
     fetchAPI<{ log: LogEntry | null }>(`/logs/${id}`),
 
-  getLogsByIds: (ids: number[]): Promise<{ logs: LogEntry[] }> =>
+  getLogsByIds: (ids: number[], signal?: AbortSignal): Promise<{ logs: LogEntry[] }> =>
     fetchAPI<{ logs: LogEntry[] }>("/logs/batch", {
+      signal,
       method: "POST",
       body: JSON.stringify({ ids }),
     }),
@@ -301,6 +308,7 @@ export const api = {
     overwrite?: boolean;
     model?: string;
     restore?: boolean;
+    restoreMode?: "backup" | "official";
     patchClaudeModelsOnly?: boolean;
     patchCodexModelOnly?: boolean;
     patchApiKeyOnly?: boolean;
@@ -329,7 +337,7 @@ export const api = {
     if (!response.ok) {
       throw new Error(data.message || `HTTP ${response.status}`);
     }
-    return data as { status: string; message?: string };
+    return data as { status: string; message?: string; skipped?: number };
   },
 
   // Settings

@@ -121,7 +121,7 @@ function App() {
     queryFn: () => api.getConfig(),
   });
 
-  const loggingEnabled = config?.logging?.enabled ?? true;
+  const loggingEnabled = config?.logging?.storeBodies ?? config?.logging?.enabled ?? true;
 
   const showLanguagePrompt =
     config !== undefined &&
@@ -179,86 +179,86 @@ function App() {
               <h1 className="text-[13px] sm:text-sm font-semibold">CCRelay</h1>
             </div>
 
-            {/* Wide: horizontal tabs */}
-            <nav
-              className={cn(
-                "ml-auto hidden min-w-0 items-center overflow-hidden lg:flex",
-                electronDesktop && "electron-no-drag"
-              )}
-            >
-              <div className="flex max-w-full items-center">
+            {/* The remaining space excludes the brand, traffic lights and caption buttons. */}
+            <div className="app-navigation flex min-w-0 flex-1 justify-end">
+              <nav
+                aria-label={t("nav.menu")}
+                className={cn("app-tabs", electronDesktop && "electron-no-drag")}
+              >
                 {navItems.map(item => {
                   const Icon = item.icon;
                   const selected = activeTab === item.id;
+                  const label = t(item.labelKey);
                   return (
                     <button
                       key={item.id}
                       type="button"
+                      aria-label={label}
+                      aria-current={selected ? "page" : undefined}
+                      title={label}
                       className={cn(
-                        "flex h-10 min-w-0 shrink items-center justify-center gap-1.5 px-3 text-xs transition-all duration-200 xl:min-w-[80px] xl:px-4",
+                        "flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-xs transition-colors focus-visible:outline focus-visible:-outline-offset-2",
                         selected
                           ? "bg-primary text-primary-foreground"
                           : "text-foreground hover:bg-primary/15"
                       )}
                       onClick={() => setActiveTab(item.id)}
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{t(item.labelKey)}</span>
+                      <Icon className="size-4 shrink-0" />
+                      <span>{label}</span>
                     </button>
                   );
                 })}
+              </nav>
+              <div
+                className={cn(
+                  "app-tab-menu flex min-w-0 items-center",
+                  electronDesktop && "electron-no-drag"
+                )}
+              >
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 max-w-[min(100%,16rem)] gap-1.5 border-border bg-muted/40 px-2.5 text-xs"
+                      aria-label={t("nav.menu")}
+                    >
+                      <ActiveIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{t(activeNav.labelKey)}</span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    className="w-56 min-w-[12rem] border border-border bg-card p-1 text-card-foreground shadow-md"
+                  >
+                    <DropdownMenuLabel className="px-2 py-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("nav.menu")}
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={activeTab}
+                      onValueChange={value => setActiveTab(value as Tab)}
+                    >
+                      {navItems.map(item => {
+                        const Icon = item.icon;
+                        return (
+                          <DropdownMenuRadioItem
+                            key={item.id}
+                            value={item.id}
+                            className="gap-2 rounded-md px-2 py-1.5 text-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                            <span className="truncate">{t(item.labelKey)}</span>
+                          </DropdownMenuRadioItem>
+                        );
+                      })}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
-            </nav>
-
-            {/* Narrow: collapsed current-tab menu */}
-            <div
-              className={cn(
-                "ml-auto flex min-w-0 items-center lg:hidden",
-                electronDesktop && "electron-no-drag"
-              )}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 max-w-[min(100%,16rem)] gap-1.5 border-border bg-muted/40 px-2.5 text-xs"
-                    aria-label={t("nav.menu")}
-                  >
-                    <ActiveIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{t(activeNav.labelKey)}</span>
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  sideOffset={6}
-                  className="w-56 min-w-[12rem] border border-border bg-card p-1 text-card-foreground shadow-md"
-                >
-                  <DropdownMenuLabel className="px-2 py-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {t("nav.menu")}
-                  </DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={activeTab}
-                    onValueChange={value => setActiveTab(value as Tab)}
-                  >
-                    {navItems.map(item => {
-                      const Icon = item.icon;
-                      return (
-                        <DropdownMenuRadioItem
-                          key={item.id}
-                          value={item.id}
-                          className="gap-2 rounded-md px-2 py-1.5 text-xs data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                          <span className="truncate">{t(item.labelKey)}</span>
-                        </DropdownMenuRadioItem>
-                      );
-                    })}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
 
             {showCaptionButtons && <WindowCaptionButtons className="shrink-0" />}

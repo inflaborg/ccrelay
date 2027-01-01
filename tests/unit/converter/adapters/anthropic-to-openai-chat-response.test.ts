@@ -1,4 +1,9 @@
 /* eslint-disable @typescript-eslint/naming-convention -- API fixtures use snake_case */
+import {
+  createAnthropicToOpenAISseState,
+  processAnthropicStreamEnvelope,
+} from "@/converter/streaming/anthropic-sse-to-openai-chat";
+import { extractTokenUsage } from "@/database/logTokenUsage";
 import { describe, it, expect } from "vitest";
 import {
   convertAnthropicResponseToOpenAI,
@@ -21,6 +26,32 @@ describe("convertAnthropicResponseToOpenAI", () => {
       cache_read_input_tokens: 0,
     },
   };
+
+  it("keeps cache creation, reads and split delta usage consistent across JSON and SSE", () => {
+    const usage = {
+      input_tokens: 3,
+      cache_read_input_tokens: 100,
+      cache_creation_input_tokens: 63,
+      output_tokens: 20,
+    };
+    const json = convertAnthropicResponseToOpenAI({ ...base, usage }, "test");
+    const state = createAnthropicToOpenAISseState("test");
+    const sse = [
+      { type: "message_start", message: { usage: { ...usage, output_tokens: 1 } } },
+      { type: "message_delta", usage: { output_tokens: 20 } },
+      { type: "message_stop" },
+    ]
+      .flatMap(e => processAnthropicStreamEnvelope(state, e))
+      .join("");
+    expect(json.usage?.total_tokens).toBe(186);
+    for (const data of [JSON.stringify(json), sse]) {
+      expect(extractTokenUsage(data)).toEqual({
+        inputTokens: 166,
+        outputTokens: 20,
+        cacheTokens: 100,
+      });
+    }
+  });
 
   it("maps to OpenAI chat.completion shape", () => {
     const o = convertAnthropicResponseToOpenAI(base, "claude-3");

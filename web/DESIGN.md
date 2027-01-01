@@ -6,7 +6,7 @@ Layout and component conventions for the admin UI in `web/src` (Settings, Capabi
 
 - Primitives live in [`src/components/ui/`](src/components/ui/) and are installed/maintained with the [shadcn/ui](https://ui.shadcn.com) CLI (`web/components.json`).
 - Add or update primitives: `cd web && npx shadcn@latest add <name> -y -o` (overwrite existing files intentionally). If the CLI writes under `web/@/components/ui/`, copy into `web/src/components/ui/` and remove the stray `@` folder.
-- **Do not** hand-roll Radix replacements in `components/ui/`. Business-only widgets (e.g. [`infinite-table.tsx`](src/components/ui/infinite-table.tsx), [`markdown-viewer.tsx`](src/components/ui/markdown-viewer.tsx)) stay in `components/ui/` when they are not shadcn registry components.
+- **Do not** hand-roll Radix replacements in `components/ui/`. Business-only widgets (e.g. [`markdown-viewer.tsx`](src/components/ui/markdown-viewer.tsx)) stay in `components/ui/` when they are not shadcn registry components.
 - [`src/components/select-field.tsx`](src/components/select-field.tsx) is an app-level helper around shadcn `Select` (options array + empty-value sentinel). Prefer it over duplicating `SelectTrigger` / `SelectItem` markup; use raw shadcn `Select` when you need custom layout.
 
 ### Form controls
