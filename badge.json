@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "daily tests",
-  "message": "1775 passed (2026-12-31)",
-  "color": "green"
+  "message": "0 failed (2027-01-01)",
+  "color": "red"
 }

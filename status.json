@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "result": "passed",
-  "commit": "7ec703d0b7709791e45e0b9f9a2316f727366ce8",
-  "finishedAt": "2026-12-31T17:58:39Z",
-  "runUrl": "https://github.com/inflaborg/ccrelay/actions/runs/53012427815",
+  "result": "failed",
+  "commit": "858d691839c474ac7166fdb6b3871bc09ac4c44a",
+  "finishedAt": "2027-01-01T18:18:57Z",
+  "runUrl": "https://github.com/inflaborg/ccrelay/actions/runs/53179211490",
   "checks": {
     "format": "success",
     "lint": "success",
-    "unit": "success",
+    "unit": "failure",
     "integration": "success"
   },
   "suites": {
     "unit": {
-      "total": 1729,
-      "passed": 1729,
+      "total": 1775,
+      "passed": 1772,
       "failed": 0,
-      "skipped": 0,
-      "durationMs": 8810
+      "skipped": 3,
+      "durationMs": 12363
     },
     "integration": {
       "total": 46,
       "passed": 46,
       "failed": 0,
       "skipped": 0,
-      "durationMs": 35339
+      "durationMs": 37465
     }
   }
 }

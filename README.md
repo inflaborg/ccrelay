@@ -1,9 +1,9 @@
 # Daily test report
 
-- Result: **passed**
-- Commit: [`7ec703d`](https://github.com/inflaborg/ccrelay/commit/7ec703d0b7709791e45e0b9f9a2316f727366ce8)
-- Finished: 2026-12-31T17:58:39Z
-- Run: https://github.com/inflaborg/ccrelay/actions/runs/53012427815
+- Result: **failed**
+- Commit: [`858d691`](https://github.com/inflaborg/ccrelay/commit/858d691839c474ac7166fdb6b3871bc09ac4c44a)
+- Finished: 2027-01-01T18:18:57Z
+- Run: https://github.com/inflaborg/ccrelay/actions/runs/53179211490
 
 ## Checks
 
@@ -11,15 +11,15 @@
 | --- | --- |
 | format | success |
 | lint | success |
-| unit | success |
+| unit | failure |
 | integration | success |
 
 ## Suites
 
 | Suite | Total | Passed | Failed | Skipped | Duration |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| unit | 1729 | 1729 | 0 | 0 | 8810 ms |
-| integration | 46 | 46 | 0 | 0 | 35339 ms |
+| unit | 1775 | 1772 | 0 | 3 | 12363 ms |
+| integration | 46 | 46 | 0 | 0 | 37465 ms |
 
 ## Failed tests
 
@@ -29,6 +29,7 @@ None.
 
 | Finished | Result | Commit |
 | --- | --- | --- |
+| 2027-01-01T18:18:57Z | failed | `858d691` |
 | 2026-12-31T17:58:39Z | passed | `7ec703d` |
 | 2026-12-30T17:45:32Z | passed | `06b862e` |
 | 2026-12-29T18:10:12Z | passed | `6639941` |
