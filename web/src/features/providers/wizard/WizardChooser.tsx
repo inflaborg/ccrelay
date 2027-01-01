@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { Layers, MessageSquare, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
+import openai from "@/assets/partners/openai.svg?inline";
+import anthropic from "@/assets/partners/anthropic.svg?inline";
 import azure from "@/assets/partners/azure-color.svg?inline";
 import grok from "@/assets/partners/grok.svg?inline";
 import gemini from "@/assets/partners/gemini-color.svg?inline";
@@ -21,7 +23,9 @@ export interface WizardChooserProps {
 }
 
 // Bundle images with the UI so they work offline and inside the VS Code webview.
-const partnerLogos: Record<string, string> = {
+const presetLogos: Record<string, string> = {
+  "generic-openai-chat": openai,
+  "generic-anthropic": anthropic,
   "azure-openai": azure,
   xai: grok,
   "gemini-openai": gemini,
@@ -32,23 +36,21 @@ const partnerLogos: Record<string, string> = {
   minimax,
   longcat,
   astraflow,
-} satisfies Record<(typeof PARTNER_PRESET_DISPLAY_ORDER)[number], string>;
+} satisfies Record<
+  (typeof PARTNER_PRESET_DISPLAY_ORDER)[number] | "generic-openai-chat" | "generic-anthropic",
+  string
+>;
 
 function PresetCardIcon({ presetId }: { presetId: string }) {
-  if (presetId === "generic-openai-chat") {
-    return <MessageSquare className="size-4 shrink-0 text-sky-600" />;
-  }
-  if (presetId === "generic-anthropic") {
-    return <Layers className="size-4 shrink-0 text-violet-600" />;
-  }
+  const logo = presetLogos[presetId];
   return (
     <img
-      src={partnerLogos[presetId]}
+      src={logo}
       alt=""
       draggable={false}
       className={cn(
         "size-5 shrink-0 object-contain",
-        (presetId === "xai" || presetId === "glm") && "invert"
+        [openai, anthropic, grok, zai].includes(logo) && "invert"
       )}
     />
   );

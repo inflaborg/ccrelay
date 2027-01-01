@@ -1364,21 +1364,23 @@ function LoggingSection({ data }: { data: LoggingSettings }) {
               placeholder={t("settings.logging.databasePathPlaceholder")}
             />
           </Field>
-          <Field label={t("settings.logging.sqlite3Executable")}>
-            <TextInput
-              value={db.sqlite3Executable ?? ""}
-              onChange={v =>
-                setForm(f => ({
-                  ...f,
-                  database: {
-                    ...db,
-                    sqlite3Executable: v.trim() ? v.trim() : undefined,
-                  },
-                }))
-              }
-              placeholder={t("settings.logging.sqlite3ExecutablePlaceholder")}
-            />
-          </Field>
+          {"acquireVsCodeApi" in window && (
+            <Field label={t("settings.logging.sqlite3Executable")}>
+              <TextInput
+                value={db.sqlite3Executable ?? ""}
+                onChange={v =>
+                  setForm(f => ({
+                    ...f,
+                    database: {
+                      ...db,
+                      sqlite3Executable: v.trim() ? v.trim() : undefined,
+                    },
+                  }))
+                }
+                placeholder={t("settings.logging.sqlite3ExecutablePlaceholder")}
+              />
+            </Field>
+          )}
         </>
       ) : (
         <div className="grid grid-cols-2 gap-3">

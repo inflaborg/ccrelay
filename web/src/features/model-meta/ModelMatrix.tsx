@@ -83,7 +83,7 @@ export function ModelMatrix({
         />
         <div className="min-h-0 overflow-auto rounded-md border">
           <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead className="sticky top-0 bg-card">
+            <thead className="sticky top-0 z-10 bg-card">
               <tr>
                 {[
                   t("logs.table.header.provider"),
