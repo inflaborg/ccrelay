@@ -20,6 +20,7 @@ import {
   setLogDatabaseDriverConfigResolver,
   setWebDistPath,
 } from "@ccrelay/core";
+import { MuseManager } from "@ccrelay/core/src/agent/muse/manager";
 import { createTray } from "./tray";
 import { initAutoUpdate } from "./autoUpdate";
 import { showDashboardWindow } from "./window";
@@ -108,7 +109,7 @@ void app.whenReady().then(async () => {
     configManager.getApiBearerToken()
   );
   setServerHost("electron");
-  const server = new ProxyServer(configManager, leaderElection);
+  const server = new ProxyServer(configManager, leaderElection, MuseManager);
 
   registerLocalCcrelayRequestHeaders(configManager);
 

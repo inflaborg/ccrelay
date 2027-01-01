@@ -26,6 +26,7 @@ import {
   setLogDatabaseDriverConfigResolver,
   setWebDistPath,
 } from "@ccrelay/core";
+import { MuseManager } from "@ccrelay/core/src/agent/muse/manager";
 
 function resolveWebDist(): string {
   // Bundled resources: __dirname is resources/out/, web/ is resources/web/
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
     configManager.getApiBearerToken()
   );
   setServerHost("tauri");
-  const server = new ProxyServer(configManager, leaderElection);
+  const server = new ProxyServer(configManager, leaderElection, MuseManager);
 
   Api.setServer(server);
 

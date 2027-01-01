@@ -11,6 +11,10 @@ export function setProxyServerForApi(server: ProxyServer): void {
   proxyServer = server;
 }
 
+export function getProxyServerForApi() {
+  return proxyServer;
+}
+
 /** Clears the API guard reference (for tests). */
 export function resetProxyServerForApi(): void {
   proxyServer = null;

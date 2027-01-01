@@ -481,6 +481,8 @@ export interface ClaudeCliVersionInfo {
 
 // Settings API types
 export interface SettingsConfig {
+  availableExperiments?: { museAgent?: boolean };
+  experiments?: { museAgent?: boolean };
   logging: LoggingSettings;
   concurrency: ConcurrencySettings;
   server: ServerSettings;

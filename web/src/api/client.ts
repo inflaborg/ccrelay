@@ -1,3 +1,10 @@
+import {
+  mergeMuseFrame,
+  type MuseFrame,
+  type MuseStatus,
+  type MuseAction,
+  type MuseView,
+} from "@ccrelay/shared/muse";
 import type { StorageStatus } from "@ccrelay/shared/logStorage";
 import type {
   ModelProfilesResponse,
@@ -144,6 +151,38 @@ async function fetchWizardPostJson<T>(
   }
   return data as T;
 }
+
+// A separate export lets the VS Code webview build omit the desktop client.
+export const museApi = {
+  status: () => fetchAPI<MuseStatus>("/muse"),
+  action: (action: MuseAction) =>
+    fetchAPI<MuseStatus>("/muse", { method: "POST", body: JSON.stringify(action) }),
+  async watch(signal: AbortSignal, update: (state: MuseView) => void) {
+    const response = await fetch(`${API_BASE}/muse/events`, {
+      headers: buildDefaultHeaders(false),
+      signal,
+    });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let previous: MuseView | undefined;
+    let pending = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        const lines = (pending + value).split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines)
+          if (line.startsWith("data: ")) {
+            previous = mergeMuseFrame(JSON.parse(line.slice(6)) as MuseFrame, previous);
+            update(previous);
+          }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  },
+};
 
 export const api = {
   // Status

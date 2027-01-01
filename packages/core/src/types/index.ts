@@ -465,6 +465,7 @@ export const FileConfigSchema = z.object({
   webSearch: WebSearchConfigSchema.optional(),
   web_search: WebSearchConfigSchema.optional(),
   smartRouting: SmartRoutingConfigSchema.optional(),
+  experiments: z.object({ museAgent: z.boolean().optional() }).optional(),
   clientVersionDetection: ClientVersionDetectionConfigSchema.optional(),
   apiKeys: ApiKeysFileSchema,
 });
@@ -607,6 +608,7 @@ export interface RouterConfig {
   smartRouting?: SmartRoutingConfig;
   /** Claude CLI version detection for Client Config dashboard. */
   clientVersionDetection?: ClientVersionDetectionConfig;
+  experiments?: FileConfigInput["experiments"];
   /** Optional proxy API keys. Off by default; when enabled, proxy requests need a valid key. */
   apiKeys?: ApiKeysConfig;
 }

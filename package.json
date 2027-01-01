@@ -31,7 +31,7 @@
     "tauri:dev": "npm run tauri:build && cd packages/desktop-tauri && npx tauri dev",
     "tauri:pack:mac": "npm run tauri:build && cd packages/desktop-tauri && npx tauri build",
     "tauri:pack:win": "npm run tauri:build && cd packages/desktop-tauri && npx tauri build",
-    "build:web": "npx shx rm -rf packages/vscode/out/web && cd web && npm install && npm run build && npx shx mkdir -p ../packages/vscode/out/web && npx shx cp -r dist/* ../packages/vscode/out/web/",
+    "build:web": "npx shx rm -rf packages/vscode/out/web && cd web && npm install && npm run build -- --mode vscode && npx shx mkdir -p ../packages/vscode/out/web && npx shx cp -r dist/* ../packages/vscode/out/web/",
     "build:web:desktop": "npx shx rm -rf packages/desktop/web && cd web && npm run build && npx shx mkdir -p ../packages/desktop && npx shx cp -r dist ../packages/desktop/web",
     "dev": "npm run watch",
     "dev:web": "cd web && npm run dev",

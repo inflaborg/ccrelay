@@ -4,6 +4,7 @@ import en from "./en.json";
 import ja from "./ja.json";
 import ko from "./ko.json";
 import zh from "./zh.json";
+import muse from "../features/muse/locales.json";
 
 export const APP_LOCALES = ["en", "zh", "ja", "ko"] as const;
 export type AppLocale = (typeof APP_LOCALES)[number];
@@ -24,10 +25,10 @@ export async function applyAppLocale(locale: unknown): Promise<void> {
 
 i18n.use(initReactI18next).init({
   resources: {
-    en: { translation: en },
-    zh: { translation: zh },
-    ja: { translation: ja },
-    ko: { translation: ko },
+    en: { translation: import.meta.env.MODE === "vscode" ? en : { ...en, muse: muse.en } },
+    zh: { translation: import.meta.env.MODE === "vscode" ? zh : { ...zh, muse: muse.zh } },
+    ja: { translation: import.meta.env.MODE === "vscode" ? ja : { ...ja, muse: muse.ja } },
+    ko: { translation: import.meta.env.MODE === "vscode" ? ko : { ...ko, muse: muse.ko } },
   },
   lng: parseAppLocale(initialLocale) || "en",
   fallbackLng: "en",

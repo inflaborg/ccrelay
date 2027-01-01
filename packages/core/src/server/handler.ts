@@ -6,6 +6,7 @@
 // External API fields use snake_case (Content-Type, Access-Control-Allow-Origin, etc.)
 
 import * as http from "http";
+import type { MuseManager } from "../agent/muse/manager";
 import * as url from "url";
 import { Router } from "./router";
 import { ConfigManager } from "../config";
@@ -58,6 +59,23 @@ import {
 } from "./apiKeyAuth";
 
 export class ProxyServer {
+  // Opt in at the desktop entry point only. Keep the SDK installer and
+  // process launcher out of the VS Code dependency graph entirely.
+  readonly muse?: MuseManager;
+  localProxyOrigin(): string | undefined {
+    const bound = this.server?.address();
+    if (!bound || typeof bound === "string" || this.role !== "leader" || !this.running) {
+      return;
+    }
+    const addr = bound.address;
+    if (addr === "::1" || addr === "::") {
+      return `http://[::1]:${bound.port}`;
+    }
+    if (addr === "0.0.0.0" || addr === "127.0.0.1") {
+      return `http://127.0.0.1:${bound.port}`;
+    }
+    return undefined;
+  }
   private server: http.Server | null = null;
   private config: ConfigManager;
   private router: Router;
@@ -94,8 +112,15 @@ export class ProxyServer {
 
   private readonly modelCatalog: ModelCatalog;
 
-  constructor(config: ConfigManager, leaderElection: LeaderElection | null = null) {
+  constructor(
+    config: ConfigManager,
+    leaderElection: LeaderElection | null = null,
+    museManagerClass?: typeof MuseManager
+  ) {
     this.config = config;
+    if (museManagerClass) {
+      this.muse = new museManagerClass(this);
+    }
     this.router = new Router(config);
     this.modelCatalog = new ModelCatalog(config, () => this.scheduleModelSync());
     if (!hasLogDatabaseDriverConfigResolver()) {
@@ -451,6 +476,9 @@ export class ProxyServer {
    * - Leader: Broadcast to Followers so they reload local config
    */
   private handleConfigChanged(): void {
+    if (this.muse && !this.muse.enabled) {
+      void this.muse.stop();
+    }
     this.scheduleModelSync();
     this.database.setLogsEnabled(this.config.enableLogStorage);
     this.database.setRetentionPolicy(this.config.logRetention, this.config.logMaxBodyBytes);
@@ -660,6 +688,7 @@ export class ProxyServer {
    * Stop only the HTTP server (no election cleanup)
    */
   private async stopServerOnly(): Promise<void> {
+    await this.muse?.stop();
     cancelUpdateCheck();
     return new Promise((resolve, reject) => {
       if (!this.server || !this.isRunning) {

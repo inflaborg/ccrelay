@@ -35,6 +35,7 @@
   - [Claude Desktop / Cowork Model ID Restrictions](#claude-desktop--cowork-model-id-restrictions)
   - [OpenAI Format Conversion](#openai-format-conversion)
   - [Web UI Dashboard](#web-ui-dashboard)
+  - [Muse Code Agent (desktop only)](#muse-code-agent)
 - [Configuration](#configuration)
   - [API keys](#api-keys)
   - [External web search](#external-web-search)
@@ -94,7 +95,7 @@ Prefer editing files? See [Manual configuration](#manual-configuration).
 
 - The Logs tab shows each request's headers and bodies, and exports selected rows as a zip.
 - The Dashboard shows token usage, cache hit rate, time to first token, output speed, and per-provider charts.
-- The Chat tab tests any provider without opening another client.
+- Test models in Chat or use the optional [Muse Code Agent (desktop only)](#muse-code-agent) to investigate traffic and resume a task later.
 - Optional local web search (Tavily or Parallel) serves providers that lack their own.
 
 **Runs where you work**
@@ -129,7 +130,7 @@ Yes. CCRelay converts Claude Code's Anthropic requests to OpenAI Chat Completion
 Claude Code uses the new provider on its next request. Codex CLI and the ChatGPT desktop app need a restart to reload the model list. Claude Desktop may need a restart to refresh its model list.
 
 **Are my conversations stored?**
-Yes, on your computer only, and you can turn it off. See [Privacy and local data](#privacy-and-local-data).
+Yes. Chat history, Muse sessions and proxy logs are separate. Chat history is still saved when body logging is off. See [Privacy and local data](#privacy-and-local-data).
 
 **Do I need an API key for CCRelay itself?**
 No. You only need your provider's key. If you want to limit who can use the proxy or track usage per person or tool, turn on [API keys](#api-keys).
@@ -144,7 +145,8 @@ Yes. CCRelay is open source under the MIT License.
 | Topic                | What CCRelay does                                                                                                                            |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Where it runs        | On your computer. The proxy listens on `127.0.0.1` by default.                                                                               |
-| Outbound traffic     | Requests go to the providers you configure. Tavily or Parallel are contacted only if you enable web search. Update checks use GitHub Releases. |
+| Outbound traffic | Model requests go to your configured provider. CCRelay web searches use Tavily or Parallel when enabled. Updates use GitHub Releases. Installing Muse contacts Meta and npm. |
+| Chat history | Agent and Playground use local storage in the dashboard. Muse saves separate files on the proxy host. Deleting a conversation does not clear proxy logs or data retained by the provider. |
 | Telemetry            | None.                                                                                                                                        |
 | Request logs         | Request and response bodies are saved by default in `~/.ccrelay/logs.db` so you can inspect them in Logs. Old logs are removed after 30 days, 10,000 rows, or 256 MB. |
 | Turning logs off     | Set `logging.storeBodies: false` or switch it off in Settings. Token and speed stats are kept separately.                                   |
@@ -534,6 +536,45 @@ Built-in web dashboard accessible via Command Palette → `CCRelay: Open Dashboa
 
 ![Desktop — Provider list](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/screenshot-desktop-2.webp)
 
+### Muse Code Agent
+
+**Desktop only · Experimental · Off by default.** Muse requires both the desktop dashboard and the desktop proxy. If the VS Code extension is running the proxy, stop it there and start it from the desktop app. Both the extension and desktop app retain Agent and Playground.
+
+Ask the model you already use in CCRelay to investigate recent failures, then return to the same task later. No separate Meta login or provider key is needed. If the switch is missing, your build may not include the experiment yet.
+
+| In Chat | Best for | History |
+| --- | --- | --- |
+| Playground | Test a protocol or send an image to a compatible model | Dashboard storage, without image payloads |
+| Agent | Ask quick questions using built-in tools and session notes | Dashboard storage |
+| Muse Code Agent (desktop only) | Run a multi-step task with tool approvals and resume it after restarting | Separate sessions on the CCRelay host |
+
+**Start a conversation**
+
+1. Turn on **Settings → Experimental features → Muse Code Agent** (`experiments.museAgent: true`). This alone downloads nothing.
+2. Open **Chat → Muse Code Agent** and select **Download and install**. CCRelay verifies the runtime and SDK from Meta and npm. The download is about 374–576 MiB depending on platform, plus room for caches.
+3. Pick a model that supports tools from the active provider or Smart Routing. Try: “Which of the last 20 requests failed? Group them by model and status code.” The first startup can take tens of seconds.
+
+![Muse Code Agent with a model picker, suggested tasks and context indicator](docs/screenshot-muse-agent-en.webp)
+
+**What can Muse access?** It works in an isolated read-only workspace, not your project. Shell and file writes are disabled. Choose **Allow once** or **Reject** for a CCRelay tool request. Unanswered requests expire after two minutes. Messages and approved results go to your chosen model.
+
+| Ask Muse to… | Data the CCRelay tool can return |
+| --- | --- |
+| Compare usage and cache hits | Request and token statistics for the last 24 hours |
+| Find slow or failed requests | Up to 20 recent requests: time, provider, model, status, duration and token counts. No headers or bodies. |
+| Look up a public error message | Search results if you configured web search in **Capabilities**. The search service receives the query. |
+
+**Context** shows tokens used against the model window, not the bill. Muse uses the provider’s model defaults, not Codex overrides. One turn can make several billable model requests, including background checks. The counter shows requests this turn. A model that answers in Playground may still have trouble calling tools.
+
+**Resume or free space**
+
+- Use the history menu to resume. If the route is unavailable, switch back to the original provider or choose **New** to use a different model. Only one Muse task can run at a time.
+- **Stop** interrupts the turn. **Shut down** stops Muse, as does ten minutes of inactivity. Turning off the experiment also hides the tab. Neither action uninstalls Muse.
+- **Remove resources** in Chat or Settings stops Muse and deletes CCRelay’s downloads and caches. Your other Muse installations and conversations stay intact. Reinstall to resume.
+- **Delete conversation** permanently removes the selected transcript and its Muse session data. [Proxy logs](#logging) have separate retention rules.
+
+[Technical notes: installation, permissions, storage and troubleshooting](docs/muse-code-agent.md)
+
 ---
 
 ## Configuration
@@ -870,6 +911,8 @@ curl http://127.0.0.1:7575/ccrelay/api/status \
 | `/ccrelay/api/queue`            | GET        | Queue statistics and event-loop lag |
 | `/ccrelay/api/logs`             | GET        | Request logs                   |
 | `/ccrelay/api/config`           | GET, PATCH | Read/write config sections     |
+| `/ccrelay/api/muse` | GET, POST | [Muse status, resources and session actions](docs/muse-code-agent.md#management-api) |
+| `/ccrelay/api/muse/events` | GET | Live Muse session updates (SSE) |
 | `/ccrelay/api/api-keys`         | GET, PATCH, POST | List keys, turn the feature on or off, or create a key |
 | `/ccrelay/api/api-keys/{id}`    | PATCH, DELETE | Edit or delete a key        |
 | `/ccrelay/api/api-keys/{id}/secret` | GET    | Full key value for View and Copy |
@@ -942,6 +985,8 @@ ccrelay/
 | State    | `~/.ccrelay/state.json`                                  | Active provider ID         |
 | IPC lock | `~/.ccrelay/ccrelay-lock.sock` (Unix) / named pipe (Win) | Leader election            |
 | Log DB   | `~/.ccrelay/logs.db`                                     | Request logs (Leader only) |
+| Muse resources | `~/.ccrelay/experiments/muse/resources/` | Downloaded runtime, SDK and isolated environment |
+| Muse conversations | `~/.ccrelay/experiments/muse/threads/` | Transcripts and native session data, one directory per conversation |
 
 ---
 

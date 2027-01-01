@@ -15,6 +15,7 @@ if (!fs.existsSync(outDir)) {
 
 const commonOptions = {
   bundle: true,
+  metafile: true,
   platform: "node",
   // The UMD entry hides its relative require calls from esbuild.
   alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
@@ -34,16 +35,26 @@ const commonOptions = {
   minify: false,
 };
 
-await esbuild.build({
+const extension = await esbuild.build({
   ...commonOptions,
   entryPoints: [path.join(vscodePkgDir, "src/extension.ts")],
   outfile: path.join(outDir, "extension.cjs"),
 });
 
-await esbuild.build({
+const worker = await esbuild.build({
   ...commonOptions,
   entryPoints: [path.join(coreDir, "src/database/worker/worker.ts")],
   outfile: path.join(outDir, "database-worker.cjs"),
 });
 
+// Fail the build if a shared import ever pulls desktop-only code into the VSIX.
+for (const result of [extension, worker]) {
+  for (const input of Object.keys(result.metafile.inputs)) {
+    if (
+      /(?:^|\/)(?:agent\/muse\/|api\/muse\.ts$|@muse-code\/sdk\/)/.test(input.replaceAll("\\", "/"))
+    ) {
+      throw new Error(`Desktop-only Muse module in the VS Code build: ${input}`);
+    }
+  }
+}
 console.log("VSCode extension bundle created successfully");

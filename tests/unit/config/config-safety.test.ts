@@ -157,3 +157,15 @@ describe("configuration round trips", () => {
     expect(fs.readFileSync(file, "utf8")).toContain("${ROUTE_ID}");
   });
 });
+
+it("keeps experiments off by default, validates switches and preserves other experiments", () => {
+  const m = init({ experiments: { futureFeature: true } });
+  expect(m.configValue.experiments?.museAgent).not.toBe(true);
+  expect(m.updateConfigSection("experiments", { museAgent: "on" }).ok).toBe(false);
+  expect(m.updateConfigSection("experiments", { museAgent: true }).ok).toBe(true);
+  m.reload();
+  expect(m.configValue.experiments?.museAgent).toBe(true);
+  expect(m.getConfigRawForApi().experiments).toEqual({ museAgent: true, futureFeature: true });
+  expect(m.updateConfigSection("experiments", { museAgent: false }).ok).toBe(true);
+  expect(m.configValue.experiments?.museAgent).toBe(false);
+});

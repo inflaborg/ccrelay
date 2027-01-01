@@ -1,3 +1,4 @@
+import { ExperimentSettings } from "../muse/Resources";
 import { useLogLimits } from "./useLogLimits";
 import { LogStorage } from "./LogStorage";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -33,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
 import { DEFAULT_LOG_MAX_BODY_BYTES } from "@ccrelay/shared/logRequest";
 import { bodyLimitBytes, bodyLimitMiB } from "./bodyLimit";
-import { isElectronDesktop } from "@/lib/desktopShell";
+import { canShowMuse, isElectronDesktop } from "@/lib/desktopShell";
 import { APP_LOCALES, applyAppLocale, parseAppLocale } from "@/i18n";
 import type {
   LoggingSettings,
@@ -1480,6 +1481,12 @@ export default function Settings() {
       ) : data ? (
         <>
           <LanguageSettingsSection locale={data.server?.locale} />
+          {import.meta.env.MODE !== "vscode" &&
+            canShowMuse(data.availableExperiments?.museAgent) && (
+              <Section title={t("muse.experiments")}>
+                <ExperimentSettings enabled={data.experiments?.museAgent === true} />
+              </Section>
+            )}
           <ServerSection data={data.server} />
           <RoutingSection
             key={JSON.stringify(data.routing)}

@@ -72,7 +72,7 @@ import {
   setServer as setWebSearchServer,
 } from "./webSearch";
 import { sendJson } from "./httpJson";
-import { setProxyServerForApi } from "./serverRef";
+import { getProxyServerForApi, setProxyServerForApi } from "./serverRef";
 import { getUiAccessToken } from "../server/httpAccessGate";
 import { ScopedLogger } from "../utils/logger";
 
@@ -151,6 +151,22 @@ export function handleApiRequest(req: http.IncomingMessage, res: http.ServerResp
 
   // Set CORS headers for all responses
   setCorsHeaders(res);
+
+  if (reqPath === "/ccrelay/api/muse" || reqPath === "/ccrelay/api/muse/events") {
+    const muse = getProxyServerForApi()?.muse;
+    if (!muse) {
+      sendJson(res, 404, { message: "Feature unavailable on this host" });
+      return true;
+    }
+    void muse.handleRequest(req, res).catch(() => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { message: "Muse request failed" });
+      } else {
+        res.end();
+      }
+    });
+    return true;
+  }
 
   if (reqPath === "/ccrelay/api/logs/storage" && (method === "GET" || method === "POST")) {
     void handleStorage(req, res);
