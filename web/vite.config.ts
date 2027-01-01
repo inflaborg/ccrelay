@@ -8,7 +8,26 @@ const CCRELAY_UI_HEADER_VALUE = "ccrelay-internal-1";
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "ccrelay-vscode-desktop-boundary",
+      apply: (_, env) => env.command === "build" && env.mode === "vscode",
+      generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue;
+          if (
+            Object.keys(chunk.modules).some(
+              id => id.includes("/features/muse/") && chunk.modules[id].renderedLength > 0
+            ) ||
+            chunk.code.includes("/muse/events")
+          ) {
+            this.error(`Desktop-only Muse code in VS Code webview: ${chunk.fileName}`);
+          }
+        }
+      },
+    },
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

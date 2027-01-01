@@ -277,6 +277,7 @@ export function mergeFileConfigWithDefaults(
             (file.clientVersionDetection ?? {}) as Record<string, unknown>
           )
         : undefined,
+    experiments: file.experiments,
     apiKeys: file.apiKeys !== undefined ? file.apiKeys : defaults.apiKeys,
   };
 

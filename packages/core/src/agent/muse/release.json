@@ -1,0 +1,41 @@
+{
+  "version": "1.5.5",
+  "build": "1.5.5-R11585.1",
+  "sdk": {
+    "url": "https://registry.npmjs.org/@muse-code/sdk/-/sdk-1.5.5.tgz",
+    "size": 366017,
+    "checksum": "b4943e4d285de29c7927f54da29ca6c38daf0e5790f62beb19556270053beef6"
+  },
+  "platforms": {
+    "darwin-x64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-x86-macos",
+      "size": 603233152,
+      "checksum": "090887eea7ddd74cad650fb4974d35492e21fcb2daabfda57f93570dcdfec41e"
+    },
+    "darwin-arm64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-aarch64-macos",
+      "size": 574962384,
+      "checksum": "5912277c370f588216b182d2df9b747cf0cfe019cb68d4b3ea5b4a4642bde272"
+    },
+    "linux-x64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-x86-linux",
+      "size": 562870904,
+      "checksum": "cd34211ca3e22a1847108c0ea2631a54f5e682b5c4ccda2312443685cde409af"
+    },
+    "linux-arm64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-aarch64-linux",
+      "size": 501273992,
+      "checksum": "ca1f71034563d1542d8a0d3a78cf1f2ecc1aa9342fa2976de66de3f04e102a13"
+    },
+    "win32-x64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-x86-windows.exe",
+      "size": 424959224,
+      "checksum": "99312f8592c9cc94ff487e289b81b4828487a3832cbc926ccb214e3dec9445a4"
+    },
+    "win32-arm64": {
+      "url": "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-aarch64-windows.exe",
+      "size": 391575800,
+      "checksum": "6bb607ab39453283252582034f504776dbd9116da3563954b7ce68f1aedf8019"
+    }
+  }
+}

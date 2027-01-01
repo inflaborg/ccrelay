@@ -16,6 +16,7 @@ import {
 import { api } from "./api/client";
 import { applyAppLocale, parseAppLocale } from "./i18n";
 import Chat from "./features/chat/Chat";
+import ChatPanel from "./features/muse/ChatPanel";
 import ClientConfig from "./features/client-config/ClientConfig";
 import Dashboard from "./features/dashboard/Dashboard";
 import Providers from "./features/providers/Providers";
@@ -36,7 +37,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
-import { isDarwinDesktop, isElectronDesktop, needsWindowCaptionButtons } from "./lib/desktopShell";
+import {
+  canShowMuse,
+  isDarwinDesktop,
+  isElectronDesktop,
+  needsWindowCaptionButtons,
+} from "./lib/desktopShell";
 import { cn } from "./lib/utils";
 
 // CCRelay icon as data URI (works in VSCode webview)
@@ -277,7 +283,17 @@ function App() {
       >
         {/* Always mount Chat so in-flight Agent/Playground turns survive tab switches. */}
         <div className={cn(activeTab === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden")}>
-          <Chat />
+          {import.meta.env.MODE === "vscode" ? (
+            <Chat />
+          ) : (
+            <ChatPanel
+              enabled={
+                canShowMuse(config?.availableExperiments?.museAgent) &&
+                config?.experiments?.museAgent === true
+              }
+              visible={activeTab === "chat"}
+            />
+          )}
         </div>
         {activeTab === "clientConfig" && <ClientConfig />}
         {activeTab === "dashboard" && <Dashboard />}

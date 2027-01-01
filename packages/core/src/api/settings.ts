@@ -45,6 +45,7 @@ const ALLOWED_SECTIONS = new Set([
   "routing",
   "webSearch",
   "smartRouting",
+  "experiments",
   "clientVersionDetection",
 ]);
 
@@ -63,8 +64,17 @@ export function handleGetConfig(_req: http.IncomingMessage, res: http.ServerResp
     const raw = configManager.getConfigRawForApi();
     const logging = (raw.logging as Record<string, unknown>) ?? {};
     const bundled = getDefaultRoutingSettings();
+    // A desktop may share config.yaml with the extension. Mask its opt-in in
+    // the extension's API response without changing the user's stored choice.
+    const experiments = { ...(raw.experiments as Record<string, unknown> | undefined) };
+    if (!serverInstance.muse) {
+      delete experiments.museAgent;
+    }
     sendJson(res, 200, {
       ...raw,
+      // The active leader may be a different application from the dashboard.
+      experiments,
+      availableExperiments: { museAgent: !!serverInstance.muse },
       logging: {
         ...logging,
         storeBodies: resolveLoggingStoreBodies(logging),
@@ -132,6 +142,14 @@ export async function handlePatchConfig(
       return;
     }
 
+    if (section === "experiments" && "museAgent" in body.data && !serverInstance.muse) {
+      sendJson(res, 403, {
+        status: "error",
+        message: "Muse Code Agent requires the desktop app as leader",
+      });
+      return;
+    }
+
     if (section === "logging" && "maxBodyBytes" in body.data) {
       const bytes = body.data.maxBodyBytes;
       if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0) {
@@ -156,6 +174,7 @@ export async function handlePatchConfig(
         | "routing"
         | "webSearch"
         | "smartRouting"
+        | "experiments"
         | "clientVersionDetection",
       body.data
     );

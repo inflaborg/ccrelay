@@ -15,6 +15,10 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 ### Added
 
+**Chat**
+
+- In the desktop app only, turn on [Muse Code Agent](README.md#muse-code-agent) in **Settings → Experimental features** to investigate usage and recent requests with your chosen model, approve read-only tools and resume conversations. Download Muse on demand and remove its resources without deleting your history.
+
 **Protocol/Conversion**
 
 - The new **xAI Grok** preset uses Grok 4.7 by default and supports both Chat Completions and Responses.

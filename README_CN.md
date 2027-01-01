@@ -35,6 +35,7 @@
   - [Claude Desktop / Cowork 模型 ID 限制](#claude-desktop--cowork-模型-id-限制)
   - [OpenAI 格式转换](#openai-格式转换)
   - [Web UI 管理界面](#web-ui-管理界面)
+  - [Muse Code Agent（仅桌面版）](#muse-code-agent)
 - [配置](#配置)
   - [API 密钥](#api-密钥)
   - [外部联网搜索](#外部联网搜索)
@@ -94,7 +95,7 @@
 
 - 日志页显示每个请求的请求头和正文，可多选导出为 zip。
 - 仪表盘显示 Token 用量、缓存命中率、首字延迟、输出速度和按提供商的图表。
-- 聊天页可直接测试任意提供商，无需打开其他客户端。
+- 在聊天页直接测试模型，或用可选的 [Muse Code Agent（仅桌面版）](#muse-code-agent) 排查请求问题，稍后继续任务。
 - 可选本地联网搜索（Tavily 或 Parallel），为没有自带搜索的提供商补上。
 
 **在你工作的地方运行**
@@ -129,7 +130,7 @@
 Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 ChatGPT 桌面应用需要重启才能重新加载模型列表。Claude Desktop 可能需要重启才能刷新模型列表。
 
 **对话内容会被保存吗？**
-会，只保存在你的电脑上，并且可以关闭。见[隐私与本机数据](#隐私与本机数据)。
+会。普通聊天记录、Muse 会话和代理日志分开保存。即使关闭日志正文记录，聊天历史仍会保存。见[隐私与本机数据](#隐私与本机数据)。
 
 **使用 CCRelay 本身需要 API 密钥吗？**
 不需要，只需要提供商的 Key。如果想限制谁能使用代理，或按人、按工具统计用量，可以开启 [API 密钥](#api-密钥)。
@@ -144,7 +145,8 @@ Claude Code 在下一次请求时就会使用新的提供商。Codex CLI 和 Cha
 | 项目         | CCRelay 的做法                                                                                     |
 | ------------ | -------------------------------------------------------------------------------------------------- |
 | 运行位置     | 在你的电脑上运行，代理默认只监听 `127.0.0.1`。                                                     |
-| 对外连接     | 请求只发往你配置的提供商。仅在开启联网搜索时才会访问 Tavily 或 Parallel。检查更新时访问 GitHub Releases。 |
+| 对外连接 | 模型请求发往你配置的提供商。启用后，CCRelay 联网搜索使用 Tavily 或 Parallel。检查更新时访问 GitHub Releases，安装 Muse 时访问 Meta 和 npm。 |
+| 聊天记录 | Agent 和 Playground 使用管理界面的本地存储。Muse 在运行代理的电脑上单独保存文件。删除对话不会清除代理日志或提供商留存的数据。 |
 | 遥测         | 无。                                                                                               |
 | 请求日志     | 默认把请求与响应正文保存在 `~/.ccrelay/logs.db`，便于在日志页查看。旧日志超过 30 天、10,000 条或 256 MB 时会被清理。 |
 | 关闭日志     | 设置 `logging.storeBodies: false`，或在设置页关闭。Token 与速度统计单独保存，不受影响。            |
@@ -534,6 +536,45 @@ gemini:
 
 ![桌面 — Provider 列表](https://raw.githubusercontent.com/inflaborg/ccrelay/main/docs/screenshot-desktop-2.webp)
 
+### Muse Code Agent
+
+**仅桌面版 · 实验性功能，默认关闭。** VS Code 扩展不提供 Muse。使用 Muse 时，请在桌面版中启动代理。如果代理正由 VS Code 扩展运行，请先停止扩展的代理服务，再从桌面版启动。两端均保留原有的 Agent 和 Playground。
+
+你可以让 CCRelay 中已配置的模型排查最近的失败请求，稍后回到同一会话继续分析。无需单独登录 Meta，也不必重复填写提供商密钥。如果设置中没有开关，当前版本可能尚未包含此功能。
+
+| 聊天模式 | 适合做什么 | 记录保存在哪里 |
+| --- | --- | --- |
+| Playground | 测试接口协议，或向支持图片的模型发送图片 | 管理界面的本地存储，不保存图片内容 |
+| Agent | 使用内置工具和会话笔记快速问答 | 管理界面的本地存储 |
+| Muse Code Agent（仅桌面版） | 分步执行任务，逐次审批工具请求，重启后继续对话 | 在运行 CCRelay 的电脑上单独保存会话 |
+
+**开始对话**
+
+1. 开启 **设置 → 实验性功能 → Muse Code Agent**（`experiments.museAgent: true`）。仅打开开关不会下载资源。
+2. 进入 **聊天 → Muse Code Agent**，点击 **下载并安装**。CCRelay 会从 Meta 和 npm 下载并校验运行程序及 SDK。下载量因平台而异，约为 374–576 MiB，另需预留缓存空间。
+3. 从当前提供商或智能路由中选择支持工具调用的模型。试着问：「最近 20 条请求中哪些失败了？按模型和状态码分组。」首次启动可能需要几十秒。
+
+![Muse Code Agent 的模型选择、任务示例和上下文用量](docs/screenshot-muse-agent-zh.webp)
+
+**Muse 能访问什么？** 它在独立的只读工作区运行，不使用你的项目目录，不能运行 Shell 或写入工作区文件。遇到 CCRelay 工具请求时，选择 **允许一次** 或 **拒绝**。两分钟内未确认会自动拒绝。对话和获准的工具结果会发送给所选模型。
+
+| 想解决的问题 | CCRelay 工具能返回的数据 |
+| --- | --- |
+| 比较用量和缓存命中情况 | 过去 24 小时的请求与 Token 统计 |
+| 找出耗时较长或失败的请求 | 最近最多 20 条请求的时间、提供商、模型、状态、耗时和 Token 数，不含请求头或正文 |
+| 查找公开的报错说明 | 在 **能力** 中配置联网搜索后可返回搜索结果；搜索服务会收到查询词 |
+
+**上下文** 显示已用 Token 数和上下文窗口大小，不代表账单。Muse 使用提供商的模型默认设置，不使用 Codex 专属设置。一次任务可能触发多次计费请求，包括后台检查。右下角显示本轮模型请求次数。模型能在 Playground 中正常回复，不代表一定能正确调用工具。
+
+**继续会话或释放空间**
+
+- 在历史列表中选择会话即可继续。如果原模型不可用，请切回原提供商，或点击 **新建** 改用其他模型。一次只能运行一个 Muse 任务。
+- 输入框旁的 **停止** 会中断当前任务。**停止运行** 会关闭 Muse 进程，空闲 10 分钟后也会自动关闭。关闭实验功能还会隐藏标签页。这些操作都不会卸载 Muse。
+- 在聊天页或设置中选择 **清理资源**，会停止 Muse，删除 CCRelay 下载的程序和缓存，不影响系统中已有的 Muse 或对话记录。重新安装后可继续对话。
+- **删除此对话** 会永久删除选中的聊天记录及其 Muse 会话数据。[代理日志](#日志)按独立的保留规则清理。
+
+[技术说明：安装、权限、存储和故障排查（英文）](docs/muse-code-agent.md)
+
 ---
 
 ## 配置
@@ -870,6 +911,8 @@ curl http://127.0.0.1:7575/ccrelay/api/status \
 | `/ccrelay/api/queue`            | GET        | 队列统计与事件循环延迟 |
 | `/ccrelay/api/logs`             | GET        | 请求日志                 |
 | `/ccrelay/api/config`           | GET、PATCH | 读写配置节               |
+| `/ccrelay/api/muse` | GET, POST | [Muse 状态、资源与会话操作](docs/muse-code-agent.md#management-api) |
+| `/ccrelay/api/muse/events` | GET | Muse 会话实时更新（SSE） |
 | `/ccrelay/api/api-keys`         | GET、PATCH、POST | 列出密钥、开关功能或创建密钥 |
 | `/ccrelay/api/api-keys/{id}`    | PATCH、DELETE | 编辑或删除密钥        |
 | `/ccrelay/api/api-keys/{id}/secret` | GET    | 查看和复制用的完整密钥值 |
@@ -942,6 +985,8 @@ ccrelay/
 | 状态       | `~/.ccrelay/state.json`                                 | 当前激活的提供商 ID        |
 | IPC 锁     | `~/.ccrelay/ccrelay-lock.sock`（Unix）/ 命名管道（Win） | Leader 选举                |
 | 日志数据库 | `~/.ccrelay/logs.db`                                    | 请求日志（仅 Leader 写入） |
+| Muse 资源 | `~/.ccrelay/experiments/muse/resources/` | 下载的运行程序、SDK 和独立运行环境 |
+| Muse 会话 | `~/.ccrelay/experiments/muse/threads/` | 每个对话一个目录，包含聊天记录和原生会话数据 |
 
 ---
 

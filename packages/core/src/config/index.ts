@@ -610,6 +610,7 @@ export class ConfigManager {
       webSearch: webSearchConfig,
       smartRouting,
       clientVersionDetection,
+      experiments: merged.experiments,
       apiKeys,
     };
   }
@@ -1069,6 +1070,7 @@ export class ConfigManager {
       routing: raw.routing ?? {},
       webSearch: raw.webSearch ?? raw.web_search ?? {},
       smartRouting: raw.smartRouting ?? {},
+      experiments: raw.experiments ?? {},
       clientVersionDetection: raw.clientVersionDetection ?? {},
     };
   }
@@ -1138,6 +1140,7 @@ export class ConfigManager {
       | "routing"
       | "webSearch"
       | "smartRouting"
+      | "experiments"
       | "clientVersionDetection",
     data: Record<string, unknown>,
     options?: { merge?: boolean }

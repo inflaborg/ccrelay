@@ -29,3 +29,9 @@ export function needsWindowCaptionButtons(): boolean {
   const platform = getDesktopPlatform();
   return platform === "win32" || platform === "linux";
 }
+
+/** VS Code webviews can be connected to an Electron leader and vice versa.
+ * Require both a desktop UI and a leader that explicitly advertises support. */
+export function canShowMuse(available?: boolean): boolean {
+  return available === true && typeof window !== "undefined" && !("acquireVsCodeApi" in window);
+}
