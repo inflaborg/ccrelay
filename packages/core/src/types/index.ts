@@ -130,7 +130,7 @@ export type ProviderConfigInput = z.infer<typeof ProviderConfigSchema>;
 
 // Server configuration schema
 export const ServerConfigSchema = z.object({
-  port: z.number().int().positive().default(7575),
+  port: z.number().int().positive().max(65535).default(7575),
   host: z.string().default("127.0.0.1"),
   autoStart: z.boolean().default(true),
   /** Local HTTP API Bearer; auto-written when omitted (see ConfigManager). */
@@ -180,6 +180,8 @@ export type BlockCondition = z.infer<typeof BlockConditionSchema>;
 // ── Routing config schema (supports both legacy and new format) ─────────────
 
 export const RoutingConfigSchema = z.object({
+  // Explicit UI lists are authoritative; legacy partial files still receive defaults.
+  useExactRules: z.boolean().optional(),
   // New unified format
   forward: z.array(ForwardRuleSchema).optional(),
   block: z.array(BlockRuleSchema).optional(),
@@ -270,6 +272,7 @@ export const LoggingConfigSchema = z.object({
   retention: z
     .object({
       maxAgeDays: z.number().nonnegative().optional(),
+      metricsMaxAgeDays: z.number().nonnegative().optional(),
       maxRows: z.number().int().nonnegative().optional(),
       /** SQLite only: cap on live data in logs.db, oldest rows are dropped first. */
       maxSizeMB: z.number().nonnegative().optional(),
@@ -625,6 +628,7 @@ export interface RouterStatus {
   providerMode?: ProviderMode;
   port?: number;
   host?: string;
+  configError?: string;
   dbAvailable?: boolean;
   eventLoopLag?: EventLoopLagSnapshot;
 }

@@ -1,3 +1,4 @@
+import type { RetentionReport, StorageSummary } from "../shared/logStorage";
 /**
  * Database driver interface and type definitions
  * Provides abstraction layer for supporting multiple database backends
@@ -19,6 +20,7 @@ export type RouteType = "block" | "passthrough" | "router" | "service";
  */
 export interface LogRetentionPolicy {
   maxAgeDays: number;
+  metricsMaxAgeDays?: number;
   maxRows: number;
   maxSizeMB: number;
 }
@@ -238,6 +240,22 @@ export interface DatabaseStats {
   avgQueueWaitMs: number;
   p50Duration: number;
   p90Duration: number;
+  p95Duration?: number;
+  p99Duration?: number;
+  p50Ttfb?: number;
+  p95Ttfb?: number;
+  p99Ttfb?: number;
+  health?: Record<
+    string,
+    {
+      completed: number;
+      succeeded: number;
+      lastUsed: number;
+      avgTtfb: number;
+      rateLimited: number;
+      serverErrors: number;
+    }
+  >;
   providerBreakdown: ProviderStatRow[];
 }
 
@@ -393,7 +411,8 @@ export interface DatabaseDriver {
    * Background maintenance: apply the retention policy (age / row count / on-disk size)
    * and reclaim space where the backend supports it. Defaults to {@link DEFAULT_LOG_RETENTION}.
    */
-  cleanOldLogs(policy?: LogRetentionPolicy): Promise<void>;
+  cleanOldLogs(policy?: LogRetentionPolicy): Promise<RetentionReport | void>;
+  storageSummary(): Promise<StorageSummary>;
 
   /**
    * Check if the driver is enabled and ready

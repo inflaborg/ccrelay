@@ -1,3 +1,4 @@
+import { chatUsage } from "../../shared/tokenUsage";
 /**
  * OpenAI Responses SSE → Chat Completions SSE.
  * Live conversion for Responses-only upstreams when the client asked to stream and the
@@ -75,13 +76,7 @@ function usageFromResponse(
   if (!usage) {
     return undefined;
   }
-  const prompt = typeof usage.input_tokens === "number" ? usage.input_tokens : 0;
-  const completion = typeof usage.output_tokens === "number" ? usage.output_tokens : 0;
-  return {
-    prompt_tokens: prompt,
-    completion_tokens: completion,
-    total_tokens: typeof usage.total_tokens === "number" ? usage.total_tokens : prompt + completion,
-  };
+  return chatUsage(usage);
 }
 
 function finishFromResponse(

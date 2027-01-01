@@ -31,25 +31,31 @@ export class Router {
   }
 
   getCurrentProviderId(): string {
-    return this.currentProviderId;
+    const active = this.config.getProvider(this.currentProviderId);
+    return active && active.enabled !== false ? active.id : this.config.defaultProvider;
   }
 
   /**
    * Set current provider ID without persisting (for follower sync from leader)
    */
   setCurrentProviderId(id: string): void {
-    if (this.config.getProvider(id) && this.currentProviderId !== id) {
+    if (
+      this.config.getProvider(id) &&
+      this.config.getProvider(id)?.enabled !== false &&
+      this.currentProviderId !== id
+    ) {
       this.currentProviderId = id;
       this.notifyProviderChange(id);
     }
   }
 
   getCurrentProvider(): Provider | undefined {
-    return this.config.getProvider(this.currentProviderId);
+    const provider = this.config.getProvider(this.getCurrentProviderId());
+    return provider?.enabled === false ? undefined : provider;
   }
 
   async switchProvider(id: string): Promise<boolean> {
-    if (!this.config.getProvider(id)) {
+    if (!this.config.getProvider(id) || this.config.getProvider(id)?.enabled === false) {
       return false;
     }
     await this.config.setCurrentProviderId(id);
@@ -159,14 +165,15 @@ export class Router {
       }
       return this.getCurrentProvider() ?? this.getFirstProvider();
     }
-    return (
-      this.config.getProvider(providerId) ?? this.getCurrentProvider() ?? this.getFirstProvider()
-    );
+    const provider = this.config.getProvider(providerId);
+    if (provider?.enabled === false) {
+      return undefined;
+    }
+    return provider ?? this.getCurrentProvider() ?? this.getFirstProvider();
   }
 
   private getFirstProvider(): Provider | undefined {
-    const ids = Object.keys(this.config.providers);
-    return ids.length > 0 ? this.config.providers[ids[0]] : undefined;
+    return Object.values(this.config.providers).find(p => p.enabled !== false);
   }
 
   /**

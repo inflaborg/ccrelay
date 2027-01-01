@@ -169,7 +169,7 @@ function mergeProviderRecords(
   return out;
 }
 
-function mergeRoutingInputs(
+export function mergeRoutingInputs(
   d: RoutingConfigInput | undefined,
   f: RoutingConfigInput | undefined
 ): RoutingConfigInput | undefined {
@@ -178,6 +178,9 @@ function mergeRoutingInputs(
   }
   if (!d) {
     return cloneRoutingInput(f);
+  }
+  if (f.useExactRules) {
+    return cloneRoutingInput({ ...f, forward: f.forward ?? d.forward, block: f.block ?? d.block });
   }
   return {
     forward: mergeForwardRuleLists(d.forward ?? [], f.forward),
@@ -277,5 +280,10 @@ export function mergeFileConfigWithDefaults(
     apiKeys: file.apiKeys !== undefined ? file.apiKeys : defaults.apiKeys,
   };
 
+  const logging = file.logging;
+  if (merged.logging && logging) {
+    merged.logging.storeBodies =
+      logging.storeBodies ?? logging.store_bodies ?? logging.enabled ?? merged.logging.storeBodies;
+  }
   return merged;
 }

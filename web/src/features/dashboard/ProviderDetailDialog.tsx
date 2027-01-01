@@ -16,7 +16,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { formatTokenCount } from "@/lib/tokenCount";
+import { formatTokenCount, totalTokens } from "@/lib/tokenCount";
 import { api } from "@/api/client";
 import type { StatsRange } from "@/types/api";
 
@@ -57,7 +57,7 @@ export function ProviderDetailDialog({
     ? data.modelBreakdown.slice(0, 12).map(row => ({
         model: row.model === UNKNOWN_MODEL ? t("dashboard.providerDetail.unknownModel") : row.model,
         count: row.count,
-        tokens: row.totalInputTokens + row.totalOutputTokens + row.totalCacheTokens,
+        tokens: totalTokens(row),
       }))
     : [];
 

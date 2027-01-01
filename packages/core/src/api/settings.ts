@@ -120,7 +120,7 @@ export async function handlePatchConfig(
       const result = configManager.updateConfigSection("routing", routingPayload, { merge: false });
 
       if (!result.ok) {
-        sendJson(res, 500, { status: "error", message: result.error });
+        sendJson(res, 400, { status: "error", message: result.error });
         return;
       }
       sendJson(res, 200, { status: "ok", restartRequired: false });
@@ -161,7 +161,7 @@ export async function handlePatchConfig(
     );
 
     if (!result.ok) {
-      sendJson(res, 500, { status: "error", message: result.error });
+      sendJson(res, 400, { status: "error", message: result.error });
       return;
     }
 

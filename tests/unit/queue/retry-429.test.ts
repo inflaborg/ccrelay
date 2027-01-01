@@ -181,3 +181,29 @@ describe("ConcurrencyManager retry429", () => {
     expect(executor).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("interruptible rate limit wait", () => {
+  it("cancels a sleeping retry and immediately runs the next queued request", async () => {
+    vi.useFakeTimers();
+    try {
+      const executor = vi
+        .fn()
+        .mockResolvedValueOnce(result(429, { "retry-after": "60" }))
+        .mockResolvedValue(result(200));
+      const manager = new ConcurrencyManager(
+        { enabled: true, maxWorkers: 1, retry429: { enabled: true, maxRetries: 1, delayMs: 1 } },
+        executor
+      );
+      const a = manager.submit(createMockTask("a"));
+      await flushMicrotasks();
+      const b = manager.submit(createMockTask("b"));
+      manager.cancelTask("a", "cancelled");
+      await flushMicrotasks();
+      expect(executor).toHaveBeenCalledTimes(2);
+      expect((await a).statusCode).toBe(499);
+      expect((await b).statusCode).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

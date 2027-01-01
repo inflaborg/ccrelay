@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -80,10 +80,6 @@ function buildCoreSettingsPayload(
   };
 }
 
-function modelRulesForPersist(rules: SmartRoutingModelRule[]): SmartRoutingModelRule[] {
-  return rules.filter(r => r.pattern.trim() && r.provider.trim() && r.model.trim());
-}
-
 function isIncompleteRule(r: SmartRoutingModelRule): boolean {
   return !(r.pattern.trim() && r.provider.trim() && r.model.trim());
 }
@@ -120,7 +116,7 @@ export default function SmartRouting() {
     null
   );
   const [excludeOverride, setExcludeOverride] = useState<string[] | null>(null);
-  const modelRulesSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [driftOpen, setDriftOpen] = useState(false);
   const [pendingDrifts, setPendingDrifts] = useState<AliasDrift[]>([]);
   const [driftChoices, setDriftChoices] = useState<Record<string, DriftChoice>>({});
@@ -166,82 +162,33 @@ export default function SmartRouting() {
       (savedSmartRouting?.bareModelFallback?.mode ?? "first-match");
 
   const autoSaveMutation = useMutation({
+    scope: { id: "smart-routing-settings" },
     mutationFn: (data: Record<string, unknown>) =>
       api.patchConfig({ section: "smartRouting", data }),
-    onSuccess: async () => {
+    onSuccess: async (_, saved) => {
       await queryClient.invalidateQueries({ queryKey: ["config"] });
-      setExcludeOverride(null);
-      setModelRulesOverride(prev => (prev && prev.some(isIncompleteRule) ? prev : null));
+      if (saved.exclude) setExcludeOverride(prev => (prev === saved.exclude ? null : prev));
+      if (saved.modelRules)
+        setModelRulesOverride(prev => (prev === saved.modelRules ? null : prev));
     },
   });
-
-  const persistModelRules = useCallback(
-    (rules: SmartRoutingModelRule[]) => {
-      const persisted = modelRulesForPersist(rules);
-      autoSaveMutation.mutate({
-        modelRules: persisted.length > 0 ? persisted : [],
-      });
+  useEffect(
+    () => () => {
+      if (validateOkTimer.current) clearTimeout(validateOkTimer.current);
     },
-    [autoSaveMutation]
+    []
   );
-
-  const scheduleModelRulesSave = useCallback(
-    (rules: SmartRoutingModelRule[]) => {
-      if (modelRulesSaveTimer.current) {
-        clearTimeout(modelRulesSaveTimer.current);
-      }
-      modelRulesSaveTimer.current = setTimeout(() => {
-        persistModelRules(rules);
-      }, 450);
-    },
-    [persistModelRules]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (modelRulesSaveTimer.current) {
-        clearTimeout(modelRulesSaveTimer.current);
-      }
-      if (validateOkTimer.current) {
-        clearTimeout(validateOkTimer.current);
-      }
-    };
-  }, []);
-
-  const applyModelRules = (
-    rules: SmartRoutingModelRule[],
-    options?: { debounce?: boolean; skipSave?: boolean }
-  ) => {
-    setModelRulesOverride(rules);
-    if (options?.skipSave) {
-      return;
-    }
-    if (options?.debounce) {
-      scheduleModelRulesSave(rules);
-    } else {
-      persistModelRules(rules);
-    }
+  const applyModelRules = setModelRulesOverride;
+  const updateModelRule = (index: number, patch: Partial<SmartRoutingModelRule>) => {
+    setModelRulesOverride(modelRules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   };
-
-  const updateModelRule = (
-    index: number,
-    patch: Partial<SmartRoutingModelRule>,
-    options?: { debounce?: boolean }
-  ) => {
-    const next = modelRules.map((r, i) => (i === index ? { ...r, ...patch } : r));
-    applyModelRules(next, options);
-  };
-
-  const addModelRule = () => {
-    const firstProvider = providerOptions[0]?.value ?? "";
-    applyModelRules([...modelRules, { ...emptyModelRule(), provider: firstProvider }], {
-      skipSave: true,
-    });
-  };
-
-  const removeModelRule = (index: number) => {
-    applyModelRules(modelRules.filter((_, i) => i !== index));
-  };
+  const addModelRule = () =>
+    setModelRulesOverride([
+      ...modelRules,
+      { ...emptyModelRule(), provider: providerOptions[0]?.value ?? "" },
+    ]);
+  const removeModelRule = (index: number) =>
+    setModelRulesOverride(modelRules.filter((_, i) => i !== index));
 
   const {
     data: catalog,
@@ -580,9 +527,7 @@ export default function SmartRouting() {
                       className="h-8 w-full min-w-0 text-xs font-mono"
                       placeholder={t("smartRouting.customRules.patternHelp")}
                       value={rule.pattern}
-                      onChange={e =>
-                        updateModelRule(index, { pattern: e.target.value }, { debounce: true })
-                      }
+                      onChange={e => updateModelRule(index, { pattern: e.target.value })}
                     />
                     <div className="min-w-0 w-full">
                       <SelectField
@@ -598,9 +543,7 @@ export default function SmartRouting() {
                     <Input
                       className="h-8 w-full min-w-0 text-xs font-mono"
                       value={rule.model}
-                      onChange={e =>
-                        updateModelRule(index, { model: e.target.value }, { debounce: true })
-                      }
+                      onChange={e => updateModelRule(index, { model: e.target.value })}
                     />
                     <div className="flex justify-center">
                       <Checkbox
@@ -623,6 +566,39 @@ export default function SmartRouting() {
               </div>
             </div>
           )}
+          <div className="flex items-center justify-end gap-2">
+            {autoSaveMutation.isError && (
+              <span role="alert" className="text-destructive text-xs">
+                {autoSaveMutation.error.message}
+              </span>
+            )}
+            {modelRulesOverride && (
+              <>
+                <span className="text-[10px] text-amber-500">
+                  {t("settings.routing.unsavedChanges")}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={autoSaveMutation.isPending}
+                  onClick={() => setModelRulesOverride(null)}
+                >
+                  {t("common.cancel")}
+                </Button>
+              </>
+            )}
+            <Button
+              size="sm"
+              disabled={
+                !modelRulesOverride ||
+                modelRules.some(isIncompleteRule) ||
+                autoSaveMutation.isPending
+              }
+              onClick={() => autoSaveMutation.mutate({ modelRules })}
+            >
+              {t("common.save")}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

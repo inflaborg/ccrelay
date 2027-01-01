@@ -16,6 +16,8 @@ if (!fs.existsSync(outDir)) {
 const commonOptions = {
   bundle: true,
   platform: "node",
+  // The UMD entry hides its relative require calls from esbuild.
+  alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
   target: "node18",
   format: "cjs",
   external: [

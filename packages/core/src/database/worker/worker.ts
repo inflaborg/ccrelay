@@ -47,6 +47,7 @@ type WorkerMessageType =
   | "getProviderStats"
   | "getApiKeyUsage"
   | "getApiKeyStats"
+  | "storageSummary"
   | "cleanOldLogs"
   | "forceFlush";
 
@@ -238,11 +239,13 @@ async function handleMessage(message: WorkerMessage): Promise<WorkerResponse> {
         return { id, success: true, data: result };
       }
 
+      case "storageSummary":
+        return { id, success: true, data: await driver?.storageSummary() };
       case "cleanOldLogs": {
-        await driver?.cleanOldLogs(
+        const data = await driver?.cleanOldLogs(
           (payload as { policy?: LogRetentionPolicy } | undefined)?.policy
         );
-        return { id, success: true };
+        return { id, success: true, data };
       }
 
       case "forceFlush": {

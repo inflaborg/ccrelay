@@ -121,7 +121,7 @@ function App() {
     queryFn: () => api.getConfig(),
   });
 
-  const loggingEnabled = config?.logging?.enabled ?? true;
+  const loggingEnabled = config?.logging?.storeBodies ?? config?.logging?.enabled ?? true;
 
   const showLanguagePrompt =
     config !== undefined &&

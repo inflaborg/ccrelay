@@ -1,4 +1,37 @@
 {
+  "storage": {
+    "title": "ログの保存と整理",
+    "count": "{{count}} 件",
+    "oldest": "最古",
+    "maxAgeDays": "ログ保存日数",
+    "metricsMaxAgeDays": "統計保存日数",
+    "maxRows": "最大件数",
+    "maxSizeMB": "容量上限 (MiB)",
+    "hint": "0 は無制限です。保存した上限は次回の整理時に適用されます。",
+    "invalid": "0 以上の値を入力してください。件数は整数です。",
+    "history": "今回の起動中の整理履歴",
+    "manual": "手動",
+    "auto": "自動",
+    "report": "期限切れ {{age}} 件、件数超過 {{rows}} 件、容量超過 {{size}} 件、統計 {{metrics}} 件を削除",
+    "clean": "今すぐ整理",
+    "confirm": "保存済みの上限に従ってログと統計を削除します。取り消せません。",
+    "unavailable": "ログ保存先が利用できないか処理中です。"
+  },
+  "diagnostics": {
+    "success": "24 時間の成功率",
+    "timeline": "会話",
+    "diff": "変換の差分",
+    "search": "検索",
+    "all": "全会話",
+    "latest": "最新のターン",
+    "collapse": "すべて閉じる",
+    "expand": "すべて開く",
+    "identical": "変更なし",
+    "missing": "削除済みのため出力できませんでした：{{ids}}",
+    "matrix": "モデル機能",
+    "matrixHint": "モデルの初期設定と現在の接続に基づく情報です。? は未確認です。テストは手動で開始し、料金がかかる場合があります。",
+    "verify": "検証"
+  },
   "modelMeta": {
     "title": "モデルの初期設定",
     "description": "このプロバイダーのモデルごとにコンテキスト長と利用できる機能を設定します。Codex で個別に変更した項目には、その設定が優先されます。",
@@ -171,6 +204,7 @@
     "ko": "한국어"
   },
   "dashboard": {
+    "configError": "設定を読み込めないため、直前の有効な設定を使用中です。",
     "title": "ダッシュボード",
     "subtitle": "CCRelay サーバーの状態と性能を監視します",
     "serverStatus": {
@@ -369,6 +403,7 @@
         "description": "（config.toml の model に書き込まれます）",
         "notSet": "未設定です。",
         "default": "デフォルト:",
+        "clientDefault": "Codex が既定のモデルを選択します。",
         "bannerTitle": "Codex のモデルを更新する必要があります",
         "needsUpdate": "現在のモデルは有効なプロバイダーの一覧にありません。プロバイダーを切り替えたら更新してください。",
         "vision": "Vision",
@@ -410,22 +445,35 @@
     },
     "dialog": {
       "overwrite": {
-        "title": "Claude Code の設定を上書きしますか？",
-        "invalidJson": "無効な JSON は、マージした env ブロックを持つ新しいオブジェクトに置き換えられます。",
-        "action": "上書き"
+        "title": "Claude Code の設定を更新しますか？",
+        "summary": "現在の設定をバックアップし、接続に必要な項目だけを変更します。復元時には後から行った変更を保持します。",
+        "invalidJson": "設定ファイルを修正してください。上書きは行いません。",
+        "action": "適用"
       },
       "replaceCodex": {
-        "title": "Codex の設定を置き換えますか？"
+        "title": "Codex の設定を更新しますか？"
       },
       "replaceClaudeDesktop": {
-        "title": "Claude Desktop の設定を上書きしますか？"
+        "title": "Claude Desktop の設定を更新しますか？"
       },
       "restore": {
         "title": "{{name}} の設定を復元しますか？",
-        "claudeDescription": "settings.json から CCRelay が注入したキー（ANTHROPIC_BASE_URL、ANTHROPIC_AUTH_TOKEN など）を削除します。その他の設定は残ります。",
-        "codexDescription": "config.toml から CCRelay のモデルプロバイダー節とモデルカタログを削除し、model をデフォルトに戻します。",
-        "claudeDesktopDescription": "Claude-3p ディレクトリから CCRelay の設定ファイルを削除し、deploymentMode を 1p に戻して developer_settings.json を削除します。",
-        "action": "復元"
+        "description": "CCRelay が変更し、そのまま残っている設定のみを元に戻します。後から追加・変更・削除した内容を保持し、ファイル全体をバックアップで置き換えません。",
+        "result": "復元が完了しました。後から変更された {{skipped}} 件は保持しました。",
+        "action": "復元",
+        "hint": "復元方法を選択してください。関連する設定だけを変更し、ファイル全体は上書きしません。",
+        "backup": "接続前の設定に戻す",
+        "missing": "CCRelay 接続前のバックアップがありません。",
+        "invalid": "バックアップを読み込めないため、以前の設定に戻せません。",
+        "undo": "その後の変更のみ取り消す",
+        "relay": "バックアップ時点で CCRelay を使用していました。取り消しても CCRelay への接続は続きます。",
+        "official": "公式モデルに戻す",
+        "inactive": "使用中の CCRelay 接続が見つかりません。",
+        "codex": "CCRelay とそのカタログの選択を解除し、Codex の既定モデルを使います。他の設定やプロファイルは保持します。",
+        "claudeCode": "CCRelay の接続先、接続トークン、既定モデルの上書きを解除して、Claude Code の公式モデルを使います。",
+        "claudeDesktop": "Claude の公式モードに戻し、サードパーティのプロファイル一覧は保持します。",
+        "fields": "対象の設定を確認（{{count}} 件）",
+        "switched": "公式モデルに切り替えました。クライアントを再起動し、必要に応じて再ログインしてください。"
       }
     },
     "codexModelModal": {

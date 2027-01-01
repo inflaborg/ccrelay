@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Client configuration now backs up your settings and undoes only CCRelay’s own changes. Logs and the dashboard add conversation, storage and performance diagnostics.
+
 `providerType` now means the protocol the upstream accepts. Clients can still connect with Claude, Chat Completions, or Responses. Only OpenAI Chat + Responses lets a platform rule switch between Chat and Responses.
 
 From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Passthrough is still available, but new providers default to inject. Passthrough forwards the client's own login to the upstream, and Anthropic, OpenAI, and similar services may treat that as a non-standard client. On upgrade, a factory Official entry is removed only when it is unused; an edited or currently selected Official provider is kept.
@@ -23,9 +25,15 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Config**
 
+- **Client configuration** now previews tracked fields before restoring Claude Code, Claude Desktop or Codex. Restore previous settings without overwriting later edits, or switch to official models even if you connected before backups were available.
+
 - Each provider can set `platformRule` to keep automatic hostname matching, force one built-in rule, or turn platform rules off. Enterprise domains can use the same vendor fixes as the official hosts.
 
 **UI**
+
+- Search conversations, match tool results to calls and compare request fields before and after conversion. Batch exports now show progress, support cancellation and report missing logs.
+- Check storage use, review recent cleanups and run cleanup manually. Usage metrics can be kept longer than request logs.
+- Compare model capabilities across providers and review latency percentiles, rate limits and server errors on the dashboard.
 
 - In **Settings → Logging**, set the size limit per request or response body in MiB or choose **Unlimited**. Changes apply to new log entries without restarting.
 - Partner presets now show brand logos, with Azure OpenAI, Grok and both Gemini options at the top.
@@ -57,7 +65,16 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 ### Fixed
 
+**Config and routing**
+
+- Invalid settings no longer replace the last working configuration on reload. Edits preserve custom provider options, and renaming a provider updates its rules and model settings.
+- Disabled providers are no longer selected by pinned routes or fallback. Smart routing refreshes changed model lists and updates the linked Codex catalog.
+- Cancelling a rate-limited request now stops the retry wait immediately.
+
 **Logs**
+
+- Fixed cached and streaming token counts across protocols and prevented cached tokens from being counted twice in API key totals.
+- Cleanup now respects the row limit even when requests have identical timestamps.
 
 - Request analysis now shows Responses conversations, tool calls and results, including provider-specific Chat, Messages and Gemini formats. Streaming responses now report input, output and cached tokens more reliably, and older log details recover missing counts when the response is still available.
 - Oversized requests now keep a partial preview that favors recent messages. Log details can also show the saved portion of older requests cut off mid-message.

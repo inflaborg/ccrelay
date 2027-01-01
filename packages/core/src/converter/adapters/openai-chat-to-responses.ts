@@ -25,6 +25,8 @@ export interface OpenAIResponsesApiObject {
     input_tokens: number;
     output_tokens: number;
     total_tokens: number;
+    input_tokens_details?: { cached_tokens?: number };
+    output_tokens_details?: { reasoning_tokens?: number };
   };
   instructions?: string | null;
   parallel_tool_calls?: boolean;
@@ -77,7 +79,11 @@ export function convertChatCompletionToResponses(
     ? {
         input_tokens: u.prompt_tokens ?? 0,
         output_tokens: u.completion_tokens ?? 0,
-        total_tokens: u.total_tokens ?? 0,
+        total_tokens: u.total_tokens ?? (u.prompt_tokens ?? 0) + (u.completion_tokens ?? 0),
+        ...(u.prompt_tokens_details ? { input_tokens_details: u.prompt_tokens_details } : {}),
+        ...(u.completion_tokens_details
+          ? { output_tokens_details: u.completion_tokens_details }
+          : {}),
       }
     : undefined;
 

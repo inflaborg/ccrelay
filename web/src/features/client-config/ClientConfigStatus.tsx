@@ -60,6 +60,9 @@ import ClientApiKeySection, {
   clientApiKeySectionNeeded,
 } from "@/features/client-config/ClientApiKeySection";
 
+type ClientTarget = "claudeCode" | "codex" | "claudeDesktop";
+type RestoreMode = "backup" | "official";
+
 const metaText = "text-xs text-muted-foreground";
 const sectionTitle = "text-sm font-medium";
 const monoValue = "text-xs font-mono text-foreground/80";
@@ -475,10 +478,8 @@ export default function ClientConfigStatus() {
       }
     | undefined
   >(undefined);
-  const [restoreTarget, setRestoreTarget] = useState<
-    "claudeCode" | "codex" | "claudeDesktop" | null
-  >(null);
-  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<ClientTarget | null>(null);
+  const [restoreMode, setRestoreMode] = useState<RestoreMode>("backup");
   const [selectedApiKeyId, setSelectedApiKeyId] = useState("");
   const [apiKeySelectHint, setApiKeySelectHint] = useState(false);
   const [writingApiKeyTo, setWritingApiKeyTo] = useState<
@@ -534,6 +535,7 @@ export default function ClientConfigStatus() {
     }) => api.applyClientConfig(args),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clientConfig"] });
+      restoreMutation.reset();
       setConfirmOpen(false);
       setPendingTarget(null);
     },
@@ -601,11 +603,10 @@ export default function ClientConfigStatus() {
   });
 
   const restoreMutation = useMutation({
-    mutationFn: (target: "claudeCode" | "codex" | "claudeDesktop") =>
-      api.applyClientConfig({ target, restore: true }),
+    mutationFn: ({ target, mode }: { target: ClientTarget; mode: RestoreMode }) =>
+      api.applyClientConfig({ target, restore: true, restoreMode: mode }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clientConfig"] });
-      setRestoreConfirmOpen(false);
       setRestoreTarget(null);
     },
     onSettled: () => {
@@ -774,7 +775,7 @@ export default function ClientConfigStatus() {
           : null;
 
   const codexModelNeedsUpdate = Boolean(
-    data?.codex &&
+    data?.codex?.modelProvider === "ccrelay" &&
     data.codex.status !== "invalid" &&
     data.codex.fields?.some(f => f.key === "model" && !f.ok)
   );
@@ -786,6 +787,45 @@ export default function ClientConfigStatus() {
     loadVisionDraft();
     setCodexModelModalOpen(true);
   };
+
+  const options = restoreTarget ? data?.restoreOptions?.[restoreTarget] : undefined;
+  const backup = options?.backup ?? "missing";
+  const canUseBackup = backup === "original" || backup === "relay";
+  const canUseOfficial = !!options?.officialFields.length;
+  const preview =
+    restoreMode === "official"
+      ? options?.officialFields
+      : restoreTarget
+        ? data?.clientChanges?.[restoreTarget]
+        : undefined;
+  function restoreButton(target: ClientTarget) {
+    const label = t(`clientConfig.${target}.restore`);
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        title={label}
+        aria-label={label}
+        className={`${actionButton} text-muted-foreground`}
+        disabled={restoreMutation.isPending || applyMutation.isPending}
+        onClick={() => {
+          const choices = data?.restoreOptions?.[target];
+          setRestoreTarget(target);
+          setRestoreMode(
+            choices?.backup !== "original" && choices?.officialFields.length ? "official" : "backup"
+          );
+          restoreMutation.reset();
+        }}
+      >
+        {restoreMutation.isPending && applyingTo === target ? (
+          <Loader2 className={`${actionIcon} animate-spin`} />
+        ) : (
+          <RotateCcw className={actionIcon} />
+        )}
+        <span className="hidden sm:inline">{label}</span>
+      </Button>
+    );
+  }
 
   return (
     <>
@@ -924,27 +964,7 @@ export default function ClientConfigStatus() {
                   }
                   actions={
                     <>
-                      {isClientConfigUpToDate(data.claudeDesktop) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className={`${actionButton} text-muted-foreground hover:text-destructive`}
-                          disabled={restoreMutation.isPending}
-                          onClick={() => {
-                            setRestoreTarget("claudeDesktop");
-                            setRestoreConfirmOpen(true);
-                          }}
-                        >
-                          {restoreMutation.isPending && applyingTo === "claudeDesktop" ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} />
-                          ) : (
-                            <RotateCcw className={actionIcon} />
-                          )}
-                          <span className="hidden sm:inline">
-                            {t("clientConfig.claudeDesktop.restore")}
-                          </span>
-                        </Button>
-                      )}
+                      {restoreButton("claudeDesktop")}
                       <Button
                         size="sm"
                         variant={isClientConfigUpToDate(data.claudeDesktop) ? "outline" : "default"}
@@ -981,27 +1001,7 @@ export default function ClientConfigStatus() {
                   }
                   actions={
                     <>
-                      {isClientConfigUpToDate(data.claudeCode) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className={`${actionButton} text-muted-foreground hover:text-destructive`}
-                          disabled={restoreMutation.isPending}
-                          onClick={() => {
-                            setRestoreTarget("claudeCode");
-                            setRestoreConfirmOpen(true);
-                          }}
-                        >
-                          {restoreMutation.isPending && applyingTo === "claudeCode" ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} />
-                          ) : (
-                            <RotateCcw className={actionIcon} />
-                          )}
-                          <span className="hidden sm:inline">
-                            {t("clientConfig.claudeCode.restore")}
-                          </span>
-                        </Button>
-                      )}
+                      {restoreButton("claudeCode")}
                       <Button
                         size="sm"
                         variant={isClientConfigUpToDate(data.claudeCode) ? "outline" : "default"}
@@ -1101,27 +1101,7 @@ export default function ClientConfigStatus() {
                   invalidMessage={data.codex.status === "invalid" ? data.codex.message : undefined}
                   actions={
                     <>
-                      {isClientConfigUpToDate(data.codex) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className={`${actionButton} text-muted-foreground hover:text-destructive`}
-                          disabled={restoreMutation.isPending}
-                          onClick={() => {
-                            setRestoreTarget("codex");
-                            setRestoreConfirmOpen(true);
-                          }}
-                        >
-                          {restoreMutation.isPending && applyingTo === "codex" ? (
-                            <Loader2 className={`${actionIcon} animate-spin`} />
-                          ) : (
-                            <RotateCcw className={actionIcon} />
-                          )}
-                          <span className="hidden sm:inline">
-                            {t("clientConfig.codex.restore")}
-                          </span>
-                        </Button>
-                      )}
+                      {restoreButton("codex")}
                       <Button
                         size="sm"
                         variant={isClientConfigUpToDate(data.codex) ? "outline" : "default"}
@@ -1160,6 +1140,8 @@ export default function ClientConfigStatus() {
                         <p className={`${monoValue} break-all`}>{data.codex.model}</p>
                         <CodexModelSummary slug={data.codex.model} vision={data.codexVision} />
                       </>
+                    ) : data.codex.modelProvider !== "ccrelay" ? (
+                      <p className={metaText}>{t("clientConfig.codex.model.clientDefault")}</p>
                     ) : (
                       <p className={metaText}>
                         <span className="italic">{t("clientConfig.codex.model.notSet")}</span>{" "}
@@ -1173,6 +1155,15 @@ export default function ClientConfigStatus() {
                 </ClientConfigSection>
               )}
 
+              {restoreMutation.isSuccess && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {restoreMutation.variables.mode === "official"
+                    ? t("clientConfig.dialog.restore.switched")
+                    : t("clientConfig.dialog.restore.result", {
+                        skipped: restoreMutation.data.skipped ?? 0,
+                      })}
+                </p>
+              )}
               {applyMutation.isError && (
                 <p className="text-xs text-destructive">{(applyMutation.error as Error).message}</p>
               )}
@@ -1182,48 +1173,104 @@ export default function ClientConfigStatus() {
       </Card>
 
       <AlertDialog
-        open={restoreConfirmOpen}
-        onOpenChange={o => {
-          setRestoreConfirmOpen(o);
-          if (!o) setRestoreTarget(null);
+        open={!!restoreTarget}
+        onOpenChange={open => {
+          if (!open && !restoreMutation.isPending) setRestoreTarget(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[90vh] overflow-y-auto data-[size=default]:sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {t("clientConfig.dialog.restore.title", {
-                name:
-                  restoreTarget === "codex"
-                    ? t("clientConfig.codex.name")
-                    : restoreTarget === "claudeDesktop"
-                      ? t("clientConfig.claudeDesktop.name")
-                      : t("clientConfig.claudeCode.name"),
+                name: restoreTarget ? t(`clientConfig.${restoreTarget}.name`) : "",
               })}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {restoreTarget === "codex"
-                ? t("clientConfig.dialog.restore.codexDescription")
-                : restoreTarget === "claudeDesktop"
-                  ? t("clientConfig.dialog.restore.claudeDesktopDescription")
-                  : t("clientConfig.dialog.restore.claudeDescription")}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{t("clientConfig.dialog.restore.hint")}</AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="grid min-w-0 gap-2">
+            {(["backup", "official"] as const).map(mode => {
+              const enabled = mode === "backup" ? canUseBackup : canUseOfficial;
+              const selected = enabled && mode === restoreMode;
+              const title = mode === "backup" && backup === "relay" ? "undo" : mode;
+              const hint =
+                mode === "backup"
+                  ? backup === "original"
+                    ? "description"
+                    : backup
+                  : canUseOfficial
+                    ? restoreTarget
+                    : "inactive";
+              return (
+                <Label
+                  key={mode}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 ${enabled ? "cursor-pointer" : "cursor-default text-muted-foreground"} ${selected ? "border-primary bg-primary/5" : "border-border"}`}
+                >
+                  <input
+                    type="radio"
+                    className="mt-0.5 shrink-0 accent-primary"
+                    name="restoreMode"
+                    value={mode}
+                    checked={selected}
+                    disabled={!enabled || restoreMutation.isPending}
+                    onChange={() => {
+                      setRestoreMode(mode);
+                      restoreMutation.reset();
+                    }}
+                  />
+                  <span className="space-y-1 text-xs">
+                    <span className="block font-medium">
+                      {t(`clientConfig.dialog.restore.${title}`)}
+                    </span>
+                    <span className="block font-normal leading-relaxed text-muted-foreground">
+                      {t(`clientConfig.dialog.restore.${hint}`)}
+                    </span>
+                  </span>
+                </Label>
+              );
+            })}
+          </div>
+          {!!preview?.length && (
+            <details className="min-w-0 text-xs text-muted-foreground">
+              <summary className="cursor-pointer">
+                {t("clientConfig.dialog.restore.fields", { count: preview.length })}
+              </summary>
+              <div className="mt-2 max-h-36 overflow-y-auto rounded-md bg-muted p-2 text-[11px] font-mono break-all">
+                {preview.map(field => (
+                  <p key={field}>{field}</p>
+                ))}
+              </div>
+            </details>
+          )}
+          {restoreMutation.isError && (
+            <p role="alert" className="text-xs text-destructive">
+              {restoreMutation.error.message}
+            </p>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={restoreMutation.isPending}>
+              {t("common.cancel")}
+            </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={
+                restoreMutation.isPending ||
+                !(restoreMode === "backup" ? canUseBackup : canUseOfficial)
+              }
               onClick={e => {
                 e.preventDefault();
-                if (restoreTarget) {
+                if (restoreTarget && !restoreMutation.isPending) {
                   setApplyingTo(restoreTarget);
-                  restoreMutation.mutate(restoreTarget);
+                  restoreMutation.mutate({ target: restoreTarget, mode: restoreMode });
                 }
               }}
             >
               {restoreMutation.isPending ? (
                 <Loader2 className={`${actionIcon} animate-spin`} />
               ) : (
-                t("clientConfig.dialog.restore.action")
+                t(
+                  restoreMode === "official"
+                    ? "clientConfig.dialog.restore.official"
+                    : "clientConfig.dialog.restore.action"
+                )
               )}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1249,40 +1296,18 @@ export default function ClientConfigStatus() {
                   : t("clientConfig.dialog.overwrite.title")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingTarget === "codex" ? (
-                <>
-                  Your <span className="font-mono">~/.codex/config.toml</span> points to another API
-                  ({pendingItem?.currentValue ?? "unknown"}). Applying will{" "}
-                  <strong>replace the file</strong> with the CCRelay template (model{" "}
-                  <span className="font-mono">{pendingCodexModel || CODEX_DEFAULT_MODEL}</span>,
-                  provider <span className="font-mono">ccrelay</span>).
-                </>
-              ) : pendingTarget === "claudeDesktop" ? (
-                <>
-                  Your Claude Desktop config points to{" "}
-                  <span className="font-mono">{pendingItem?.currentValue ?? "another URL"}</span>.
-                  Applying will merge CCRelay settings into the Claude-3p config directory.
-                  {pendingItem?.status === "invalid" && (
-                    <> {t("clientConfig.dialog.overwrite.invalidJson")}</>
-                  )}
-                </>
-              ) : (
-                <>
-                  Your <span className="font-mono">settings.json</span> is missing CCRelay or points
-                  to {pendingItem?.currentValue ?? "another URL"}. Applying will merge recommended{" "}
-                  <span className="font-mono">env</span> keys (including{" "}
-                  <span className="font-mono">ANTHROPIC_BASE_URL</span> →{" "}
-                  {data?.expectedAnthropicBase ?? "this server"}).
-                  {pendingItem?.status === "invalid" && (
-                    <> {t("clientConfig.dialog.overwrite.invalidJson")}</>
-                  )}
-                </>
+              {pendingItem?.status === "invalid"
+                ? t("clientConfig.dialog.overwrite.invalidJson")
+                : t("clientConfig.dialog.overwrite.summary")}
+              {applyMutation.isError && (
+                <span className="block text-destructive">{applyMutation.error.message}</span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={pendingItem?.status === "invalid" || applyMutation.isPending}
               onClick={e => {
                 e.preventDefault();
                 onConfirmOverwrite();

@@ -43,6 +43,7 @@ export interface ServerStatus {
   providerMode: "inject" | "passthrough" | null;
   port: number;
   host: string;
+  configError?: string;
   dbAvailable?: boolean;
 }
 
@@ -60,6 +61,7 @@ export interface SwitchResponse {
 
 // Add Provider Request
 export interface AddProviderRequest {
+  previousId?: string;
   id: string;
   name: string;
   baseUrl: string;
@@ -261,6 +263,22 @@ export interface LogStats {
   avgQueueWaitMs: number;
   p50Duration: number;
   p90Duration: number;
+  p95Duration?: number;
+  p99Duration?: number;
+  p50Ttfb?: number;
+  p95Ttfb?: number;
+  p99Ttfb?: number;
+  health?: Record<
+    string,
+    {
+      completed: number;
+      succeeded: number;
+      lastUsed: number;
+      avgTtfb: number;
+      rateLimited: number;
+      serverErrors: number;
+    }
+  >;
   providerBreakdown: ProviderBreakdownRow[];
 }
 
@@ -409,6 +427,15 @@ export interface CodexExcludeConfig {
 }
 
 export interface ClientConfigGetResponse {
+  restoreOptions?: Record<
+    "codex" | "claudeCode" | "claudeDesktop",
+    {
+      backup: "missing" | "original" | "relay" | "invalid";
+      officialFields: string[];
+    }
+  >;
+  clientChanges?: Record<"codex" | "claudeCode" | "claudeDesktop", string[]>;
+  trackedChanges?: Record<"codex" | "claudeCode" | "claudeDesktop", boolean>;
   expectedAnthropicBase: string;
   expectedCodexBaseUrl: string;
   port: number;
@@ -607,6 +634,12 @@ export interface WebFetchResponse {
 }
 
 export interface LoggingSettings {
+  retention?: {
+    maxAgeDays: number;
+    metricsMaxAgeDays?: number;
+    maxRows: number;
+    maxSizeMB: number;
+  };
   /** Store request/response bodies in the Logs tab. */
   storeBodies?: boolean;
   /** Bytes per stored request or response body. Zero means unlimited. */

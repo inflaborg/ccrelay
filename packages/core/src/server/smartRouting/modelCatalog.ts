@@ -35,6 +35,16 @@ export interface ModelCatalogSnapshot {
   publicIdIndex: Map<string, SmartRoutingCatalogEntry>;
 }
 
+function sameSource(a: Provider, b: Provider) {
+  return (
+    a.baseUrl === b.baseUrl &&
+    a.providerType === b.providerType &&
+    a.mode === b.mode &&
+    a.apiKey === b.apiKey &&
+    a.authHeader === b.authHeader
+  );
+}
+
 export class ModelCatalog {
   private entries: SmartRoutingCatalogEntry[] = [];
   private aliasIndex = new Map<string, SmartRoutingCatalogEntry>();
@@ -43,11 +53,20 @@ export class ModelCatalog {
   private providerErrors = new Map<string, SmartRoutingProviderErrorCode>();
   private refreshPromise: Promise<void> | null = null;
 
-  constructor(private readonly config: ConfigManager) {
+  private readonly sources = new Map<string, Provider>();
+  constructor(
+    private readonly config: ConfigManager,
+    private readonly onRebuilt?: () => void
+  ) {
     this.config.onConfigChanged(() => {
-      void this.refreshAll();
+      // If the configuration changes during a fetch, finish that pass before
+      // fetching models for the new source; never publish the old result as new.
+      const refresh = () => this.refreshAll();
+      void (this.refreshPromise ? this.refreshPromise.then(refresh) : refresh()).catch(error =>
+        log.warn(String(error))
+      );
     });
-    void this.refreshAll();
+    void this.refreshAll().catch(error => log.warn(String(error)));
   }
 
   get smartRouting(): SmartRoutingConfig {
@@ -67,17 +86,35 @@ export class ModelCatalog {
   }
 
   async ensureReady(): Promise<void> {
-    if (this.entries.length > 0) {
-      return;
-    }
-    await this.refreshAll();
-  }
-
-  async refreshAll(): Promise<void> {
-    if (this.refreshPromise) {
+    if (this.refreshPromise !== null) {
       return this.refreshPromise;
     }
-    this.refreshPromise = this.doRefreshAll().finally(() => {
+    if (
+      this.entries.length === 0 ||
+      this.enabledProvidersInOrder().some(p => !p.useCustomModelsList && this.expired(p))
+    ) {
+      await this.refreshAll();
+    }
+  }
+
+  private expired(provider: Provider): boolean {
+    const cache = this.upstreamCache.get(provider.id);
+    return (
+      !cache || Date.now() - cache.fetchedAt >= this.smartRouting.modelsCache.ttlSeconds * 1000
+    );
+  }
+
+  async refreshAll(force = false): Promise<void> {
+    if (this.refreshPromise !== null) {
+      if (!force) {
+        return this.refreshPromise;
+      }
+      await this.refreshPromise;
+      if (this.refreshPromise !== null) {
+        return this.refreshPromise;
+      }
+    }
+    this.refreshPromise = this.doRefreshAll(force).finally(() => {
       this.refreshPromise = null;
     });
     return this.refreshPromise;
@@ -294,20 +331,24 @@ export class ModelCatalog {
     return any;
   }
 
-  private async doRefreshAll(): Promise<void> {
+  private async doRefreshAll(force: boolean): Promise<void> {
     const providers = this.enabledProvidersInOrder();
-    const cacheCfg = this.smartRouting.modelsCache;
-    const now = Date.now();
-    const isInitial = this.entries.length === 0;
-
+    for (const [id, source] of this.sources) {
+      const next = this.config.providers[id];
+      if (
+        !next ||
+        !this.isAggregatableProvider(next) ||
+        next.useCustomModelsList ||
+        !sameSource(source, next)
+      ) {
+        this.sources.delete(id);
+        this.upstreamCache.delete(id);
+        this.providerErrors.delete(id);
+      }
+    }
     await Promise.all(
       providers.map(async provider => {
-        if (provider.useCustomModelsList) {
-          return;
-        }
-        const cached = this.upstreamCache.get(provider.id);
-        const expired = !cached || now - cached.fetchedAt >= cacheCfg.ttlSeconds * 1000;
-        if (expired || (isInitial && cacheCfg.refreshOnStart)) {
+        if (!provider.useCustomModelsList && (force || this.expired(provider))) {
           await this.fetchUpstreamForProvider(provider, true);
         }
       })
@@ -326,6 +367,11 @@ export class ModelCatalog {
     }
 
     const result = await fetchProviderModels(provider);
+    const current = this.config.providers[provider.id];
+    if (!current || current.useCustomModelsList || !sameSource(provider, current)) {
+      return;
+    }
+    this.sources.set(provider.id, provider);
     if (result.ok) {
       this.providerErrors.delete(provider.id);
       this.upstreamCache.set(provider.id, {
@@ -438,6 +484,7 @@ export class ModelCatalog {
     }
 
     void this.persistAliasRegistry();
+    this.onRebuilt?.();
   }
 
   private applyIncludeFilter(entries: SmartRoutingCatalogEntry[]): SmartRoutingCatalogEntry[] {

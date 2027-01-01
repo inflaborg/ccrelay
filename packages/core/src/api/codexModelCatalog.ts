@@ -3,6 +3,7 @@
  * and model_catalog_json pointer in config.toml.
  */
 
+import { editToml, inspectToml } from "./codexToml";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -39,18 +40,12 @@ export const CCRELAY_CODEX_MODEL_CATALOG_FILENAME = "ccrelay-model-catalog.json"
  */
 export const CCRELAY_CODEX_CATALOG_SCHEMA_VERSION = 6;
 
-/** Read a top-level TOML string key without importing the full clientConfig parser. */
 function readTopLevelTomlString(content: string, key: string): string | undefined {
-  const re = new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, "m");
-  const m = content.match(re);
-  if (!m) {
+  try {
+    return inspectToml(content).top[key];
+  } catch {
     return undefined;
   }
-  let val = m[1].trim();
-  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-    val = val.slice(1, -1);
-  }
-  return val;
 }
 
 export interface CodexCatalogModelRef {
@@ -540,51 +535,17 @@ export function isCodexPointingAtCcrelay(tomlContent: string): boolean {
  * Inserts after model_provider when missing; replaces when present.
  */
 export function ensureCodexModelCatalogJsonField(tomlContent: string): string {
-  const line = `model_catalog_json = "${CCRELAY_CODEX_MODEL_CATALOG_FILENAME}"`;
-  const lines = tomlContent.split(/\r?\n/);
-  let found = false;
-  const out = lines.map(l => {
-    if (/^\s*model_catalog_json\s*=/.test(l)) {
-      found = true;
-      return line;
-    }
-    return l;
-  });
-  if (!found) {
-    const providerIdx = out.findIndex(l => /^\s*model_provider\s*=/.test(l));
-    if (providerIdx >= 0) {
-      out.splice(providerIdx + 1, 0, line);
-    } else {
-      const firstSection = out.findIndex(l => /^\s*\[/.test(l));
-      if (firstSection >= 0) {
-        out.splice(firstSection, 0, line, "");
-      } else {
-        out.push(line);
-      }
-    }
-  }
-  return out.join("\n");
+  return editToml(
+    tomlContent,
+    new Map([["model_catalog_json", JSON.stringify(CCRELAY_CODEX_MODEL_CATALOG_FILENAME)]])
+  );
 }
 
-/** Remove model_catalog_json only when it points at the CCRelay-owned filename. */
 export function removeOwnedCodexModelCatalogJsonField(tomlContent: string): string {
-  const lines = tomlContent.split(/\r?\n/);
-  return lines
-    .filter(l => {
-      const m = l.match(/^\s*model_catalog_json\s*=\s*(.+?)\s*$/);
-      if (!m) {
-        return true;
-      }
-      let val = m[1].trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      }
-      return !isCcrelayCatalogPointer(val);
-    })
-    .join("\n");
+  if (!isCcrelayCatalogPointer(readTopLevelTomlString(tomlContent, "model_catalog_json"))) {
+    return tomlContent;
+  }
+  return editToml(tomlContent, new Map([["model_catalog_json", undefined]]));
 }
 
 export function catalogFileExists(codexDir: string = codexConfigDir()): boolean {
@@ -615,7 +576,11 @@ export function syncCodexCatalogIfConfigured(
   } catch {
     return false;
   }
-  if (!isCodexPointingAtCcrelay(raw)) {
+  if (
+    !isCodexPointingAtCcrelay(raw) ||
+    path.resolve(codexDir, readTopLevelTomlString(raw, "model_catalog_json") ?? "") !==
+      codexModelCatalogPath(codexDir)
+  ) {
     return false;
   }
   const fallback =
@@ -641,9 +606,5 @@ export function syncCodexCatalogIfConfigured(
     return false;
   }
   writeCodexModelCatalog(models, codexDir);
-  const updated = ensureCodexModelCatalogJsonField(raw);
-  if (updated !== raw) {
-    fs.writeFileSync(configPath, updated, "utf-8");
-  }
   return true;
 }

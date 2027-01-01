@@ -79,7 +79,7 @@ function renderPart(value: unknown): string {
   return partText(part);
 }
 
-function renderMessage(value: unknown): string {
+export function renderMessage(value: unknown): string {
   const item = asLogObject(value);
   if (!item) return text(value) ? `### User\n\n${value}` : "";
   const role = text(item.role);

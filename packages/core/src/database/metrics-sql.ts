@@ -129,3 +129,50 @@ export const POSTGRES_UPDATE_METRICS_STATUS = `UPDATE ${METRICS_TABLE}
       success = $2,
       status_code = $3
   WHERE client_id = $4`;
+
+/** A single sort per measure, with the same lower-rank definition used by the original SQLite stats. */
+export function sqliteLatencySql(where: string): string {
+  return ["total_ms", "upstream_ttfb_ms"]
+    .map((column, i) => {
+      const percentiles = i === 0 ? [50, 90, 95, 99] : [50, 95, 99];
+      return `SELECT ${percentiles.map(p => `MAX(CASE WHEN rn=1+CAST((n-1)*${p}/100 AS INTEGER) THEN ms END) AS p${p}${i === 0 ? "Duration" : "Ttfb"}`).join(",")} FROM (
+      SELECT ${column} AS ms, ROW_NUMBER() OVER (ORDER BY ${column}) AS rn, COUNT(*) OVER () AS n
+      FROM ${METRICS_TABLE} WHERE ${where} AND ${column}>0
+    )`;
+    })
+    .map(sql => `(${sql})`)
+    .join(" CROSS JOIN ");
+}
+export function latencyFields(row: Record<string, unknown>) {
+  const ms = (v: unknown) => Math.round(Number(v) || 0);
+  return {
+    p50Duration: ms(row.p50Duration),
+    p90Duration: ms(row.p90Duration),
+    p95Duration: ms(row.p95Duration),
+    p99Duration: ms(row.p99Duration),
+    p50Ttfb: ms(row.p50Ttfb),
+    p95Ttfb: ms(row.p95Ttfb),
+    p99Ttfb: ms(row.p99Ttfb),
+  };
+}
+
+/** Don't filter failures from health data just because the request had no tokens. */
+export function providerHealth(rows: Record<string, unknown>[]) {
+  return Object.fromEntries(
+    rows.map(row => [
+      String(row.provider_id),
+      {
+        completed: Number(row.completed) || 0,
+        succeeded: Number(row.succeeded) || 0,
+        lastUsed: Number(row.last_used) || 0,
+        avgTtfb: Math.round(Number(row.avg_ttfb) || 0),
+        rateLimited: Number(row.rate_limited) || 0,
+        serverErrors: Number(row.server_errors) || 0,
+      },
+    ])
+  );
+}
+export const healthColumns = `COUNT(success) AS completed, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS succeeded,
+ MAX(timestamp) AS last_used, AVG(CASE WHEN upstream_ttfb_ms > 0 THEN upstream_ttfb_ms END) AS avg_ttfb,
+ SUM(CASE WHEN status_code=429 THEN 1 ELSE 0 END) AS rate_limited,
+ SUM(CASE WHEN status_code>=500 THEN 1 ELSE 0 END) AS server_errors`;

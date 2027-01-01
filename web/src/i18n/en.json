@@ -1,4 +1,37 @@
 {
+  "storage": {
+    "title": "Log retention",
+    "count": "{{count}} logs",
+    "oldest": "Oldest",
+    "maxAgeDays": "Log days",
+    "metricsMaxAgeDays": "Metrics days",
+    "maxRows": "Max rows",
+    "maxSizeMB": "Size limit (MiB)",
+    "hint": "Zero means unlimited. Saved limits apply at the next cleanup.",
+    "invalid": "Enter non-negative values and a whole number of rows.",
+    "history": "Cleanup history this session",
+    "manual": "Manual",
+    "auto": "Automatic",
+    "report": "Logs removed: {{age}} expired, {{rows}} over row limit, {{size}} over size limit. Metrics removed: {{metrics}}.",
+    "clean": "Clean up now",
+    "confirm": "Remove old logs and metrics using the saved limits. This cannot be undone.",
+    "unavailable": "Log storage is unavailable or busy."
+  },
+  "diagnostics": {
+    "success": "24h success rate",
+    "timeline": "Conversation",
+    "diff": "Changes",
+    "search": "Search",
+    "all": "All turns",
+    "latest": "Latest turn",
+    "collapse": "Collapse all",
+    "expand": "Expand all",
+    "identical": "No field changes",
+    "missing": "Logs no longer available and not exported: {{ids}}",
+    "matrix": "Model capabilities",
+    "matrixHint": "Based on model defaults and the current connection, not live results. ? means unknown. Tests start manually and may incur charges.",
+    "verify": "Verify"
+  },
   "modelMeta": {
     "title": "Model defaults",
     "description": "Set the context window and features for each model from this provider. Codex uses these settings unless you change them in Codex.",
@@ -171,6 +204,7 @@
     "ko": "한국어"
   },
   "dashboard": {
+    "configError": "Could not reload settings. The last valid configuration is still active.",
     "title": "Dashboard",
     "subtitle": "Monitor your CCRelay server status and performance",
     "serverStatus": {
@@ -369,6 +403,7 @@
         "description": "(written to model in config.toml)",
         "notSet": "Not set.",
         "default": "Default:",
+        "clientDefault": "Codex selects its default model.",
         "bannerTitle": "Codex model needs update",
         "needsUpdate": "Current model is not in the active provider's list. Update it after switching providers.",
         "vision": "Vision",
@@ -410,22 +445,35 @@
     },
     "dialog": {
       "overwrite": {
-        "title": "Overwrite Claude Code settings?",
-        "invalidJson": "Invalid JSON will be replaced by a new object with the merged env block.",
-        "action": "Overwrite"
+        "title": "Update Claude Code settings?",
+        "summary": "CCRelay will back up the current settings and change only the fields it needs. Restore preserves your later edits.",
+        "invalidJson": "Fix the invalid settings file first. CCRelay will not overwrite it.",
+        "action": "Apply"
       },
       "replaceCodex": {
-        "title": "Replace Codex config?"
+        "title": "Update Codex settings?"
       },
       "replaceClaudeDesktop": {
-        "title": "Overwrite Claude Desktop config?"
+        "title": "Update Claude Desktop settings?"
       },
       "restore": {
         "title": "Restore {{name}} config?",
-        "claudeDescription": "This will remove CCRelay-injected keys (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, etc.) from settings.json. Other settings are preserved.",
-        "codexDescription": "This will remove the CCRelay model provider section and model catalog from config.toml and reset the model to the default.",
-        "claudeDesktopDescription": "This will remove CCRelay config files from the Claude-3p directory, revert deploymentMode to 1p, and delete developer_settings.json.",
-        "action": "Restore"
+        "description": "Undo only settings that still match what CCRelay wrote. Later additions, edits and deletions are preserved. The backup never replaces the file.",
+        "result": "Restore complete. Skipped {{skipped}} subsequent changes.",
+        "action": "Restore",
+        "hint": "Choose how to restore. Only related settings change; a backup never replaces the whole file.",
+        "backup": "Restore previous settings",
+        "missing": "No backup from before connecting CCRelay was found.",
+        "invalid": "The backup cannot be read. Previous settings are unavailable.",
+        "undo": "Undo later changes only",
+        "relay": "This backup already used CCRelay. Undoing these changes will not disconnect it.",
+        "official": "Use official models",
+        "inactive": "No active CCRelay connection was detected.",
+        "codex": "Deselect CCRelay and its catalog and use the Codex default model. Other settings and profiles stay intact.",
+        "claudeCode": "Remove the CCRelay endpoint, connection token and default model overrides to use official Claude Code models.",
+        "claudeDesktop": "Switch to first-party Claude mode and keep the third-party profile list.",
+        "fields": "Review affected settings ({{count}})",
+        "switched": "Switched to official models. Restart the client and sign in again if needed."
       }
     },
     "codexModelModal": {

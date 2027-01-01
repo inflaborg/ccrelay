@@ -230,3 +230,26 @@ export async function handleClearLogs(
 ): Promise<void> {
   return handleDeleteLogs(req, res);
 }
+
+/** No arbitrary deletion parameters: manual cleanup uses the saved policy only. */
+export async function handleStorage(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  if (rejectLogStorageApiIfNotLeader(res)) {
+    return;
+  }
+  const db = getDatabase();
+  try {
+    if (req.method === "POST") {
+      const body = await parseJsonBody<{ confirm?: boolean }>(req);
+      if (body.confirm !== true) {
+        return sendJson(res, 400, { error: "Confirm cleanup first" });
+      }
+      await db.runMaintenance(true);
+    }
+    sendJson(res, 200, await db.storageStatus());
+  } catch {
+    sendJson(res, 503, { error: "Log storage unavailable or busy" });
+  }
+}

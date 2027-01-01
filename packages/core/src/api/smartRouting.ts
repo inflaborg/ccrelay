@@ -61,7 +61,7 @@ export async function handleSmartRoutingRefresh(
   if (providerId) {
     await catalog.refreshProvider(providerId);
   } else {
-    await catalog.refreshAll();
+    await catalog.refreshAll(true);
   }
   sendJson(res, 200, {
     status: "ok",

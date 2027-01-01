@@ -8,6 +8,7 @@
  */
 
 import * as http from "http";
+import { ProviderConfigSchema } from "../types";
 import type { ProxyServer } from "../server/handler";
 import type {
   Provider,
@@ -176,38 +177,33 @@ export async function handleAddProvider(
     }
 
     const configManager = serverInstance.getConfig();
-    const existingProvider = configManager.getProvider(body.id);
-
-    // Build provider config - preserve existing apiKey when editing
-    const effectiveEnabled = body.enabled ?? true;
-    const providerConfig: ProviderConfigInput = {
-      name: body.name,
-      baseUrl: body.baseUrl,
-      mode: body.mode,
-      providerType: body.providerType,
-      apiKey: body.apiKey || existingProvider?.apiKey,
-      authHeader: body.authHeader,
-      enabled: effectiveEnabled,
-      modelMap: body.modelMap,
-      vlModelMap: body.vlModelMap,
-      ...(body.modelMappingEnabled !== undefined
-        ? { modelMappingEnabled: body.modelMappingEnabled }
-        : {}),
-      headers: body.headers,
-      useCustomModelsList: body.useCustomModelsList === true,
-      ...(body.useCustomModelsList === true
-        ? { customModelsList: body.customModelsList ?? [] }
-        : {}),
-      ...(body.openaiCompat !== undefined ? { openaiCompat: body.openaiCompat } : {}),
-      ...(body.platformRule !== undefined &&
-      body.platformRule !== "" &&
-      body.platformRule !== "auto"
-        ? { platformRule: body.platformRule }
-        : {}),
-      ...(body.singleLeadingSystem === true ? { singleLeadingSystem: true } : {}),
-    };
-
-    const success = configManager.addProvider(body.id, providerConfig);
+    const previous = body.previousId;
+    const existingProvider = configManager.getProvider(previous ?? body.id);
+    if (previous && (!existingProvider || configManager.getProvider(body.id))) {
+      sendJson(res, 400, {
+        status: "error",
+        message: "Provider not found or new ID already exists",
+      });
+      return;
+    }
+    // Keep omitted fields in the raw YAML, including placeholders and non-UI options.
+    const { id, previousId } = body;
+    const parsed = ProviderConfigSchema.safeParse(body);
+    if (!parsed.success) {
+      sendJson(res, 400, { status: "error", message: "Invalid provider settings" });
+      return;
+    }
+    const edit = parsed.data;
+    if (!edit.apiKey && existingProvider) {
+      delete edit.apiKey;
+    }
+    const active = previousId && serverInstance.getRouter().getCurrentProviderId() === previousId;
+    const success = previousId
+      ? configManager.renameProvider(previousId, id, edit)
+      : configManager.addProvider(id, edit);
+    if (success && active && edit.enabled !== false) {
+      await serverInstance.getRouter().switchProvider(id);
+    }
 
     if (success) {
       syncCodexCatalogForCurrentProviderIfNeeded(body.id);
@@ -475,6 +471,10 @@ export function handleReloadConfig(
   try {
     const configManager = serverInstance.getConfig();
     configManager.reload();
+    if (configManager.configError) {
+      sendJson(res, 400, { status: "error", message: configManager.configError });
+      return;
+    }
 
     const providersCount = Object.keys(configManager.providers).length;
 
@@ -490,6 +490,7 @@ export function handleReloadConfig(
 }
 
 interface AddProviderRequest {
+  previousId?: string;
   id: string;
   name: string;
   baseUrl: string;

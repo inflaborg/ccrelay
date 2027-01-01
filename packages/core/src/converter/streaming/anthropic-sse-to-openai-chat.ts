@@ -1,3 +1,4 @@
+import { chatUsage } from "../../shared/tokenUsage";
 /**
  * Anthropic Messages API SSE (`data:` payloads) → OpenAI Chat Completions SSE (`data: {...}`)
  *
@@ -115,9 +116,6 @@ export function flushAnthropicToOpenAISseFinal(state: AnthropicToOpenAISseState)
 
   const u = state.lastUsageAnthropic;
   if (u && typeof u === "object") {
-    const input = typeof u.input_tokens === "number" ? u.input_tokens : 0;
-    const cached = typeof u.cache_read_input_tokens === "number" ? u.cache_read_input_tokens : 0;
-    const out = typeof u.output_tokens === "number" ? u.output_tokens : 0;
     lines.push(
       `data: ${JSON.stringify({
         id: state.completionId,
@@ -125,12 +123,7 @@ export function flushAnthropicToOpenAISseFinal(state: AnthropicToOpenAISseState)
         created: state.created,
         model: state.model || "",
         choices: [],
-        usage: {
-          prompt_tokens: input + cached,
-          completion_tokens: out,
-          total_tokens: input + cached + out,
-          ...(cached > 0 ? { prompt_tokens_details: { cached_tokens: cached } } : {}),
-        },
+        usage: chatUsage(u),
       })}\n\n`
     );
   }
@@ -157,6 +150,9 @@ export function processAnthropicStreamEnvelope(
   switch (t) {
     case "message_start": {
       const msg = envelope.message as Record<string, unknown> | undefined;
+      if (msg?.usage && typeof msg.usage === "object") {
+        state.lastUsageAnthropic = { ...msg.usage };
+      }
       if (typeof msg?.model === "string" && msg.model) {
         state.model = msg.model;
       }
@@ -296,7 +292,7 @@ export function processAnthropicStreamEnvelope(
       }
       const u = envelope.usage;
       if (u && typeof u === "object" && !Array.isArray(u)) {
-        state.lastUsageAnthropic = u as Record<string, unknown>;
+        state.lastUsageAnthropic = { ...state.lastUsageAnthropic, ...u };
       }
       break;
     }

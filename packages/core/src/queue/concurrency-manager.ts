@@ -322,20 +322,44 @@ export class ConcurrencyManager {
           if (retryAfter) {
             const retryAfterValue = Array.isArray(retryAfter) ? retryAfter[0] : retryAfter;
             // Check if it's a number (seconds)
-            const seconds = parseInt(retryAfterValue, 10);
+            const seconds = /^\d+$/.test(retryAfterValue.trim()) ? Number(retryAfterValue) : NaN;
+            const when = Date.parse(retryAfterValue);
             if (!isNaN(seconds)) {
               actualDelay = seconds * 1000;
               retryAfterInfo = ` (from Retry-After: ${seconds}s)`;
+            } else if (when > Date.now()) {
+              actualDelay = Math.max(0, when - Date.now());
             }
-            // Otherwise it could be an HTTP date, which we skip for simplicity
           }
 
           this.log.info(
             `[Task ${task.id}] Got 429 (attempt ${attempt}/${maxRetries + 1}), retrying in ${actualDelay}ms${retryAfterInfo}...`
           );
 
-          // Wait before retry
-          await new Promise<void>(resolveTimeout => setTimeout(resolveTimeout, actualDelay));
+          // Do not retry earlier than instructed or occupy a worker indefinitely.
+          if (actualDelay > 300_000) {
+            break;
+          }
+          await new Promise<void>(resume => {
+            const signal = task.abortController?.signal;
+            const finish = () => {
+              clearTimeout(timer);
+              signal?.removeEventListener("abort", cancel);
+              processingTask.onCancel = undefined;
+              resume();
+            };
+            const cancel = () => {
+              task.cancelled = true;
+              finish();
+            };
+            const timer = setTimeout(finish, actualDelay);
+            processingTask.onCancel = cancel;
+            if (task.cancelled || signal?.aborted) {
+              cancel();
+            } else {
+              signal?.addEventListener("abort", cancel, { once: true });
+            }
+          });
           continue;
         }
 

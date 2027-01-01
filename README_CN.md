@@ -115,6 +115,13 @@
 **有没有桌面工具，不用手动编辑 `settings.json` 或 `config.toml`？**
 有。点击 **应用** 时，CCRelay 桌面应用会为 Claude Code、Claude Desktop 和 Codex 写好设置，**还原** 可撤销。
 
+**如何退出 CCRelay，又不丢失其他设置？**
+在 **客户端配置 → 还原** 中选择 **还原到接入前的配置**，只撤销当前值仍与 CCRelay 最后写入值相同的设置。你后来新增、修改或删除的内容都会保留，不会用备份覆盖整个文件。
+
+没有备份也可以选择 **切回官方模型**。查看涉及的设置，确认后重启客户端。如果备份时已经在使用 CCRelay，该备份只能撤销后续修改，不能还原到接入前的状态。
+
+本地备份保存在 `~/.ccrelay/backups/clients/`，可能包含 API 密钥，请勿分享。
+
 **我的提供商只有 OpenAI 兼容接口，Claude Code 能用吗？**
 能。CCRelay 会把 Claude Code 的 Anthropic 请求转换为 OpenAI Chat Completions 或 Responses，再把回复转换回来，工具调用也包括在内。
 
@@ -311,7 +318,7 @@ claude
 
 ### Claude Desktop（第三方推理与 Cowork）
 
-**客户端配置 → Claude Desktop → 应用**（macOS 与 Windows）会把 Claude Desktop 切换为经 CCRelay 的第三方推理：网关地址 `http://127.0.0.1:7575/anthropic`、占位 API Key，以及 `x-ccrelay-model-alias` 请求头。完成后请重启 Claude Desktop。**还原** 会把 Claude Desktop 切回官方模式。
+**客户端配置 → Claude Desktop → 应用**（macOS 与 Windows）会把 Claude Desktop 切换为经 CCRelay 的第三方推理：网关地址 `http://127.0.0.1:7575/anthropic`、占位 API Key，以及 `x-ccrelay-model-alias` 请求头。完成后请重启 Claude Desktop。选择 **切回官方模型** 会让 Claude Desktop 回到官方模式，不删除配置列表。
 
 如需手动设置，在 Claude Desktop 中打开 **Configure third-party inference**，填入上述网关地址和任意 API Key，并添加 `x-ccrelay-model-alias` 请求头。第三方模型名需要 Claude 风格的别名，见 [Claude Desktop / Cowork 模型 ID 限制](#claude-desktop--cowork-模型-id-限制)。
 
@@ -505,7 +512,7 @@ gemini:
 | **能力** | 用 Tavily 或 Parallel 设置本地联网搜索。见[外部联网搜索](#外部联网搜索)。 |
 | **API 密钥** | 创建密钥、限制可用的提供商，并查看每个密钥的用量。默认关闭。见 [API 密钥](#api-密钥)。 |
 | **日志** | 分页查看请求和响应，可跨页选择并导出为 zip（每次最多 100 条）。日志关闭时隐藏。 |
-| **设置** | 编辑 `config.yaml` 中的设置。路由和并发保存后立即生效，服务器和日志的修改需要重启。 |
+| **设置** | 编辑 `config.yaml`。路由、并发、日志正文与保留策略保存后立即生效。修改服务器地址或数据库后需重启。 |
 
 > **注意**：直接在浏览器中打开 `http://127.0.0.1:7575/ccrelay/` 无法访问面板。面板仅允许来自 VS Code 扩展或桌面应用内部的请求（通过内部请求头验证）。请通过扩展命令或桌面托盘菜单打开面板。
 
@@ -681,13 +688,14 @@ curl http://127.0.0.1:7575/openai/models \
 | `logging.storeBodies`    | `true`     | 在日志页保存请求/响应正文。Token 与性能指标另行记录，不受此开关影响 |
 | `logging.maxBodyBytes` | `1048576` | 每个正文的保存上限（字节，0 = 无限制）。可在「设置 → 日志」中用 MiB 调整；请求超限时优先保留最近的消息。 |
 | `logging.retention.maxAgeDays` | `30` | 删除早于该天数的日志（0 = 不按时间删除） |
+| `logging.retention.metricsMaxAgeDays` | `maxAgeDays` | 用量与性能指标的保留天数（0 = 永久保留） |
 | `logging.retention.maxRows` | `10000` | 最多保留的日志条数（0 = 无限制） |
 | `logging.retention.maxSizeMB` | `256` | 仅 SQLite：超限时按需删除最旧的日志，保留最新一条（0 = 无限制） |
 | `logging.database.type`  | `"sqlite"` | `"sqlite"` 或 `"postgres"`                                           |
 
 `logging.enabled` 已弃用。未设置 `storeBodies` 时回退到 `enabled`。
 
-清理在启动约 1 分钟后执行，之后每小时一次。SQLite 文件在清理后于后台收缩。
+清理在启动约 1 分钟后执行，之后每小时一次。SQLite 文件在清理后于后台收缩。 也可以在 **设置 → 日志** 中查看存储占用，并按已保存的限制手动清理。
 
 **SQLite：**
 

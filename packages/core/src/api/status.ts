@@ -44,6 +44,7 @@ export function handleStatus(
     providerMode: routing.providerMode,
     port: config.port,
     host: config.host,
+    configError: config.configError,
     dbAvailable: getDatabase().enabled,
     eventLoopLag: eventLoopMonitor.snapshot(),
   };

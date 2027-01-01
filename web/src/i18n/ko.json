@@ -1,4 +1,37 @@
 {
+  "storage": {
+    "title": "로그 보관 및 정리",
+    "count": "로그 {{count}}개",
+    "oldest": "가장 오래된 로그",
+    "maxAgeDays": "로그 보관 일수",
+    "metricsMaxAgeDays": "통계 보관 일수",
+    "maxRows": "최대 로그 수",
+    "maxSizeMB": "용량 제한 (MiB)",
+    "hint": "0은 무제한입니다. 저장한 한도는 다음 정리 시 적용됩니다.",
+    "invalid": "0 이상을 입력하세요. 개수는 정수여야 합니다.",
+    "history": "이번 실행 중 정리 기록",
+    "manual": "수동",
+    "auto": "자동",
+    "report": "기간 초과 {{age}}개, 개수 초과 {{rows}}개, 용량 초과 {{size}}개, 통계 {{metrics}}개 삭제",
+    "clean": "지금 정리",
+    "confirm": "저장된 한도에 따라 오래된 로그와 통계를 삭제합니다. 취소할 수 없습니다.",
+    "unavailable": "로그 저장소를 사용할 수 없거나 정리 중입니다."
+  },
+  "diagnostics": {
+    "success": "24시간 성공률",
+    "timeline": "대화",
+    "diff": "변환 비교",
+    "search": "검색",
+    "all": "전체 대화",
+    "latest": "최근 대화",
+    "collapse": "모두 접기",
+    "expand": "모두 펼치기",
+    "identical": "변경 사항 없음",
+    "missing": "존재하지 않아 내보내지 못한 로그: {{ids}}",
+    "matrix": "모델 기능",
+    "matrixHint": "실제 테스트가 아닌 기본 설정과 현재 연결 기준입니다. ?는 미확인입니다. 테스트는 수동으로 시작하며 비용이 발생할 수 있습니다.",
+    "verify": "확인"
+  },
   "modelMeta": {
     "title": "모델 기본 설정",
     "description": "이 제공자의 모델별로 컨텍스트 창과 지원 기능을 설정하세요. Codex에서 따로 변경하지 않은 항목은 이 설정을 사용합니다.",
@@ -171,6 +204,7 @@
     "ko": "한국어"
   },
   "dashboard": {
+    "configError": "설정을 다시 불러오지 못해 이전의 유효한 설정을 사용합니다.",
     "title": "대시보드",
     "subtitle": "CCRelay 서버 상태와 성능을 모니터링합니다",
     "serverStatus": {
@@ -369,6 +403,7 @@
         "description": "(config.toml의 model에 기록됨)",
         "notSet": "설정되지 않음.",
         "default": "기본값:",
+        "clientDefault": "Codex가 기본 모델을 선택합니다.",
         "bannerTitle": "Codex 모델을 업데이트해야 합니다",
         "needsUpdate": "현재 모델이 활성 제공자 목록에 없습니다. 제공자를 전환한 뒤 업데이트하세요.",
         "vision": "Vision",
@@ -410,22 +445,35 @@
     },
     "dialog": {
       "overwrite": {
-        "title": "Claude Code 설정을 덮어쓸까요?",
-        "invalidJson": "잘못된 JSON은 병합된 env 블록이 있는 새 객체로 바뀝니다.",
-        "action": "덮어쓰기"
+        "title": "Claude Code 설정을 업데이트할까요?",
+        "summary": "현재 설정을 백업하고 연결에 필요한 항목만 변경합니다. 나중에 수정한 내용은 복원 시에도 유지됩니다.",
+        "invalidJson": "설정 파일을 먼저 수정하세요. 덮어쓰지 않습니다.",
+        "action": "적용"
       },
       "replaceCodex": {
-        "title": "Codex 구성을 바꿀까요?"
+        "title": "Codex 설정을 업데이트할까요?"
       },
       "replaceClaudeDesktop": {
-        "title": "Claude Desktop 구성을 덮어쓸까요?"
+        "title": "Claude Desktop 설정을 업데이트할까요?"
       },
       "restore": {
         "title": "{{name}} 구성을 복원할까요?",
-        "claudeDescription": "settings.json에서 CCRelay가 넣은 키(ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN 등)를 제거합니다. 다른 설정은 유지됩니다.",
-        "codexDescription": "config.toml에서 CCRelay 모델 제공자 섹션과 모델 카탈로그를 제거하고 model을 기본값으로 되돌립니다.",
-        "claudeDesktopDescription": "Claude-3p 디렉터리에서 CCRelay 구성 파일을 제거하고, deploymentMode를 1p로 되돌린 뒤 developer_settings.json을 삭제합니다.",
-        "action": "복원"
+        "description": "CCRelay가 변경한 이후 그대로인 항목만 복원합니다. 이후 추가, 변경, 삭제한 내용은 유지하며 백업으로 파일 전체를 덮어쓰지 않습니다.",
+        "result": "복원 완료. 이후 변경한 항목 {{skipped}}개는 건너뛰었습니다.",
+        "action": "복원",
+        "hint": "복원 방법을 선택하세요. 관련 설정만 변경하고 백업으로 파일 전체를 덮어쓰지 않습니다.",
+        "backup": "연결 전 설정으로 복원",
+        "missing": "CCRelay 연결 전의 백업을 찾을 수 없습니다.",
+        "invalid": "백업을 읽을 수 없어 이전 설정으로 복원할 수 없습니다.",
+        "undo": "이후 변경만 취소",
+        "relay": "백업할 때 이미 CCRelay를 사용 중이었습니다. 취소해도 CCRelay 연결이 유지됩니다.",
+        "official": "공식 모델로 전환",
+        "inactive": "사용 중인 CCRelay 연결을 찾을 수 없습니다.",
+        "codex": "CCRelay와 해당 카탈로그 선택을 해제하고 Codex 기본 모델을 사용합니다. 다른 설정과 프로필은 유지됩니다.",
+        "claudeCode": "CCRelay 주소, 연결 토큰, 기본 모델 재정의를 제거하고 Claude Code 공식 모델을 사용합니다.",
+        "claudeDesktop": "Claude 공식 모드로 돌아가고 서드파티 프로필 목록은 유지합니다.",
+        "fields": "관련 설정 보기({{count}}개)",
+        "switched": "공식 모델로 전환했습니다. 클라이언트를 다시 시작하고 필요한 경우 다시 로그인하세요."
       }
     },
     "codexModelModal": {

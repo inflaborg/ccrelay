@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { memo, useState, useEffect, useMemo } from "react";
+import { memo, useRef, useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -46,8 +46,10 @@ import { formatServiceMetaForDetail, formatServiceMetaSummary } from "./service-
 import { isRequestPreview } from "@ccrelay/shared/logRequest";
 import { analyzeLogRequest } from "./requestAnalysis";
 import { formatJson, reconstructResponseStructuredJson } from "./log-analysis";
-import { logExportFilename, logExportZipEntries, MAX_LOG_EXPORT_IDS } from "./log-export";
-import { zipFiles } from "@/lib/zip";
+import { logExportFilename, MAX_LOG_EXPORT_IDS } from "./log-export";
+import { exportBatches } from "./batchExport";
+import { RequestTimeline, RequestDiff } from "./RequestViews";
+import { requestDiff } from "./requestViewData";
 
 // Large tool transcripts should not be highlighted again on every stats refresh.
 const LogMarkdown = memo(MarkdownViewer);
@@ -108,7 +110,7 @@ export default function Logs() {
   const [responseBodyCollapsed, setResponseBodyCollapsed] = useState(false);
   const [copiedSection, setCopiedSection] = useState<"request" | "response" | null>(null);
   const [requestTab, setRequestTab] = useState<
-    "analysis" | "tools" | "converted" | "original" | "headers"
+    "analysis" | "timeline" | "diff" | "tools" | "converted" | "original" | "headers"
   >("analysis");
   const [responseTab, setResponseTab] = useState<"analysis" | "converted" | "original" | "headers">(
     "analysis"
@@ -117,6 +119,10 @@ export default function Logs() {
   const [pageSize, setPageSize] = useState(20);
   const [endTime, setEndTime] = useState<number>();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const exportRef = useRef<AbortController | null>(null);
+  useEffect(() => () => exportRef.current?.abort(), []);
+  const [exportProgress, setExportProgress] = useState(0);
+  const [exportTotal, setExportTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -229,17 +235,25 @@ export default function Logs() {
     if (selectedIds.size === 0 || tooManySelected || exporting) {
       return;
     }
+    const controller = new AbortController();
+    exportRef.current = controller;
+    setExportProgress(0);
+    setExportTotal(selectedIds.size);
     setExporting(true);
     setExportError(null);
     try {
       const ids = [...selectedIds];
-      const result = await api.getLogsByIds(ids);
-      if (result.logs.length === 0) {
+      const { blob, missing } = await exportBatches(
+        ids,
+        batch => api.getLogsByIds(batch, controller.signal),
+        controller.signal,
+        setExportProgress
+      );
+      if (missing.length === ids.length) {
         setExportError(t("logs.exportEmpty"));
         return;
       }
-      const zipBytes = await zipFiles(logExportZipEntries(result.logs));
-      const blob = new Blob([Uint8Array.from(zipBytes)], { type: "application/zip" });
+      if (missing.length) setExportError(t("diagnostics.missing", { ids: missing.join(", ") }));
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -247,9 +261,11 @@ export default function Logs() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error("[Logs] Export failed:", err);
       setExportError(t("logs.exportFailed"));
     } finally {
+      exportRef.current = null;
       setExporting(false);
     }
   };
@@ -622,11 +638,11 @@ export default function Logs() {
             )}
             <Button
               variant="outline"
-              title={t("logs.export")}
+              title={t(exporting ? "common.cancel" : "logs.export")}
               size="sm"
               className="h-7 px-2 sm:px-2.5 text-xs"
-              onClick={() => void handleExport()}
-              disabled={selectedIds.size === 0 || tooManySelected || exporting}
+              onClick={() => (exporting ? exportRef.current?.abort() : void handleExport())}
+              disabled={!exporting && (selectedIds.size === 0 || tooManySelected)}
             >
               {exporting ? (
                 <Loader2 className="h-3 w-3 sm:mr-1 animate-spin" />
@@ -634,7 +650,9 @@ export default function Logs() {
                 <Download className="h-3 w-3 sm:mr-1" />
               )}
               <span className="sr-only sm:not-sr-only">
-                {exporting ? t("logs.exporting") : `${t("logs.export")} (${selectedIds.size})`}
+                {exporting
+                  ? `${t("common.cancel")} · ${exportProgress}/${exportTotal}`
+                  : `${t("logs.export")} (${selectedIds.size})`}
               </span>
             </Button>
             <Button
@@ -971,7 +989,7 @@ export default function Logs() {
 
                   {requestBody && (
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
                         <div className="flex items-center gap-2">
                           <h4
                             className="text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:text-foreground transition-colors"
@@ -985,13 +1003,27 @@ export default function Logs() {
                             {t("logs.detail.requestBody")}
                           </h4>
                           {!requestBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={requestTab === "analysis"}
                                 onClick={() => setRequestTab("analysis")}
                               >
                                 {t("logs.detail.tab.analysis")}
                               </TabButton>
+                              <TabButton
+                                active={requestTab === "timeline"}
+                                onClick={() => setRequestTab("timeline")}
+                              >
+                                {t("diagnostics.timeline")}
+                              </TabButton>
+                              {selectedLog.originalRequestBody && selectedLog.requestBody && (
+                                <TabButton
+                                  active={requestTab === "diff"}
+                                  onClick={() => setRequestTab("diff")}
+                                >
+                                  {t("diagnostics.diff")}
+                                </TabButton>
+                              )}
                               {parsedToolsMarkdown && (
                                 <TabButton
                                   active={requestTab === "tools"}
@@ -1051,7 +1083,20 @@ export default function Logs() {
                                   ),
                                   "request"
                                 );
-                              } else if (requestTab === "analysis") {
+                              } else if (requestTab === "diff" && selectedLog.originalRequestBody) {
+                                try {
+                                  handleCopy(
+                                    JSON.stringify(
+                                      requestDiff(selectedLog.originalRequestBody, requestBody),
+                                      null,
+                                      2
+                                    ),
+                                    "request"
+                                  );
+                                } catch {
+                                  handleCopy(rawRequest, "request");
+                                }
+                              } else if (requestTab === "analysis" || requestTab === "timeline") {
                                 handleCopy(parsedRequestAnalysis, "request");
                               } else if (requestTab === "tools" && parsedToolsMarkdown) {
                                 handleCopy(parsedToolsMarkdown, "request");
@@ -1079,13 +1124,23 @@ export default function Logs() {
                           {requestTab !== "headers" &&
                             (requestTab === "analysis" || requestTab === "tools"
                               ? requestPartial
-                              : isRequestPreview(rawRequest)) && (
+                              : requestTab === "diff"
+                                ? isRequestPreview(requestBody) ||
+                                  isRequestPreview(selectedLog.originalRequestBody ?? "")
+                                : isRequestPreview(rawRequest)) && (
                               <p className="mb-2 text-xs text-muted-foreground">
                                 {t("logs.detail.requestPreview")}
                               </p>
                             )}
                           {requestTab === "headers" ? (
                             <HeaderList entries={parsedRequestHeaders ?? []} />
+                          ) : requestTab === "timeline" ? (
+                            <RequestTimeline body={requestBody} />
+                          ) : requestTab === "diff" && selectedLog.originalRequestBody ? (
+                            <RequestDiff
+                              before={selectedLog.originalRequestBody}
+                              after={requestBody}
+                            />
                           ) : requestTab === "analysis" ? (
                             <LogMarkdown content={parsedRequestAnalysis} />
                           ) : requestTab === "tools" && parsedToolsMarkdown ? (
@@ -1102,7 +1157,7 @@ export default function Logs() {
 
                   {selectedLog.responseBody && (
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-y-2 mb-2">
                         <div className="flex items-center gap-2">
                           <h4
                             className="text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:text-foreground transition-colors"
@@ -1116,7 +1171,7 @@ export default function Logs() {
                             {t("logs.detail.responseBody")}
                           </h4>
                           {selectedLog.originalResponseBody && !responseBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={responseTab === "analysis"}
                                 onClick={() => setResponseTab("analysis")}
@@ -1146,7 +1201,7 @@ export default function Logs() {
                             </div>
                           )}
                           {!selectedLog.originalResponseBody && !responseBodyCollapsed && (
-                            <div className="flex items-center -mb-2 ml-2">
+                            <div className="flex flex-wrap items-center -mb-2 ml-2">
                               <TabButton
                                 active={responseTab === "analysis"}
                                 onClick={() => setResponseTab("analysis")}

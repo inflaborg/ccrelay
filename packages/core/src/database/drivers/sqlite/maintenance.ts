@@ -1,3 +1,4 @@
+import type { StorageSummary } from "../../../shared/logStorage";
 /**
  * SQLite log-store maintenance shared by the native and CLI drivers: retention deletes in
  * small batches, an on-disk size cap, WAL truncation, and free-page reclamation.
@@ -31,6 +32,7 @@ export interface SqliteMaintenanceOptions {
 
 export interface SqliteMaintenanceReport {
   deletedByAge: number;
+  deletedMetrics?: number;
   deletedByRows: number;
   deletedBySize: number;
   vacuum: "none" | "incremental" | "full";
@@ -66,6 +68,18 @@ async function pageStats(conn: SqliteMaintenanceConn): Promise<PageStats> {
     pageSize: await scalar(conn, "PRAGMA page_size"),
     pageCount: await scalar(conn, "PRAGMA page_count"),
     freePages: await scalar(conn, "PRAGMA freelist_count"),
+  };
+}
+
+export async function sqliteStorageSummary(conn: SqliteMaintenanceConn): Promise<StorageSummary> {
+  const stats = await pageStats(conn);
+  const [row] = await conn.query(
+    `SELECT (SELECT COUNT(*) FROM ${TABLE}) AS count, MIN(timestamp) AS oldest FROM ${TABLE}`
+  );
+  return {
+    count: Number(row?.count ?? 0),
+    oldest: typeof row?.oldest === "number" ? row.oldest : null,
+    liveBytes: (stats.pageCount - stats.freePages) * stats.pageSize,
   };
 }
 
@@ -143,7 +157,11 @@ export async function runSqliteLogMaintenance(
   if (cutoff !== undefined) {
     const ts = Math.floor(cutoff);
     report.deletedByAge = await deleteLogsInBatches(conn, `timestamp < ${ts}`);
-    await conn.exec(`DELETE FROM ${METRICS_TABLE} WHERE timestamp < ${ts}`);
+  }
+  const metricsCutoff = retentionCutoffMs(policy.metricsMaxAgeDays ?? policy.maxAgeDays);
+  if (metricsCutoff !== undefined) {
+    await conn.exec(`DELETE FROM ${METRICS_TABLE} WHERE timestamp < ${Math.floor(metricsCutoff)}`);
+    report.deletedMetrics = await scalar(conn, "SELECT changes() AS deleted");
   }
 
   if (policy.maxRows > 0) {
@@ -151,11 +169,15 @@ export async function runSqliteLogMaintenance(
     const excess = total - policy.maxRows;
     if (excess > 0) {
       const rows = await conn.query(
-        `SELECT timestamp FROM ${TABLE} ORDER BY timestamp DESC LIMIT 1 OFFSET ${policy.maxRows - 1}`
+        `SELECT id, timestamp FROM ${TABLE} ORDER BY timestamp DESC, id DESC LIMIT 1 OFFSET ${policy.maxRows - 1}`
       );
       const oldestKept = Number(rows[0]?.timestamp);
-      if (Number.isFinite(oldestKept)) {
-        report.deletedByRows = await deleteLogsInBatches(conn, `timestamp < ${oldestKept}`);
+      const oldestId = Number(rows[0]?.id);
+      if (Number.isFinite(oldestKept) && Number.isSafeInteger(oldestId)) {
+        report.deletedByRows = await deleteLogsInBatches(
+          conn,
+          `timestamp < ${oldestKept} OR (timestamp = ${oldestKept} AND id < ${oldestId})`
+        );
       }
     }
   }
