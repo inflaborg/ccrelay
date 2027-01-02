@@ -47,6 +47,7 @@ const LOG_LEVEL_MAP: Record<string, LogLevel> = {
 
 /** Retention for daily runtime log files under {@link getLogDir} (UTC calendar days). */
 const RUNTIME_LOG_RETENTION_DAYS = 7;
+const FILE_RETRY_DELAY_MS = 5_000;
 
 function utcDateString(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -78,43 +79,66 @@ class FileTransport {
   private stream: fs.WriteStream | null = null;
   private currentDate = "";
   private readonly logDir = getLogDir();
-  private writeFailedLogged = false;
+  private retryAfter = 0;
 
   write(line: string): void {
+    // Avoid doing synchronous directory work on every message during a disk failure.
+    if (this.retryAfter && Date.now() < this.retryAfter) {
+      return;
+    }
     try {
-      this.ensureStream();
-      if (this.stream && !this.stream.destroyed) {
-        this.stream.write(`${line}\n`, err => {
-          if (err && !this.writeFailedLogged) {
-            this.writeFailedLogged = true;
-            console.error("[CCRelay] File log write failed:", err.message);
-          }
-        });
-      }
-    } catch (e) {
-      if (!this.writeFailedLogged) {
-        this.writeFailedLogged = true;
-        console.error("[CCRelay] File log transport error:", e);
-      }
+      const stream = this.ensureStream();
+      stream.write(`${line}\n`, err => {
+        if (err) {
+          this.handleFailure(stream, err);
+        } else if (this.stream === stream) {
+          this.retryAfter = 0;
+        }
+      });
+    } catch (err) {
+      this.handleFailure(this.stream, err);
     }
   }
 
-  private ensureStream(): void {
-    const today = utcDateString(new Date());
-    if (this.stream && !this.stream.destroyed && today === this.currentDate) {
+  private handleFailure(stream: fs.WriteStream | null, err: unknown): void {
+    // A write callback and an error event can report the same failure. A stream
+    // that was rotated or disposed may also finish opening after its replacement.
+    if (stream !== this.stream) {
       return;
     }
+    this.stream = null;
+    stream?.destroy();
+    if (!this.retryAfter) {
+      console.error("[CCRelay] File log write failed:", err instanceof Error ? err.message : err);
+    }
+    this.retryAfter = Date.now() + FILE_RETRY_DELAY_MS;
+  }
 
+  private ensureStream(): fs.WriteStream {
+    const today = utcDateString(new Date());
+    if (this.stream && !this.stream.destroyed && today === this.currentDate) {
+      return this.stream;
+    }
+
+    this.closeStream();
     fs.mkdirSync(this.logDir, { recursive: true });
     this.cleanupOldLogs();
 
-    if (this.stream && !this.stream.destroyed) {
-      this.stream.end();
-    }
-
-    this.currentDate = today;
     const filePath = path.join(this.logDir, `ccrelay-${today}.log`);
-    this.stream = fs.createWriteStream(filePath, { flags: "a" });
+    const stream = fs.createWriteStream(filePath, { flags: "a" });
+    // Open and write failures also emit 'error', even with a write callback.
+    stream.on("error", err => this.handleFailure(stream, err));
+    this.stream = stream;
+    this.currentDate = today;
+    return stream;
+  }
+
+  closeStream(): void {
+    const stream = this.stream;
+    this.stream = null;
+    if (stream && !stream.destroyed) {
+      stream.end();
+    }
   }
 
   private cleanupOldLogs(): void {
@@ -143,13 +167,6 @@ class FileTransport {
         }
       }
     }
-  }
-
-  dispose(): void {
-    if (this.stream && !this.stream.destroyed) {
-      this.stream.end();
-    }
-    this.stream = null;
   }
 }
 
@@ -188,7 +205,7 @@ export class Logger {
   private minLevel: LogLevel = getDefaultLogLevel();
 
   private isDisposed: boolean = false;
-  private readonly fileTransport: FileTransport | null;
+  private fileTransport: FileTransport | null;
 
   private constructor() {
     this.fileTransport = isNodeMainThread() ? new FileTransport() : null;
@@ -329,7 +346,11 @@ export class Logger {
 
   dispose(): void {
     this.isDisposed = true;
-    this.fileTransport?.dispose();
+    this.fileTransport?.closeStream();
+    this.fileTransport = null;
+    if (Logger.instance === this) {
+      Logger.instance = null;
+    }
     if (this.outputChannel) {
       try {
         this.outputChannel.dispose();

@@ -77,6 +77,7 @@ From **0.3.7**, CCRelay no longer ships a built-in Claude Official provider. Pas
 
 **Logs**
 
+- CCRelay keeps running if a runtime log file cannot be opened or written, and retries file logging after a short delay.
 - Fixed cached and streaming token counts across protocols and prevented cached tokens from being counted twice in API key totals.
 - Cleanup now respects the row limit even when requests have identical timestamps.
 
