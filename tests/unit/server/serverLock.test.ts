@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const probeMock = vi.fn<(host: string, port: number, timeoutMs?: number) => Promise<boolean>>();
 
+// Keep real IPC, but never open asynchronous log files in the per-test HOME.
+vi.mock("@/utils/logger", () => ({
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the module export
+  Logger: {
+    getInstance: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+  },
+}));
+
 vi.mock("@/server/httpLeaderProbe", () => ({
   probeCcrelayHttp: (host: string, port: number, timeoutMs?: number) =>
     probeMock(host, port, timeoutMs),
